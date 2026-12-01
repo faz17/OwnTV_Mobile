@@ -199,6 +199,7 @@ private fun SkipMode.labelRes() = when (this) {
 
 private fun SkipButtonShow.labelRes() = when (this) {
     SkipButtonShow.START -> R.string.settings_skip_button_start
+    SkipButtonShow.START_30 -> R.string.settings_skip_button_start_30
     SkipButtonShow.WHOLE -> R.string.settings_skip_button_whole
 }
 

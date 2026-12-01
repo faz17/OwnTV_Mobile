@@ -422,6 +422,7 @@ Live TV and catch-up are never skipped.
 - **Skip button** — how long the button stays:
   - **First 10 seconds** (default) — at the start of the part, and again whenever you tap to bring up
     the controls while it is playing.
+  - **First 30 seconds** — the same, for 30 seconds.
   - **Whole part** — for as long as the part plays.
 
 ### 🎬 End credits and the next episode
@@ -543,6 +544,8 @@ Every gesture above also has a button on the control bar:
 | **Info** | The technical readout (on mpv including **Interlacing**: none, deinterlaced by the player or by the phone, or not deinterlaced) — and **Report** appears while it is open |
 
 **Back stops the stream.** The mini-player button and the swipe down are what keep it playing.
+
+**Turning the picture.** With the phone's auto-rotate on, the player turns sideways and follows the phone. With auto-rotate off, every video opens the way the app is shown (upright on a phone, sideways on a tablet) and the app returns that way when you leave it. Hold the phone the other way for a moment and a **rotate** button appears in the bottom-left corner for a few seconds; tap it to turn the picture, and again later to turn it back.
 
 ### 🪟 The mini player
 **Where:** Settings → Watching & recording → **Mini-player**

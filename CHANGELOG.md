@@ -14,6 +14,7 @@
 - **🎬 Next-episode countdown starts with the end credits**
 - **🔑 Settings › Content & metadata › TheIntroDB, with an optional API key**
 - **🔍 "Check TheIntroDB" in the long-press menu of films, series and episodes**
+- **⏱️ Skip button can stay for the first 30 seconds**
 - **🔒 Player screen lock: touches do nothing until you hold "Hold to unlock"**
 - **📄 GPL-3.0 licence file (#78)**
 - **📼 "Prefer HLS for catch-up" on each Xtream playlist**
@@ -32,6 +33,7 @@
 - **🔐 DRM: the newer Kodi `drm` and `drm_legacy` playlist lines (ahXN00/OwnTV#393)**
 
 ### 🐛 Fixes
+- **🔄 Player: with auto-rotate off, videos open upright and a rotate button turns them (#82)**
 - **📺 Player channel list: a programme that ends is replaced by the next one**
 - **🎬 Stalker films play on portals that need the film's file first, and say so when a film cannot open (ahXN00/OwnTV#390)**
 - **🎞️ Stalker films and episodes play on portals that list their files by storage address (ahXN00/OwnTV#397)** (community PR ahXN00/OwnTV_Core#98 by @imom39a)
