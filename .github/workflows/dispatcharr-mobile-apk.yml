@@ -51,6 +51,12 @@ jobs:
       - name: Configure Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Verify Core literal inventory
+        working-directory: OwnTV_Core
+        run: |
+          git rev-parse HEAD
+          python3 tools/i18n/check_hardcoded_strings.py verify --bootstrap
+
       - name: Run Core unit tests
         working-directory: OwnTV_Core
         run: |
@@ -248,7 +254,26 @@ jobs:
         run: |
           set -euo pipefail
           ERROR=""
+          # Extract failed test names from Gradle's JUnit XML rather than hiding them behind a task label.
+          ERROR=$(python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for p in Path("OwnTV_Core").glob("*/build/test-results/testDebugUnitTest/TEST-*.xml"):
+              try:
+                  root = ET.parse(p).getroot()
+              except (OSError, ET.ParseError):
+                  continue
+              for case in root.iter("testcase"):
+                  failure = case.find("failure")
+                  if failure is None:
+                      failure = case.find("error")
+                  if failure is not None:
+                      print(case.get("classname", "").split(".")[-1] + "." + case.get("name", "") + " FAILED")
+                      raise SystemExit
+          PY
+          )
           # Report the actual Kotlin/source diagnostic before generic Gradle task failures.
+          if [ -z "$ERROR" ]; then
           # A task label alone hid the error in earlier builds.
           for file in OwnTV_Mobile/mobile-build.log OwnTV_Core/core-test.log; do
             if [ -f "$file" ]; then
@@ -256,10 +281,11 @@ jobs:
               if [ -n "$ERROR" ]; then break; fi
             fi
           done
+          fi
           if [ -z "$ERROR" ]; then
             for file in OwnTV_Mobile/mobile-build.log OwnTV_Core/core-test.log; do
               if [ -f "$file" ]; then
-                ERROR=$(grep -E -m 1 '^FAILURE:|^> Task .*FAILED|^Execution failed for task|^.*tests? FAILED' "$file" || true)
+                ERROR=$(grep -E -m 1 '^> Task .*FAILED|^Execution failed for task|^.*tests? FAILED|^> Could not' "$file" || true)
                 if [ -n "$ERROR" ]; then break; fi
               fi
             done
