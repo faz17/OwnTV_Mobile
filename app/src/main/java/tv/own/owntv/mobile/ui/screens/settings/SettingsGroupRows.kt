@@ -574,6 +574,7 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
     val mode = vm.startupMode.pref(StartupMode.HOME)
     val channel = vm.startupChannel.pref(null)
     val updateOnStart = s.updateCheckOnStart.pref(true)
+    // Preview updates require explicit consent on this installation.
     val includePrereleases = s.updateIncludePrereleases.pref(false)
     val proxy = s.proxyConfig.pref(tv.own.owntv.core.network.ProxyConfig())
     val dns = s.dnsConfig.pref(tv.own.owntv.core.network.DnsConfig())
