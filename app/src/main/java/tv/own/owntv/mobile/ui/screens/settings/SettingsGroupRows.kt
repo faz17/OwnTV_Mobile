@@ -574,6 +574,7 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
     val mode = vm.startupMode.pref(StartupMode.HOME)
     val channel = vm.startupChannel.pref(null)
     val updateOnStart = s.updateCheckOnStart.pref(true)
+    val includePrereleases = s.updateIncludePrereleases.pref(false)
     val proxy = s.proxyConfig.pref(tv.own.owntv.core.network.ProxyConfig())
     val dns = s.dnsConfig.pref(tv.own.owntv.core.network.DnsConfig())
     val root = s.downloadRoot.pref("")
@@ -641,6 +642,10 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
                     "update_startup", MobileIcons.Refresh, stringResource(R.string.settings_update_startup),
                     stringResource(R.string.settings_line_when_app_opens), updateOnStart,
                 ) { vm.edit { setUpdateCheckOnStart(it) } },
+                switchItem(
+                    "update_prereleases", MobileIcons.Refresh, stringResource(R.string.settings_update_prereleases),
+                    stringResource(R.string.settings_update_prereleases_description), includePrereleases,
+                ) { vm.edit { setUpdateIncludePrereleases(it) } },
             ),
         ),
         SettingSection(

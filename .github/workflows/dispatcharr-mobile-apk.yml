@@ -101,6 +101,24 @@ jobs:
           echo "OWNTV_SIGN_DEBUG_WITH_RELEASE_KEY=true" >> "$GITHUB_ENV"
           # Passwords and alias are supplied through the build step's environment, not logged.
 
+      # Publish the opt-in updater once as a stable upgrade; subsequent pushes remain previews.
+      - name: Select release channel and version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v2.0.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            VERSION_NAME="2.0.3-preview.${GITHUB_RUN_NUMBER}"
+            RELEASE_IS_PREVIEW=true
+          else
+            VERSION_NAME="2.0.2"
+            RELEASE_IS_PREVIEW=false
+          fi
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$((400000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=v$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "RELEASE_IS_PREVIEW=$RELEASE_IS_PREVIEW" >> "$GITHUB_ENV"
+
       - name: Build Mobile ARM debug APK with modified Core
         working-directory: OwnTV_Mobile
         env:
@@ -110,9 +128,6 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x ./gradlew
-          export VERSION_CODE=$((400000 + GITHUB_RUN_NUMBER))
-          export VERSION_NAME="2.0.1-preview.${GITHUB_RUN_NUMBER}"
-          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           set -o pipefail
           ./gradlew :app:assembleStandardDebug "-Powntv.corePath=$CORE_DIR" --console=plain --no-daemon 2>&1 | tee mobile-build.log || {
             echo "### Mobile build errors" >> "$GITHUB_STEP_SUMMARY"
@@ -211,14 +226,15 @@ jobs:
             Personal data and preferences stay on the device when Android accepts
             an in-place signed upgrade.
 
-      - name: Publish signed Mobile preview
+      - name: Publish signed Mobile version
         if: github.event_name == 'push'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ env.VERSION_NAME }}
           target_commitish: ${{ github.sha }}
           name: OwnTV Mobile ${{ env.VERSION_NAME }}
-          prerelease: true
+          prerelease: ${{ env.RELEASE_IS_PREVIEW == 'true' }}
+          make_latest: ${{ env.RELEASE_IS_PREVIEW == 'false' }}
           generate_release_notes: true
           files: OwnTV_Mobile/app/build/outputs/apk/standard/debug/*.apk
           fail_on_unmatched_files: true
