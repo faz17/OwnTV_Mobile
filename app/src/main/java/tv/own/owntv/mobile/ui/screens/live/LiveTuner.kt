@@ -419,6 +419,28 @@ class LiveTuner(
     private val _nowNext = MutableStateFlow<EpgNowNext?>(null)
     val nowNext: StateFlow<EpgNowNext?> = _nowNext
 
+    /** The channel [nowNext] was read for, as stored (not renamed), so the minute re-read asks the same. */
+    private var nowNextChannel: ChannelEntity? = null
+
+    private suspend fun loadNowNext(channel: ChannelEntity) {
+        nowNextChannel = channel
+        _nowNext.value = epgReader.nowNext(channel, custom.value, settings.epgOffsetMinutes.first())
+    }
+
+    init {
+        // The LIVE NOW / NEXT card follows the clock: re-read on each minute boundary, since programmes
+        // change on the minute. The reader answers from its cache until the programme on air has ended.
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L)
+                val ch = nowNextChannel?.takeIf { it.id == _channel.value?.id } ?: continue
+                val fresh = runCatching { epgReader.nowNext(ch, custom.value, settings.epgOffsetMinutes.first()) }.getOrNull()
+                // A tune during the read owns the card now.
+                if (nowNextChannel === ch && _channel.value?.id == ch.id) _nowNext.value = fresh
+            }
+        }
+    }
+
     private val _replaying = MutableStateFlow(false)
 
     /**
@@ -624,7 +646,7 @@ class LiveTuner(
             _previewing.value = true
             _channel.value = custom.value.itemNames[CustomizeKeys.channel(channel)]?.let { channel.copy(name = it) } ?: channel
             live.preview(channel, muted = !settings.livePreviewAudio.first())
-            _nowNext.value = epgReader.nowNext(channel, custom.value, settings.epgOffsetMinutes.first())
+            loadNowNext(channel)
             loadSiblings(channel)
         }
     }
@@ -737,7 +759,7 @@ class LiveTuner(
             live.noteWatched(named) // "previous channel" follows a cast zap too
         }
         recordHistory(pid, channel.id)
-        _nowNext.value = epgReader.nowNext(channel, custom.value, settings.epgOffsetMinutes.first())
+        loadNowNext(channel)
         _timelineProgrammes.value = catchupProgrammes()
             .map { LiveProgramme(it.startMs, it.stopMs, it.title) }
     }
@@ -993,6 +1015,7 @@ class LiveTuner(
                     // gets a fresh create_link on Retry.
                     contentKey = catchupPinKey(channel),
                     reconnectProvider = archiveUrls.reconnectFor(channel, programme),
+                    programmeLengthMs = (programme.stopMs - programme.startMs).takeIf { it > 0 },
                 )
                 publishToSystem()
             }
@@ -1212,6 +1235,8 @@ class LiveTuner(
     }
 
     private suspend fun recordHistory(profileId: Long, channelId: Long) {
+        // Settings › Profiles › the profile › Save watch history. Off: the channel stays out of History.
+        if (!settings.savesHistory(profileId, MediaType.LIVE)) return
         runCatching {
             withContext(Dispatchers.IO) {
                 historyDao.record(

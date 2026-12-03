@@ -35,6 +35,8 @@ enum class SettingsLeaf(
     VOD_ENGINE_SOURCES(SettingsGroup.PLAYER, "vod-engine-playlists", R.string.settings_vod_engine_per_playlist),
     EXTERNAL_PLAYER(SettingsGroup.PLAYER, "external", R.string.settings_external_player),
 
+    WATCH_HISTORY(SettingsGroup.WATCHING, "watch-history", R.string.profiles_save_history),
+
     SUBTITLE_APPEARANCE(SettingsGroup.SOUND, "subtitles", R.string.settings_subtitle_appearance),
 
     LATENCY_SOURCES(SettingsGroup.LIVE, "latency-playlists", R.string.settings_live_latency_per_playlist),

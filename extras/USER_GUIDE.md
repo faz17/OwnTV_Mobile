@@ -86,6 +86,11 @@ to change category. Top right: the **playlist** button, **search** and **your av
 **Too sensitive?** **Settings → Watching & recording → Gesture sensitivity** changes how far a value
 moves per centimetre of finger, without changing how far you must travel to start a gesture.
 
+**Your own swipes**, in the same place: **Swipe left or right in Live TV** — rewind and fast-forward
+(as above) or **previous or next channel** (swipe left for the next one). **Swipe down** — the mini
+player (as above) or, in Live TV, **the channel list**; films always shrink. **Brightness and volume
+swipes** off — the whole width then swipes like the middle, and both stay on their buttons.
+
 **Screen lock:** the **lock** button in the player's top bar turns every gesture off and hides the
 controls — for watching in bed or handing the phone over. A tap shows **Hold to unlock**; press and hold
 it to unlock. Back only shows it too. The volume keys and the next-episode card still work.
@@ -620,8 +625,13 @@ with Local sync open on both; the other device asks "Allow auto-sync?".
 **Where:** More → **Profiles**
 Each has its own favourites, history, resume points and layout. Add a **PIN**, or make it a **kids
 profile** to hide adult content everywhere. Pick one of ten drawn avatars — or **a photo of your
-own**, already while creating the profile. Editing a profile also has **Allow downloads**: off removes
-every Download button for it. Downloading a whole show or season first asks "Download N episodes?".
+own**, already while creating the profile. Downloading a whole show or season first asks "Download N episodes?".
+
+**For the profile in use**, in Settings → Watching & recording → Profile: **Allow downloads** — off
+removes every Download button. **Save watch history** — one switch each for **Live TV**, **Movies** and
+**Series**, all on by default; a section switched off stops adding what is watched there to History and
+hides its titles from **Continue watching** on Home. Resume points are still saved, so a film or
+episode you open again still offers **Resume**, and what is already in History stays until you clear it.
 
 **Settings lock:** Settings → App → **Settings lock** — a PIN of its own, per profile, that Settings,
 Backup & Restore and Local sync ask for. It is neither the profile PIN nor the category lock PIN —
@@ -716,6 +726,7 @@ finds any setting by its name, and **Quick** holds the rows you pin yourself by 
 | **Preferred audio / subtitle language** | Sound & subtitles | Per profile, 50 languages. **Original language** (audio) plays a film or series in the language it was made in, when the stream has it |
 | **Subtitle appearance** | Sound & subtitles | Size, **font**, colour, position, background |
 | **Gesture sensitivity** | Watching & recording | How far a value moves per centimetre of finger |
+| **Swipe left or right in Live TV** · **Swipe down** · **Brightness and volume swipes** | Watching & recording | Rewind or change channel; mini player or channel list; the edge swipes on or off |
 | **Background playback** | Watching & recording | Keep the sound when the app leaves the screen |
 | **Data saver** | Player | Refuse to stream on mobile data |
 | **Check for updates** | App | On startup, or on demand |

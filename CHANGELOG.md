@@ -29,12 +29,15 @@
 - **📂 Subtitles: "Find in folder", with automatic loading of the matching file**
 - **⏳ "Performing database migration" screen on the first start after an update**
 - **🖥️ Player zoom: Force 20:9 (ahXN00/OwnTV#378)**
+- **🕐 "Save watch history" for Live TV, Movies and Series, and "Allow downloads", in Settings › Watching & recording (ahXN00/OwnTV#401)** (community PR #84 by @Zokii0)
+- **👆 Player swipes: left/right to change channel in Live TV, swipe down for the channel list, brightness and volume swipes can be turned off** (community PR #83 by @Zokii0)
 
 - **🔐 DRM: the newer Kodi `drm` and `drm_legacy` playlist lines (ahXN00/OwnTV#393)**
 
 ### 🐛 Fixes
 - **🔄 Player: with auto-rotate off, videos open upright and a rotate button turns them (#82)**
 - **📺 Player channel list: a programme that ends is replaced by the next one**
+- **📺 Live TV: the now and next card moves on when a programme ends (ahXN00/OwnTV#400)**
 - **🎬 Stalker films play on portals that need the film's file first, and say so when a film cannot open (ahXN00/OwnTV#390)**
 - **🎞️ Stalker films and episodes play on portals that list their files by storage address (ahXN00/OwnTV#397)** (community PR ahXN00/OwnTV_Core#98 by @imom39a)
 - **🎯 Stalker films no longer play another title on some portals, and open faster there**
@@ -56,6 +59,11 @@
 - **📺 Live TV: a channel that stops playing in the preview says why, instead of freezing on its last picture**
 - **📶 Live TV: after the network drops, a channel comes back by itself once the provider lets go of the old connection**
 - **🔤 Local subtitles: UTF-8 files no longer show Chinese characters**
+- **⏪ Catch-up of interlaced channels plays smoothly on mpv, on the hardware decoder**
+- **📏 Catch-up scrub bar shows the programme's real length**
+- **🔊 Surround failsafe no longer cuts the sound on interlaced channels**
+- **🔐 Pause and rewind works on AES-128 encrypted HLS channels**
+- **📺 Continue chip and "Last channel" no longer show a channel from a deleted playlist**
 
 ## v1.1.2 — 2026-11-09
 

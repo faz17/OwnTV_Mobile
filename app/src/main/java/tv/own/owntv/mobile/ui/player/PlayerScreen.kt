@@ -308,6 +308,10 @@ fun PlayerScreen(
     LaunchedEffect(activeEngine) { activeEngine.exitAudioOnly() }
     // How far a value moves per centimetre of finger. 100 is the untouched behaviour.
     val gestureSensitivity by settings.gestureSensitivityPct.collectAsStateWithLifecycle(100)
+    // Settings › Watching: what the swipes do. The defaults are the gestures the player always had.
+    val swipeSidewaysLive by settings.swipeSidewaysLive.collectAsStateWithLifecycle(SettingsRepository.SwipeSidewaysLive.SEEK)
+    val swipeDownAction by settings.swipeDownAction.collectAsStateWithLifecycle(SettingsRepository.SwipeDownAction.MINI_PLAYER)
+    val swipeLevels by settings.swipeLevels.collectAsStateWithLifecycle(true)
 
     // A replay has an end and therefore a seek bar; the live edge and a rewind into the archive have
     // neither, and get the live bar instead.
@@ -722,7 +726,14 @@ fun PlayerScreen(
                     activeEngine.setZoomModeByUser(mode)
                     showHud(GestureFeedback.Zoom(mode))
                 },
-                onSwipeDown = onExit,
+                onSwipeDown = {
+                    // Films and series have no channel list, so for them the swipe always docks.
+                    if (isLive && swipeDownAction == SettingsRepository.SwipeDownAction.CHANNELS) {
+                        sheet = PlayerSheet.CHANNELS
+                    } else {
+                        onExit()
+                    }
+                },
                 onSwipeUp = { if (isLive) sheet = PlayerSheet.CHANNELS },
                 onSpeedHold = { held ->
                     if (isLive) return@playerGestures
@@ -748,6 +759,16 @@ fun PlayerScreen(
                     )
                 },
                 sensitivity = gestureSensitivity / 100f,
+                levelSwipes = swipeLevels,
+                // Same step as Channel +/- in the picture-in-picture window, debounce included.
+                onZap = if (isLive && swipeSidewaysLive == SettingsRepository.SwipeSidewaysLive.CHANNEL) {
+                    { next ->
+                        tuner.step(if (next) 1 else -1)
+                        tick()
+                    }
+                } else {
+                    null
+                },
             )),
     ) {
         VideoStage(

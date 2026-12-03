@@ -114,6 +114,11 @@ Gestures are classified **once per gesture** in a single pointer loop, rather th
 that consume each other's events. **Gesture sensitivity** scales how far a value moves, not how far
 the finger must travel to be recognised, so a drag is still a drag at 50%.
 
+Three choices in Watching & recording change what a swipe does, each defaulting to the table above:
+sideways in Live TV can **change channel** instead of scrubbing (left = next), swipe down can open
+the **channel list** instead of the mini player (films always dock), and the **brightness and volume
+swipes** can be switched off so the whole width swipes like the middle.
+
 The transport row carries **Previous · Rewind · Play/Pause · Forward · Next**, with the two episode
 buttons present only when the engine reports an episode on that side — never on a film or a live
 channel. Every tool panel is a bottom sheet capped at the landscape-aware sheet height and scrolled

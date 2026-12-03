@@ -31,13 +31,6 @@ class ProfilesViewModel(
     /** A protected profile's profile PIN or Settings PIN. */
     suspend fun verifyProtected(profile: ProfileEntity, pin: String) = protection.verify(profile, pin)
 
-    /** Whether [profileId] may download (the profile editor's Allow downloads). */
-    fun downloadsAllowed(profileId: Long): kotlinx.coroutines.flow.Flow<Boolean> = settings.downloadsAllowed(profileId)
-
-    fun setDownloadsAllowed(profileId: Long, allowed: Boolean) {
-        viewModelScope.launch { settings.setDownloadsAllowed(profileId, allowed) }
-    }
-
     /**
      * Null until Room has answered, never an empty list standing in for "not loaded yet". The gate
      * decides whether to show itself from this, and an empty answer arriving early would let the app

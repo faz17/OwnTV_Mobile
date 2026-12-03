@@ -32,6 +32,7 @@ fun SettingsLeafPage(leaf: SettingsLeaf, onSetup: (SetupEntry) -> Unit) {
         SettingsLeaf.THEINTRODB -> SettingsTheIntroDbPage()
         SettingsLeaf.OPEN_SUBTITLES -> SettingsOpenSubtitlesPage()
         SettingsLeaf.EXTERNAL_PLAYER -> ExternalPlayerPage()
+        SettingsLeaf.WATCH_HISTORY -> WatchHistoryPage()
         SettingsLeaf.SUBTITLE_APPEARANCE -> SettingsSubtitleAppearancePage()
         SettingsLeaf.LANGUAGE -> SettingsLanguagePage()
         SettingsLeaf.PROXY -> SettingsProxyPage()
