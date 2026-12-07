@@ -811,6 +811,7 @@ class LiveTuner(
         val refuse = { loadedId = showing?.id }
         if (!dataSaver.allowsStreaming()) return refuse()
         val pid = ctx.value.profileId.takeIf { it >= 0 } ?: return refuse()
+        if (channel.sourceId !in ctx.value.sourceIds) return refuse()
         if (!allows(pid, channel.categoryId)) return refuse()
 
         val source = withContext(Dispatchers.IO) { sourceDao.getById(channel.sourceId) }

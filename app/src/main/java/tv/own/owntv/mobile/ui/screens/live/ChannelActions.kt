@@ -82,6 +82,7 @@ fun ChannelMenu(
     vm: LiveViewModel,
     onOpenCatchup: () -> Unit,
     onDismiss: () -> Unit,
+    onPlayFromSource: (() -> Unit)? = null,
 ) {
     var sheetOpen by remember { mutableStateOf(true) }
     var dialog by remember { mutableStateOf<ChannelDialog?>(null) }
@@ -146,6 +147,9 @@ fun ChannelMenu(
                         ).show()
                     },
                 )
+            }
+            if (onPlayFromSource != null) {
+                add(SheetAction("play_source", stringResource(R.string.content_play_from_source), MobileIcons.LiveTv, group = watch, onClick = onPlayFromSource))
             }
             add(SheetAction("play_external", stringResource(R.string.content_play_external_short), MobileIcons.OpenInNew, group = watch) { vm.playExternal(channel) })
             add(

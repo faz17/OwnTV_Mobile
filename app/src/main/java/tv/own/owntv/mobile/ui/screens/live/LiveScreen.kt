@@ -135,6 +135,8 @@ fun LiveScreen(
     listState.ObeyScrollToTop(route = "live", scrollToTop = scrollToTop)
 
     var menuFor by remember { mutableStateOf<ChannelEntity?>(null) }
+    var sourcePickerFor by remember { mutableStateOf<ChannelEntity?>(null) }
+    val channelVersions: tv.own.owntv.core.live.ChannelVersions = koinInject()
     val lock = tv.own.owntv.mobile.ui.categorylock.rememberCategoryLock(tv.own.owntv.core.model.MediaType.LIVE)
     var categoryPicker by remember { mutableStateOf(false) }
     var categoryMenuFor by remember { mutableStateOf<LiveCategory?>(null) }
@@ -399,7 +401,37 @@ fun LiveScreen(
                 catchupFor = channel
             },
             onDismiss = { menuFor = null },
+            onPlayFromSource = { sourcePickerFor = channel },
         )
+    }
+    sourcePickerFor?.takeIf { menuFor == null }?.let { channel ->
+        val remote = remember(channel.id, channel.streamUrl) {
+            val api = tuner.dispatcharrDvrApi()
+            val origin = tuner.dispatcharrOrigin()
+            val supported = origin != null && (
+                tv.own.owntv.core.dispatcharr.DispatcharrChannelUrls.parseForServer(channel.streamUrl, origin) != null ||
+                tv.own.owntv.core.dispatcharr.DispatcharrXtreamChannelUrls.parseForServer(channel.streamUrl, origin) != null
+            )
+            if (api != null && supported) tv.own.owntv.mobile.ui.player.MobileDispatcharrSources(
+                load = { api.sourcesFor(channel.streamUrl) },
+                onPick = { streamId ->
+                    tuner.tune(channel.id)
+                    api.switch(channel.streamUrl, streamId, waitForActive = true)
+                    sourcePickerFor = null
+                    openFullscreen()
+                },
+                selectActive = true,
+            ) else null
+        }
+        androidx.compose.runtime.key(channel.id, channel.streamUrl) {
+            tv.own.owntv.mobile.ui.player.SourcesSheet(
+                load = { if (remote != null) emptyList() else channelVersions.of(channel) },
+                playingId = -1L,
+                onPick = { tuner.tune(it.id); openFullscreen() },
+                onDismiss = { sourcePickerFor = null },
+                dispatcharr = remote,
+            )
+        }
     }
 
     categoryMenuFor?.let { category ->

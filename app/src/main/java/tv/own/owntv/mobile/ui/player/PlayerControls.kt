@@ -182,15 +182,14 @@ fun PlayerControls(
     val showClock by remember { derivedStateOf { isLive || watchingWallMs.value != null } }
     // The app's own effects spring, not Material's default: with animations off it snaps, so the
     // chrome is simply there or not there.
-    val trackBitrate = visible || infoOpen
-    DisposableEffect(engine, trackBitrate) {
-        engine.setBitrateTrackingEnabled(trackBitrate)
+    DisposableEffect(engine) {
+        engine.setBitrateTrackingEnabled(true)
         onDispose { engine.setBitrateTrackingEnabled(false) }
     }
     val bitrateResources = androidx.compose.ui.platform.LocalContext.current.resources
-    val bitrate by produceState<String?>(null, engine, visible, title, bitrateResources) {
+    val bitrate by produceState<String?>(null, engine, title, bitrateResources) {
         value = null
-        while (visible) {
+        while (true) {
             val sample = runCatching {
                 engine.streamInfo().firstOrNull { it.label == StreamInfoLabel.BITRATE }
                     ?.value?.let { it as? StreamInfoValue.Bitrate }

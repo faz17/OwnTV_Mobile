@@ -188,25 +188,41 @@ fun MobileShell(
     var choosingProfile by remember { mutableStateOf(false) }
     val profileSwitchScope = androidx.compose.runtime.rememberCoroutineScope()
     var profileSwitchPending by remember { mutableStateOf(false) }
+    var swipePinFor by remember { mutableStateOf<tv.own.owntv.core.database.entity.ProfileEntity?>(null) }
+    suspend fun enterNextProfile(next: tv.own.owntv.core.database.entity.ProfileEntity) {
+        try {
+            profilesViewModel.switchToAwait(next)
+            gateSession.unlock(next.id)
+        } finally {
+            profileSwitchPending = false
+        }
+    }
     val swipeToNextProfile: () -> Unit = {
-        if (!profileSwitchPending && loadedProfiles.size > 1) {
+        if (!profileSwitchPending && swipePinFor == null && loadedProfiles.size > 1) {
             val next = loadedProfiles[(loadedProfiles.indexOfFirst { it.id == activeId } + 1) % loadedProfiles.size]
             profileSwitchPending = true
             profileSwitchScope.launch {
-                try {
-                    if (profilesViewModel.changeNeedsPin(next, activeId)) {
-                        choosingProfile = true
-                    } else {
-                        profilesViewModel.switchTo(next) {
-                            gateSession.unlock(next.id)
-                            profileSwitchPending = false
-                        }
-                    }
-                } finally {
+                if (profilesViewModel.changeNeedsPin(next, activeId)) {
+                    swipePinFor = next
                     profileSwitchPending = false
+                } else {
+                    enterNextProfile(next)
                 }
             }
         }
+    }
+    swipePinFor?.let { next ->
+        tv.own.owntv.mobile.ui.profiles.ProtectedProfilePinSheet(
+            profileName = next.name,
+            body = stringResource(R.string.profiles_gate_subtitle),
+            verify = { profilesViewModel.verifyProtected(next, it) },
+            onUnlocked = {
+                swipePinFor = null
+                profileSwitchPending = true
+                profileSwitchScope.launch { enterNextProfile(next) }
+            },
+            onDismiss = { swipePinFor = null },
+        )
     }
 
     if (choosingProfile) {

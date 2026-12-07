@@ -31,6 +31,7 @@ class MobileDispatcharrSources(
     val load: (suspend () -> DispatcharrApi.ChannelSources)? = null,
     val onPick: (suspend (Int) -> Unit)? = null,
     val unavailable: Boolean = false,
+    val selectActive: Boolean = false,
 )
 
 /**
@@ -103,7 +104,7 @@ fun SourcesSheet(
                         StageMenuItem(
                             source.name,
                             onClick = {
-                                if (!active && switching == null) {
+                                if ((!active || dispatcharr.selectActive) && switching == null) {
                                     switching = source.id
                                     switchError = null
                                     scope.launch {
@@ -131,7 +132,7 @@ fun SourcesSheet(
                 if (switchError != null) item(key = "dispatcharr_failed") {
                     StageMenuItem(dispatcharrFailureLabel(switchError), onClick = {}, enabled = false)
                 }
-                item(key = "playlist_versions_header") {
+                if (list.isNotEmpty()) item(key = "playlist_versions_header") {
                     StageMenuItem(stringResource(R.string.dispatcharr_mobile_playlist_versions), onClick = {}, enabled = false)
                 }
             }
@@ -146,7 +147,7 @@ fun SourcesSheet(
                 )
             }
             // Only the channel itself: say so, rather than leave a list of one that looks like a fault.
-            if (list.size <= 1) item(key = "none") {
+            if (dispatcharr == null && list.size <= 1 && playingId >= 0L) item(key = "none") {
                 StageMenuItem(stringResource(R.string.player_sources_none), onClick = onDismiss, enabled = false)
             }
         }

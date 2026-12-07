@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import tv.own.owntv.core.database.dao.ProfileDao
@@ -44,6 +45,7 @@ class ProfilesViewModel(
      * walk straight past a PIN.
      */
     val profiles: StateFlow<List<ProfileEntity>?> = profileDao.observeAll()
+        .onStart { manager.repairInheritedPlaylistLinks() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
@@ -61,6 +63,8 @@ class ProfilesViewModel(
     fun verifyPin(profile: ProfileEntity, pin: String): Boolean = manager.verifyPin(profile, pin)
 
     /** Make [profile] the one in use; [onSwitched] runs once the preference has actually committed. */
+    suspend fun switchToAwait(profile: ProfileEntity) = manager.switchTo(profile.id)
+
     fun switchTo(profile: ProfileEntity, onSwitched: () -> Unit = {}) {
         viewModelScope.launch {
             manager.switchTo(profile.id)

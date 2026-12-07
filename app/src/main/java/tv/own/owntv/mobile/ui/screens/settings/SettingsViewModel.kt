@@ -111,7 +111,7 @@ class SettingsViewModel(
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val sources: StateFlow<List<SourceEntity>> = settings.activeProfileId
         .flatMapLatest { profileId ->
-            if (profileId < 0) sourceDao.observeAll() else sourceDao.observeForProfile(profileId)
+            if (profileId < 0) kotlinx.coroutines.flow.flowOf(emptyList()) else sourceDao.observeForProfile(profileId)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
