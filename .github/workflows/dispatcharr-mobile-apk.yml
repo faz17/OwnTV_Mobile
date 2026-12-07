@@ -55,7 +55,8 @@ jobs:
         working-directory: OwnTV_Core
         run: |
           git rev-parse HEAD
-          python3 tools/i18n/check_hardcoded_strings.py verify --bootstrap
+          set -o pipefail
+          python3 tools/i18n/check_hardcoded_strings.py verify --bootstrap 2>&1 | tee core-i18n.log
 
       - name: Run Core unit tests
         working-directory: OwnTV_Core
@@ -290,6 +291,9 @@ jobs:
               fi
             done
           fi
+          if [ -z "$ERROR" ] && [ -f OwnTV_Core/core-i18n.log ]; then
+            ERROR=$(grep -Ei -m 1 'UNCLASSIFIED|STALE CLASSIFICATION|literal inventory failed' OwnTV_Core/core-i18n.log || true)
+          fi
           ERROR="${ERROR:-Build failed (see Actions report)}"
           # Strip long CI workspace prefixes so the file, line and diagnostic fit.
           if [[ "$ERROR" == "e: file://"* ]]; then
@@ -305,6 +309,7 @@ jobs:
         with:
           name: OwnTV-Mobile-Dispatcharr-reports
           path: |
+            OwnTV_Core/core-i18n.log
             OwnTV_Core/core-test.log
             OwnTV_Core/core/build/reports/**
             OwnTV_Core/player-core/build/reports/**
