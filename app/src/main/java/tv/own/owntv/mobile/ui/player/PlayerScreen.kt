@@ -454,11 +454,19 @@ fun PlayerScreen(
             tv.own.owntv.core.dispatcharr.DispatcharrChannelUrls.parseForServer(playing.streamUrl, origin) != null ||
             tv.own.owntv.core.dispatcharr.DispatcharrXtreamChannelUrls.parseForServer(playing.streamUrl, origin) != null
         if (!supported) return@produceState
-        value = runCatching {
-            val sources = api.sourcesFor(playing.streamUrl)
-            val active = sources.streams.firstOrNull { it.id == sources.activeStreamId }
-            active?.let { listOfNotNull(it.providerAccountName, it.name).distinct().joinToString(sourceSeparator) }
-        }.getOrNull()
+        while (true) {
+            val result = try {
+                val sources = api.sourcesFor(playing.streamUrl)
+                val active = sources.streams.firstOrNull { it.id == sources.activeStreamId }
+                active?.let { listOfNotNull(it.providerAccountName, it.name).distinct().joinToString(sourceSeparator) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                value
+            }
+            value = result
+            delay(3000)
+        }
     }
     // Closing the sheet forgets which category was open, so the next press starts at the categories.
     LaunchedEffect(sheet) { if (sheet != PlayerSheet.CHANNELS) playerCategory = null }
