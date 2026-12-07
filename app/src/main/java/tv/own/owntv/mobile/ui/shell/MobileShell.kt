@@ -503,6 +503,7 @@ fun MobileShell(
                 onClick = { navController.onNavClick(it, current, shellViewModel, sportsPlayback) },
                 onSearch = { navController.navigate(SEARCH_ROUTE) { launchSingleTop = true } },
                 onAvatar = { navController.navigate(MobileDestination.MORE.route) { launchSingleTop = true } },
+                        onAvatarSwipe = { choosingProfile = true },
                 modifier = Modifier.align(Alignment.CenterStart),
             )
         }
@@ -536,6 +537,7 @@ fun MobileShell(
                         onPlaylist = { if (playlists.size > 1) playlistSheet = true },
                         onSearch = { navController.navigate(SEARCH_ROUTE) { launchSingleTop = true } },
                         onAvatar = { navController.navigate(MobileDestination.MORE.route) { launchSingleTop = true } },
+                        onAvatarSwipe = { choosingProfile = true },
                         extra = {
                             // Home's Resume pill, while its hero is in view (the scrolled heading has
                             // no room beside it). It gives up width first, so at UI zoom 120 % the avatar

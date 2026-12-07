@@ -76,19 +76,35 @@ internal fun profileSections(
         )
     }
     if (adding) {
+        val choices by androidx.compose.runtime.produceState<List<Pair<tv.own.owntv.core.database.entity.SourceEntity, Boolean>>?>(null) {
+            value = vm.playlistChoices(null)
+        }
+        var selected by remember { mutableStateOf(emptySet<Long>()) }
         ProfileEditorSheet(
+            playlistOptions = choices.orEmpty().map { it.first.id to it.first.name },
+            selectedPlaylists = selected,
+            onPlaylistToggle = { id, checked -> selected = if (checked) selected + id else selected - id },
+            playlistsReady = choices != null,
             initial = null,
             takenNames = list.map { it.name.lowercase() }.toSet(),
-            onConfirm = { name, avatarId, isKids, pin, picture -> vm.create(name, avatarId, isKids, pin, fallbackName, picture) },
+            onConfirm = { name, avatarId, isKids, pin, picture -> vm.create(name, avatarId, isKids, pin, fallbackName, picture, playlistIds = selected) },
             onDismiss = { adding = false },
         )
     }
     editing?.let { profile ->
         val allowDownloads by remember(profile.id) { vm.downloadsAllowed(profile.id) }.collectAsStateWithLifecycle(null)
+        val choices by androidx.compose.runtime.produceState<List<Pair<tv.own.owntv.core.database.entity.SourceEntity, Boolean>>?>(null, profile.id) {
+            value = vm.playlistChoices(profile.id)
+        }
+        var selected by remember(profile.id, choices) { mutableStateOf(choices.orEmpty().filter { it.second }.map { it.first.id }.toSet()) }
         ProfileEditorSheet(
+            playlistOptions = choices.orEmpty().map { it.first.id to it.first.name },
+            selectedPlaylists = selected,
+            onPlaylistToggle = { id, checked -> selected = if (checked) selected + id else selected - id },
+            playlistsReady = choices != null,
             initial = profile,
             takenNames = list.filter { it.id != profile.id }.map { it.name.lowercase() }.toSet(),
-            onConfirm = { name, avatarId, isKids, pin, _ -> vm.edit(profile, name, avatarId, isKids, pin) },
+            onConfirm = { name, avatarId, isKids, pin, _ -> vm.edit(profile, name, avatarId, isKids, pin, playlistIds = selected) },
             onDismiss = { editing = null },
             customPath = profile.avatarPath.orEmpty(),
             onPickPicture = { uri -> vm.setPicture(profile, uri) },

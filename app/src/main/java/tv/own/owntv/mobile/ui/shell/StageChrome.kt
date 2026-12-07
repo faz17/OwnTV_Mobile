@@ -4,7 +4,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -333,6 +335,7 @@ fun StageRail(
     onSearch: () -> Unit,
     onAvatar: () -> Unit,
     modifier: Modifier = Modifier,
+    onAvatarSwipe: (() -> Unit)? = null,
 ) {
     val palette = LocalStagePalette.current
     val accent = stageAccent.accent
@@ -371,7 +374,7 @@ fun StageRail(
         destinations.forEach { destination ->
             Item(destination.railIcon, stringResource(destination.labelRes), destination == current) { onClick(destination) }
         }
-        if (!compact) Box(Modifier.padding(top = 6.dp)) { ShellAvatar(profile, onAvatar) }
+        if (!compact) Box(Modifier.padding(top = 6.dp)) { ShellAvatar(profile, onAvatar, onSwipeDown = onAvatarSwipe) }
     }
 }
 
@@ -501,6 +504,7 @@ fun ShellCluster(
     onPlaylist: () -> Unit,
     onSearch: () -> Unit,
     onAvatar: () -> Unit,
+    onAvatarSwipe: (() -> Unit)? = null,
     extra: @Composable RowScope.() -> Unit = {},
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -524,7 +528,7 @@ fun ShellCluster(
         if (showSearch) {
             StagePill(onClick = onSearch, icon = MobileIcons.Search, contentDescription = stringResource(R.string.common_nav_search))
         }
-        ShellAvatar(profile, onAvatar)
+        ShellAvatar(profile, onAvatar, onSwipeDown = onAvatarSwipe)
     }
 }
 
@@ -537,12 +541,20 @@ data class ClusterPlaylist(val label: String, val mark: PlaylistMark?, val switc
  * profile chooser at 104, neither with a tap of its own; the initial is 0.41 of the circle.
  */
 @Composable
-internal fun ShellAvatar(profile: ProfileEntity?, onClick: (() -> Unit)?, diameter: androidx.compose.ui.unit.Dp = 32.dp) {
+internal fun ShellAvatar(profile: ProfileEntity?, onClick: (() -> Unit)?, diameter: androidx.compose.ui.unit.Dp = 32.dp, onSwipeDown: (() -> Unit)? = null) {
     val interaction = remember { MutableInteractionSource() }
     val more = stringResource(R.string.common_nav_more)
     val modifier = Modifier
         .size(diameter)
         .clip(CircleShape)
+        .then(if (onSwipeDown != null) Modifier.pointerInput(onSwipeDown) {
+            var distance = 0f
+            detectVerticalDragGestures(
+                onDragStart = { distance = 0f },
+                onDragEnd = { if (distance > 28.dp.toPx()) onSwipeDown() },
+                onVerticalDrag = { change, amount -> change.consume(); distance += amount },
+            )
+        } else Modifier)
         .then(if (onClick != null) Modifier.stageClickable(interaction, onClick, null).semantics { contentDescription = more } else Modifier)
     if (profile != null && (profile.avatarId >= 0 || !profile.avatarPath.isNullOrBlank())) {
         ProfileAvatar(profile.avatarId, modifier, profile.avatarPath.orEmpty())

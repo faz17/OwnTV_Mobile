@@ -142,6 +142,10 @@ fun ProfileEditorSheet(
     onClearPicture: (() -> Unit)? = null,
     allowDownloads: Boolean? = null,
     onAllowDownloads: (Boolean) -> Unit = {},
+    playlistOptions: List<Pair<Long, String>> = emptyList(),
+    selectedPlaylists: Set<Long> = emptySet(),
+    onPlaylistToggle: (Long, Boolean) -> Unit = { _, _ -> },
+    playlistsReady: Boolean = true,
 ) {
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
     var downloads by remember(allowDownloads) { mutableStateOf(allowDownloads ?: true) }
@@ -241,6 +245,16 @@ fun ProfileEditorSheet(
                     onToggle = { downloads = it },
                 )
             }
+            if (playlistOptions.isNotEmpty()) {
+                playlistOptions.forEach { (id, label) ->
+                    SwitchRow(
+                        label = label,
+                        description = stringResource(R.string.settings_playlists),
+                        checked = id in selectedPlaylists,
+                        onToggle = { onPlaylistToggle(id, it) },
+                    )
+                }
+            }
             if (initial?.pinHash != null) {
                 SwitchRow(
                     label = stringResource(R.string.profiles_remove_pin),
@@ -266,7 +280,7 @@ fun ProfileEditorSheet(
         }
         SheetButtons(
             confirm = stringResource(if (initial == null) R.string.profiles_create else R.string.profiles_save),
-            confirmEnabled = name.isNotBlank() && !nameTaken &&
+            confirmEnabled = playlistsReady && name.isNotBlank() && !nameTaken &&
                 (removePin || pin.isEmpty() || pin.length >= PIN_MIN),
             onConfirm = {
                 autofill?.cancel()
