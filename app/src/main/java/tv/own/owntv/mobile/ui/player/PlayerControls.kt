@@ -191,11 +191,12 @@ fun PlayerControls(
     val bitrate by produceState<String?>(null, engine, visible, title, bitrateResources) {
         value = null
         while (visible) {
-            value = runCatching {
+            val sample = runCatching {
                 engine.streamInfo().firstOrNull { it.label == StreamInfoLabel.BITRATE }
                     ?.value?.let { it as? StreamInfoValue.Bitrate }
                     ?.takeIf { it.bitsPerSecond > 0 }?.displayText(bitrateResources)
             }.getOrNull()
+            if (sample != null) value = sample
             delay(1500)
         }
     }

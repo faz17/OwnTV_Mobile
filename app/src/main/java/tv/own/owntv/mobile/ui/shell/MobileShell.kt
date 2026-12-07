@@ -186,6 +186,29 @@ fun MobileShell(
     // More › Switch: the same chooser, over the app rather than instead of it, so Back leaves
     // it and the page you were on is still there. Choosing someone unlocks them in this session.
     var choosingProfile by remember { mutableStateOf(false) }
+    val profileSwitchScope = androidx.compose.runtime.rememberCoroutineScope()
+    var profileSwitchPending by remember { mutableStateOf(false) }
+    val swipeToNextProfile: () -> Unit = {
+        if (!profileSwitchPending && loadedProfiles.size > 1) {
+            val next = loadedProfiles[(loadedProfiles.indexOfFirst { it.id == activeId } + 1) % loadedProfiles.size]
+            profileSwitchPending = true
+            profileSwitchScope.launch {
+                try {
+                    if (profilesViewModel.changeNeedsPin(next, activeId)) {
+                        choosingProfile = true
+                    } else {
+                        profilesViewModel.switchTo(next) {
+                            gateSession.unlock(next.id)
+                            profileSwitchPending = false
+                        }
+                    }
+                } finally {
+                    profileSwitchPending = false
+                }
+            }
+        }
+    }
+
     if (choosingProfile) {
         Dialog(
             onDismissRequest = { choosingProfile = false },
@@ -503,7 +526,7 @@ fun MobileShell(
                 onClick = { navController.onNavClick(it, current, shellViewModel, sportsPlayback) },
                 onSearch = { navController.navigate(SEARCH_ROUTE) { launchSingleTop = true } },
                 onAvatar = { navController.navigate(MobileDestination.MORE.route) { launchSingleTop = true } },
-                        onAvatarSwipe = { choosingProfile = true },
+                        onAvatarSwipe = swipeToNextProfile,
                 modifier = Modifier.align(Alignment.CenterStart),
             )
         }
@@ -537,7 +560,7 @@ fun MobileShell(
                         onPlaylist = { if (playlists.size > 1) playlistSheet = true },
                         onSearch = { navController.navigate(SEARCH_ROUTE) { launchSingleTop = true } },
                         onAvatar = { navController.navigate(MobileDestination.MORE.route) { launchSingleTop = true } },
-                        onAvatarSwipe = { choosingProfile = true },
+                        onAvatarSwipe = swipeToNextProfile,
                         extra = {
                             // Home's Resume pill, while its hero is in view (the scrolled heading has
                             // no room beside it). It gives up width first, so at UI zoom 120 % the avatar
