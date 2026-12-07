@@ -1,5 +1,7 @@
 package tv.own.owntv.mobile.ui.shell
 
+import tv.own.owntv.mobile.R
+
 import tv.own.owntv.mobile.ui.nav.windowHeightDp
 import tv.own.owntv.mobile.ui.screens.MoreLeaf
 import androidx.compose.ui.window.DialogProperties
