@@ -24,6 +24,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
+import tv.own.owntv.player.StreamInfoLabel
+import tv.own.owntv.player.StreamInfoValue
+import tv.own.owntv.player.displayText
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -168,6 +174,7 @@ fun PlayerControls(
     onSources: (() -> Unit)? = null,
     /** Locks the screen against touches until the unlock pill is held. */
     onLock: () -> Unit,
+    activeSourceName: String? = null,
 ) {
     // Derived, so the ticking archive state above moves only its readers: the edge is crossed
     // rarely, and the clock's null-ness only on entering/leaving the archive.
@@ -175,6 +182,23 @@ fun PlayerControls(
     val showClock by remember { derivedStateOf { isLive || watchingWallMs.value != null } }
     // The app's own effects spring, not Material's default: with animations off it snaps, so the
     // chrome is simply there or not there.
+    val trackBitrate = visible || infoOpen
+    DisposableEffect(engine, trackBitrate) {
+        engine.setBitrateTrackingEnabled(trackBitrate)
+        onDispose { engine.setBitrateTrackingEnabled(false) }
+    }
+    val bitrateResources = androidx.compose.ui.platform.LocalContext.current.resources
+    val bitrate by produceState<String?>(null, engine, visible, title, bitrateResources) {
+        value = null
+        while (visible) {
+            value = runCatching {
+                engine.streamInfo().firstOrNull { it.label == StreamInfoLabel.BITRATE }
+                    ?.value?.let { it as? StreamInfoValue.Bitrate }
+                    ?.takeIf { it.bitsPerSecond > 0 }?.displayText(bitrateResources)
+            }.getOrNull()
+            delay(1500)
+        }
+    }
     val fade = LocalMobileMotion.current.fast<Float>()
     AnimatedVisibility(
         visible = visible,
@@ -204,6 +228,8 @@ fun PlayerControls(
                         onBack = onBack,
                         onLock = onLock,
                         matchLine = matchLine,
+                        bitrate = bitrate,
+                        activeSourceName = activeSourceName,
                     )
                     // Under the identity rather than beside it: the guide line is the longest text on
                     // the dock, and a phone has no width to spare on the row the title is already in.
@@ -289,6 +315,8 @@ private fun TopRow(
     onBack: () -> Unit,
     onLock: () -> Unit,
     matchLine: (@Composable () -> Unit)? = null,
+    bitrate: String? = null,
+    activeSourceName: String? = null,
 ) {
     val engine by player.engineChip.collectAsStateWithLifecycle()
     val resolution by player.videoRes.collectAsStateWithLifecycle()
@@ -323,7 +351,7 @@ private fun TopRow(
                 )
             }
             // 4K stands in its badge rather than in the line.
-            val detail = listOfNotNull(subtitle, engine, resolution.takeUnless { ultraHdBadge })
+            val detail = listOfNotNull(engine, resolution.takeUnless { ultraHdBadge }, bitrate, subtitle)
                 .joinToString(stringResource(R.string.player_metadata_separator))
             if (detail.isNotEmpty() || ultraHdBadge) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -338,6 +366,9 @@ private fun TopRow(
                         )
                     }
                 }
+            }
+            if (!activeSourceName.isNullOrBlank()) {
+                Text(activeSourceName, style = MaterialTheme.typography.bodySmall, color = OnVideo, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             matchLine?.invoke()
         }

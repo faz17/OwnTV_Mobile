@@ -443,6 +443,23 @@ fun PlayerScreen(
     val matchSession = sportsSession?.takeIf { s -> isLive && s.options.any { it.channel.id == channel?.id } }
     var otherChannels by remember { mutableStateOf(false) }
     var showSources by remember { mutableStateOf(false) }
+    val sourceSeparator = stringResource(R.string.player_metadata_separator)
+    val activeSourceName by produceState<String?>(null, channel?.streamUrl, dispatcharrApi, controlsVisible, showSources, sourceSeparator) {
+        value = null
+        val playing = channel ?: return@produceState
+        val api = dispatcharrApi ?: return@produceState
+        val origin = dispatcharrConnection?.origin ?: return@produceState
+        if (!controlsVisible || showSources || !isLive) return@produceState
+        val supported =
+            tv.own.owntv.core.dispatcharr.DispatcharrChannelUrls.parseForServer(playing.streamUrl, origin) != null ||
+            tv.own.owntv.core.dispatcharr.DispatcharrXtreamChannelUrls.parseForServer(playing.streamUrl, origin) != null
+        if (!supported) return@produceState
+        value = runCatching {
+            val sources = api.sourcesFor(playing.streamUrl)
+            val active = sources.streams.firstOrNull { it.id == sources.activeStreamId }
+            active?.let { listOfNotNull(it.providerAccountName, it.name).distinct().joinToString(sourceSeparator) }
+        }.getOrNull()
+    }
     // Closing the sheet forgets which category was open, so the next press starts at the categories.
     LaunchedEffect(sheet) { if (sheet != PlayerSheet.CHANNELS) playerCategory = null }
     val recordWatchingEnabled by settings.recordWhatImWatching.collectAsStateWithLifecycle(initialValue = false)
@@ -889,6 +906,7 @@ fun PlayerScreen(
             },
             onOtherChannels = matchSession?.takeIf { it.options.size > 1 }?.let { { otherChannels = true } },
             onSources = channel?.takeIf { isLive }?.let { { showSources = true } },
+            activeSourceName = activeSourceName,
             onLock = {
                 locked = true
                 sheet = null
