@@ -1,5 +1,11 @@
 package tv.own.owntv.mobile.ui.screens.library
 
+import tv.own.owntv.core.files.FileListing
+import tv.own.owntv.core.files.LocalFile
+import tv.own.owntv.player.playLocalFiles
+import tv.own.owntv.player.playJellyfinFiles
+import tv.own.owntv.player.playJellyfinMusic
+
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +65,7 @@ import tv.own.owntv.player.PlaylistItem
  * affordances act on the channel the recording came from, which is not what is on screen.
  */
 const val RECORDING_ITEM_ID = -1L
+private const val LOCAL_FILE_ITEM_ID = -2L
 
 /** A film or an episode, playing. [mediaType] and [itemId] are what the resume position is written for. */
 data class VodPlayback(
@@ -117,6 +124,8 @@ class VodTuner(
     private val customize: CustomizationStore,
     /** Leaving during the end credits saves the film or episode as finished. */
     private val skip: tv.own.owntv.player.SkipSegmentController,
+    /** Where a download resumes and which Jellyfin server it reports to: core's rule, as on the TV. */
+    private val downloadPlayback: tv.own.owntv.core.download.DownloadPlayback,
 ) : CastHandoff {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -162,6 +171,14 @@ class VodTuner(
     init {
         scope.launch {
             liveTuner.channel.collect { if (it != null) clearPlaying() }
+        }
+        scope.launch {
+            player.currentMeta.collect { meta ->
+                if (meta.localFile == null) return@collect
+                val local = _playing.value?.takeIf { it.itemId == LOCAL_FILE_ITEM_ID } ?: return@collect
+                val title = meta.title ?: return@collect
+                _playing.value = local.copy(title = title)
+            }
         }
         // The player advances a queue by itself (auto-next, and the HUD's prev/next), so everything
         // keyed to "the episode playing" — the title on screen, the resume position, the subtitle
@@ -214,13 +231,14 @@ class VodTuner(
      */
     suspend fun playMovie(movieId: Long, startPositionMs: Long = 0): Boolean {
         val movie = withContext(Dispatchers.IO) { movieDao.getById(movieId) } ?: return false
+        val jellyfin = tv.own.owntv.core.jellyfin.isJellyfinCatalogItem(movie.streamUrl)
         val pid = currentProfileId() ?: return false
         if (!allows(pid, movie.categoryId)) return false
         val source = withContext(Dispatchers.IO) { sourceDao.getById(movie.sourceId) }
 
         // A protected item cannot go to an external player: no intent extra carries a licence
         // URL, so the other app would open it and fail on the first segment.
-        if (settings.externalPlayerMovies.first() && movie.drmConfig == null) {
+        if (!jellyfin && settings.externalPlayerMovies.first() && movie.drmConfig == null) {
             return handOver(movie.name, source, movie.streamUrl, movie.httpHeaders, pid, MediaType.MOVIE, movie.id, startPositionMs, movieId = movie.remoteId)
         }
 
@@ -229,7 +247,7 @@ class VodTuner(
         val movieKey = enginePinKey(movie.sourceId, "MOVIE", movie.remoteId)
         saveProgress()
         liveTuner.stop()
-        val handedOver = cast.offer(
+        val handedOver = !jellyfin && cast.offer(
             this,
             CastRequest(
                 url = url,
@@ -253,6 +271,7 @@ class VodTuner(
                 drmConfig = movie.drmConfig,
                 manifestType = movie.manifestType,
                 contentKey = movieKey,
+                jellyfinSourceId = source?.id?.takeIf { jellyfin },
                 reconnectProvider = reconnectFor(source, movie.streamUrl, movieId = movie.remoteId),
                 vodEngineOverride = SourceOverrides.vodEngineOf(source),
             )
@@ -276,6 +295,7 @@ class VodTuner(
      */
     suspend fun playEpisode(episodeId: Long, startPositionMs: Long = 0): Boolean {
         val episode = withContext(Dispatchers.IO) { seriesDao.getEpisodeById(episodeId) } ?: return false
+        val jellyfin = tv.own.owntv.core.jellyfin.isJellyfinCatalogItem(episode.streamUrl)
         val show = withContext(Dispatchers.IO) { seriesDao.getSeriesById(episode.seriesId) } ?: return false
         val pid = currentProfileId() ?: return false
         if (!allows(pid, show.categoryId)) return false
@@ -283,7 +303,7 @@ class VodTuner(
         val title = show.name
         val subtitle = episodeLabel(episode)
 
-        if (settings.externalPlayerSeries.first() && episode.drmConfig == null) {
+        if (!jellyfin && settings.externalPlayerSeries.first() && episode.drmConfig == null) {
             return handOver(title, source, episode.streamUrl, episode.httpHeaders, pid, MediaType.EPISODE, episode.id, startPositionMs, episode = episode.episodeNumber)
         }
 
@@ -302,7 +322,7 @@ class VodTuner(
         // things casting costs, along with the fallback ladder and the subtitle rendering — there is
         // no queue on a default receiver to hand the rest of the series to.
         val castUrl = resolve(source, episode.streamUrl, episode = episode.episodeNumber, report = false)
-        val handedOver = castUrl != null && cast.offer(
+        val handedOver = !jellyfin && castUrl != null && cast.offer(
             this,
             CastRequest(
                 url = castUrl,
@@ -339,6 +359,7 @@ class VodTuner(
                     httpHeaders = SourceOverrides.headersWithReferer(ep.httpHeaders, source),
                     drmConfig = ep.drmConfig,
                     manifestType = ep.manifestType,
+                    jellyfinSourceId = source?.id?.takeIf { jellyfin },
                 )
             },
             startIndex = startIndex,
@@ -368,6 +389,75 @@ class VodTuner(
      * resolve, no headers, no reconnect. The resume position is still the film's own, so one started
      * over the network carries on from where it stopped.
      */
+    suspend fun playLocalFile(
+        listing: FileListing, entries: List<LocalFile>, file: LocalFile, position: Long, profileId: Long?,
+    ) {
+        saveProgress()
+        liveTuner.stop()
+        cast.release(this)
+        clearPlaying()
+        _playing.value = VodPlayback(MediaType.MOVIE, LOCAL_FILE_ITEM_ID, file.title)
+        player.exitAudioOnly()
+        player.playLocalFiles(context, listing, entries, file, position, profileId)
+        if (file.kind == tv.own.owntv.core.files.LocalFileKind.AUDIO) player.enterAudioOnly()
+        session.attach(engine)
+        PlaybackService.start(context)
+    }
+
+    suspend fun playJellyfinMusic(
+        sourceId: Long,
+        tracks: List<tv.own.owntv.core.jellyfin.JellyfinMusicItem>,
+        selected: tv.own.owntv.core.jellyfin.JellyfinMusicItem,
+        positionMs: Long,
+    ): Boolean {
+        if (!dataSaver.allowsStreaming()) return false
+        saveProgress()
+        liveTuner.stop()
+        cast.release(this)
+        clearPlaying()
+        _playing.value = VodPlayback(MediaType.MOVIE, LOCAL_FILE_ITEM_ID, selected.title, posterUrl = selected.artwork)
+        player.playJellyfinMusic(sourceId, tracks, selected, positionMs)
+        session.attach(engine)
+        PlaybackService.start(context)
+        return true
+    }
+
+    /** A Jellyfin video or track opened in Files: queued in browse order and reported like a film from Movies. */
+    suspend fun playJellyfinFiles(source: SourceEntity, entries: List<LocalFile>, file: LocalFile, positionMs: Long): Boolean {
+        if (!dataSaver.allowsStreaming()) return false
+        saveProgress()
+        liveTuner.stop()
+        cast.release(this)
+        clearPlaying()
+        _playing.value = VodPlayback(MediaType.MOVIE, LOCAL_FILE_ITEM_ID, file.title, posterUrl = file.artworkUrl)
+        player.playJellyfinFiles(source.id, entries, file, positionMs)
+        session.attach(engine)
+        PlaybackService.start(context)
+        return true
+    }
+
+    /**
+     * A WebDAV file opened in Files: played like a file on this phone — its place kept the same way —
+     * with the server's sign-in on each request, and its subtitles copied down first.
+     */
+    suspend fun playWebdavFile(
+        listing: FileListing, entries: List<LocalFile>, file: LocalFile, position: Long, profileId: Long?,
+        headers: String?, fetchSubtitle: suspend (LocalFile) -> java.io.File?,
+    ): Boolean {
+        if (!dataSaver.allowsStreaming()) return false
+        saveProgress()
+        liveTuner.stop()
+        cast.release(this)
+        clearPlaying()
+        _playing.value = VodPlayback(MediaType.MOVIE, LOCAL_FILE_ITEM_ID, file.title)
+        player.exitAudioOnly()
+        player.playLocalFiles(context, listing, entries, file, position, profileId, headers, fetchSubtitle)
+        if (file.kind == tv.own.owntv.core.files.LocalFileKind.AUDIO) player.enterAudioOnly()
+        session.attach(engine)
+        PlaybackService.start(context)
+        return true
+    }
+
     suspend fun playDownload(
         mediaType: MediaType,
         itemId: Long,
@@ -378,7 +468,10 @@ class VodTuner(
         val pid = currentProfileId() ?: return false
         val category = downloadCategory(mediaType, itemId)
         if (!downloadAllowed(category, pid)) return false
-        if (settings.externalPlayerFor(mediaType).first()) {
+        if (tv.own.owntv.core.download.isServerDownload(filePath)) return false
+        val start = downloadPlayback.start(pid, mediaType, itemId)
+        // A Jellyfin download plays here, where its watched state can be reported back to the server.
+        if (start.jellyfinSourceId == null && settings.externalPlayerFor(mediaType).first()) {
             externalPlayerLauncher.launch(filePath, title)
             return false
         }
@@ -388,12 +481,13 @@ class VodTuner(
         // exists on the handset and nowhere else — so starting a download ends the cast rather than
         // leaving the television on the previous item.
         cast.release(this)
-        val resume = withContext(Dispatchers.IO) { progressDao.get(pid, mediaType, itemId) }
         player.play(
             url = filePath,
             title = title,
             isLive = false,
-            startPositionMs = resume?.positionMs ?: 0L,
+            startPositionMs = start.startPositionMs,
+            jellyfinSourceId = start.jellyfinSourceId,
+            jellyfinOfflineUri = start.jellyfinUri,
         )
         began(pid, VodPlayback(mediaType, itemId, title, posterUrl = posterUrl, categoryId = (category as? ItemCategory.Found)?.id))
         playingQueue = null
@@ -487,6 +581,7 @@ class VodTuner(
      *  "External player" setting's route. History is recorded and the saved resume point handed over;
      *  where the other app stops cannot be read back. */
     suspend fun playExternal(movie: MovieEntity): Boolean {
+        if (!canPlay(movie.streamUrl)) return false
         val pid = currentProfileId() ?: return false
         if (!allows(pid, movie.categoryId)) return false
         val source = withContext(Dispatchers.IO) { sourceDao.getById(movie.sourceId) }
@@ -495,6 +590,7 @@ class VodTuner(
 
     /** [playExternal] for an episode of [show]. */
     suspend fun playExternal(show: SeriesEntity, episode: EpisodeEntity): Boolean {
+        if (!canPlay(episode.streamUrl)) return false
         val pid = currentProfileId() ?: return false
         if (!allows(pid, show.categoryId)) return false
         val source = withContext(Dispatchers.IO) { sourceDao.getById(show.sourceId) }
@@ -530,6 +626,7 @@ class VodTuner(
      */
     override fun resumeFromCast(positionMs: Long) {
         val current = _playing.value ?: return
+        if (current.itemId == LOCAL_FILE_ITEM_ID) return
         scope.launch {
             when (current.mediaType) {
                 MediaType.EPISODE -> playEpisode(current.itemId, positionMs)
@@ -541,6 +638,7 @@ class VodTuner(
     /** Write the resume position now — on the timer, when another item starts, and when the user stops. */
     suspend fun saveProgress() {
         val current = _playing.value ?: return
+        if (current.itemId == LOCAL_FILE_ITEM_ID) return
         // Whichever engine actually has the film. Casting for an hour and coming back to a resume
         // position of zero would be the same bug as never writing one at all.
         val remote = cast.engine.value
@@ -630,6 +728,12 @@ class VodTuner(
      * is a film's portal id (its file is linked, as a MAG box does), [episode] an episode's number.
      * A link the portal would not give is said on screen rather than failing in silence.
      */
+    private fun canPlay(url: String): Boolean {
+        if (!tv.own.owntv.core.jellyfin.isJellyfinCatalogItem(url)) return true
+        android.widget.Toast.makeText(context, R.string.jellyfin_playback_unavailable, android.widget.Toast.LENGTH_SHORT).show()
+        return false
+    }
+
     private suspend fun resolve(
         source: SourceEntity?,
         streamUrl: String,

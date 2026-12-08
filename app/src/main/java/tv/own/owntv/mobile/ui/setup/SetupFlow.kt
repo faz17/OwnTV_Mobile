@@ -245,6 +245,11 @@ fun SetupFlow(
                 // "Type it here", from the wizard or Settings' Add a source: the page's own title and the way back.
                 FormHeader(firstRun = firstRun, onBack = backFromForm)
                 AddSourceForm(
+                    onStartJellyfin = { name, connection ->
+                        importName = name.ifBlank { connection.server.name }
+                        vm.startJellyfin(importName!!, connection)
+                        step = Step.IMPORTING
+                    },
                     // Remote's submission fills the form; the user still presses Start import.
                     initial = remoteInitial,
                     onStartXtream = { name, server, user, pass, ua, referer, refresh, live, movies, series, hls, catchupHls ->
@@ -334,12 +339,14 @@ private fun ImportProgress(
             onNext = onContinue,
             onBack = null,
         ) {
-            StageSettingRow(
-                title = stringResource(R.string.setup_add_guide),
-                icon = MobileIcons.Guide,
-                subtitle = stringResource(R.string.setup_add_guide_line),
-                onClick = onAddGuide,
-            ) { StageRowValue("", StageChevron.FORWARD) }
+            if (state.offerGuide) {
+                StageSettingRow(
+                    title = stringResource(R.string.setup_add_guide),
+                    icon = MobileIcons.Guide,
+                    subtitle = stringResource(R.string.setup_add_guide_line),
+                    onClick = onAddGuide,
+                ) { StageRowValue("", StageChevron.FORWARD) }
+            }
         }
         is SourceImporter.ImportState.Failed -> WizardFrame(
             step = WizardStep.PLAYLIST,
@@ -553,6 +560,7 @@ private fun tv.own.owntv.core.companion.CompanionPayload.toFormValues(): SourceF
     kind = when (type) {
         tv.own.owntv.core.model.SourceType.M3U -> SourceKind.M3U
         tv.own.owntv.core.model.SourceType.STALKER -> SourceKind.STALKER
+        tv.own.owntv.core.model.SourceType.JELLYFIN -> SourceKind.JELLYFIN
         else -> SourceKind.XTREAM
     },
     name = name,

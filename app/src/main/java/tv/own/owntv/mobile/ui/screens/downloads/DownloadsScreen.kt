@@ -133,6 +133,7 @@ fun DownloadsScreen(
     var tab by rememberSaveable { mutableStateOf(DownloadsTab.RECORDINGS) }
     var menuFor by remember { mutableStateOf<DownloadEntity?>(null) }
     var optionsSheet by remember { mutableStateOf(false) }
+    val destination = org.koin.compose.koinInject<tv.own.owntv.core.download.DownloadDestination>()
     var savingCopyOf by remember { mutableStateOf<DownloadEntity?>(null) }
     // Delete takes the file off the device for good, so it asks first.
     var confirmDelete by remember { mutableStateOf<DownloadEntity?>(null) }
@@ -284,6 +285,7 @@ fun DownloadsScreen(
                 chooseFolder.launch(root.takeIf { MediaTarget.isDocument(it) }?.let(Uri::parse))
             },
             onWifiOnly = vm::setWifiOnly,
+            onServer = { optionsSheet = false; destination.manage() },
             onWatchChoice = vm::setDownloadWatchChoice,
             onDismiss = { optionsSheet = false },
         )
@@ -361,8 +363,9 @@ private fun DownloadItem(
 ) {
     val palette = LocalStagePalette.current
     val done = d.status == DownloadStatus.COMPLETED
+    val server = tv.own.owntv.core.download.isServerDownload(d.filePath)
     StageRow(
-        onClick = if (done && !gone) ({ vm.play(d) }) else onMenu,
+        onClick = if (done && !gone && !server) ({ vm.play(d) }) else onMenu,
         onLongClick = onMenu,
         current = d.status == DownloadStatus.RUNNING,
         minHeight = 78.dp,
@@ -377,9 +380,11 @@ private fun DownloadItem(
                 Text(stringResource(R.string.content_downloads_file_missing), style = stageText(12f, 500), color = palette.danger, maxLines = 2, overflow = TextOverflow.Ellipsis)
             } else if (!done) {
                 DownloadStatusText(d, live, queue)
+            } else if (server) {
+                Text(stringResource(R.string.settings_metadata_server_label), style = stageText(12f, 500), color = palette.muted)
             }
             // Only a real folder trail: a file moved out with Export is a bare document id ("3272"), which says nothing.
-            MediaFolders.crumb(d.filePath, "/")?.takeIf { '/' in it }?.let {
+            MediaFolders.crumb(d.filePath.takeUnless { server }, "/")?.takeIf { '/' in it }?.let {
                 Text(PATH_ELLIPSIS + it, style = stageText(10f, 500), color = palette.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (d.status == DownloadStatus.RUNNING || d.status == DownloadStatus.PAUSED) {
@@ -528,7 +533,7 @@ private fun DownloadMenu(
         StageSheetHeader(title = title)
         fun act(block: () -> Unit) = { block(); onDismiss() }
         when (download.status) {
-            DownloadStatus.COMPLETED -> if (!gone) {
+            DownloadStatus.COMPLETED -> if (!gone && !tv.own.owntv.core.download.isServerDownload(download.filePath)) {
                 StageMenuItem(stringResource(R.string.content_downloads_play), act { vm.play(download) }, icon = MobileIcons.PlayArrow)
                 StageMenuItem(stringResource(R.string.settings_export), act(onSaveCopy), icon = MobileIcons.Save)
             }
@@ -569,6 +574,7 @@ private fun DownloadOptionsSheet(
     onPick: (String) -> Unit,
     onChooseFolder: () -> Unit,
     onWifiOnly: (Boolean) -> Unit,
+    onServer: () -> Unit,
     onWatchChoice: (SettingsRepository.DownloadWatchChoice) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -610,6 +616,7 @@ private fun DownloadOptionsSheet(
             ) { if (!folderLost) StageIcon(MobileIcons.Check, 18.dp, stageAccent.accent) }
         }
         StageMenuItem(stringResource(R.string.content_storage_choose_folder), onChooseFolder, icon = MobileIcons.Add)
+        StageMenuItem(stringResource(R.string.download_servers), onServer, icon = MobileIcons.Storage)
         StageSettingRow(
             title = stringResource(R.string.settings_downloads_wifi_only),
             subtitle = stringResource(R.string.settings_downloads_wifi_only_description),

@@ -40,6 +40,7 @@ enum class MobileDestination(
         MobileIcons.Download,
         setOf(MainSection.DOWNLOADS),
     ),
+    FILES("files", R.string.files_title, MobileIcons.Folder, setOf(MainSection.FILES)),
     SETTINGS("settings", R.string.common_nav_settings, MobileIcons.Settings, emptySet());
 
     companion object {
@@ -55,7 +56,7 @@ enum class MobileDestination(
          * item. Settings is not on it — it is what More is for, on every width.
          */
         val rail: List<MobileDestination> =
-            listOf(HOME, LIVE, SPORTS, GUIDE, MOVIES, SERIES, DOWNLOADS, MORE)
+            listOf(HOME, LIVE, SPORTS, GUIDE, MOVIES, SERIES, DOWNLOADS, FILES, MORE)
 
         /**
          * The place selected for [route] when its own is not shown: a film under Movies keeps Library lit on

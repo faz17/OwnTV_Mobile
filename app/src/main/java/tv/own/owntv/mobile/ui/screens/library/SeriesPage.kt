@@ -726,7 +726,7 @@ private fun EpisodeOptions(
             add(SheetAction("play_start", stringResource(R.string.content_play_from_start), MobileIcons.PlayOutline, group = GROUP_WATCH) {
                 vm.playEpisode(episode.id, 0L, onPlay)
             })
-            add(SheetAction("play_external", stringResource(R.string.content_play_external_short), MobileIcons.OpenInNew, group = GROUP_WATCH) {
+            if (!tv.own.owntv.core.jellyfin.isJellyfinCatalogItem(episode.streamUrl)) add(SheetAction("play_external", stringResource(R.string.content_play_external_short), MobileIcons.OpenInNew, group = GROUP_WATCH) {
                 vm.playExternal(episode) {}
             })
             add(

@@ -126,6 +126,8 @@ fun AboutPage(onOpenLanguage: () -> Unit, modifier: Modifier = Modifier) {
             color = palette.body,
             modifier = Modifier.padding(top = 16.dp),
         )
+        Text(stringResource(R.string.audio_service_credits), style = stageText(12f, 500), color = palette.muted,
+            modifier = Modifier.padding(top = 8.dp))
         // The Telegram card: the QR drawn from the address (never shipped as a picture, so the two cannot
         // drift), the group, the address in the accent, and the whole card opens it.
         val interaction = remember { MutableInteractionSource() }

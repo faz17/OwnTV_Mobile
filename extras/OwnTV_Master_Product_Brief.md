@@ -168,6 +168,8 @@ television's.
 
 ## 3. Browse
 
+Jellyfin servers appear in the playlist switcher. OwnTV can sign in with Quick Connect or a password and sync movies, shows, seasons and episodes for browsing and search. Movies and episodes play inside OwnTV with two-way resume and watched status. Files includes a Jellyfin music browser with live server listings and lyrics. Downloads can save to the device or a writable WebDAV folder that Jellyfin scans.
+
 ### 3.1 Shell & navigation
 
 The **Stage** design, shared with the television: a glass capsule bottom bar on a phone (Home · Live
@@ -215,7 +217,7 @@ top. Predictive back is on.
   Live TV on that channel's own category, scrolled to it (not saved as the remembered category).
 - **Category memory** — the last Live TV / Movies / Series category is remembered per profile and
   follows a profile switch at once; *TV Guide follows Live TV* (Browsing & lists) shares it with the Guide.
-- **More** (the avatar) — the profile and Switch, Settings, Downloads, Favourites, History, Backup,
+- **More** (the avatar) — the profile and Switch, Settings, Downloads, Files, Favourites, History, Backup,
   Local sync, the error log and About.
 
 ### 3.3 Long-press, everywhere
@@ -255,6 +257,12 @@ Mobile-specific shapes:
 ---
 
 ## 5. Storage, downloads & sync
+
+- **Files** remembers the folder chosen through Android's storage picker. It sorts local
+  video and audio, queues the selected folder, and picks up subtitles with a matching filename.
+  Grid and List support in-folder search, item counts, confirmed deletion and profile-specific
+  local resume. The portrait music player has album art, lyrics, waveform seeking, shuffle and repeat,
+  and keeps playing through Android's media notification.
 
 - **Downloads and recordings to a folder the user picks**, through SAF — `MediaTarget` and
   `MediaRoot` in core. Chosen over `MANAGE_EXTERNAL_STORAGE` because a media player will not be

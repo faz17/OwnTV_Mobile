@@ -77,6 +77,8 @@ class DetailViewModel(
     private val metadata: MetadataRepository,
     private val subtitleController: SubtitleController,
     private val customize: CustomizationStore,
+    /** A Jellyfin film's resume point and watched state, fetched fresh when its page opens. */
+    private val jellyfinProgress: tv.own.owntv.core.jellyfin.JellyfinProgress,
 ) : ViewModel() {
 
     private data class Target(val tab: LibraryTab, val id: Long)
@@ -134,6 +136,7 @@ class DetailViewModel(
 
     /** The page arrives in two steps: the category and its titles at once, TMDB when it answers. */
     private suspend fun loadMoviePage(film: MovieEntity) {
+        jellyfinProgress.refreshTitle(MediaType.MOVIE, film.id)
         val mode = settings.metadataMode.first()
         val category = film.categoryId?.let { categoryDao.getById(it) }
         val pid = profileId.value

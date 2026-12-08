@@ -524,6 +524,9 @@ private fun contentSections(vm: SettingsViewModel): List<SettingSection> {
     val mode = vm.settings.metadataMode.pref(MetadataMode.PROVIDER)
     val tier by vm.metadataTier.collectAsStateWithLifecycle()
     val introKey = vm.settings.theIntroDbApiKey.pref("")
+    val onlineLyrics = vm.settings.onlineLyrics.pref(true)
+    val onlineCovers = vm.settings.onlineCovers.pref(true)
+    val audioBackKeepsPlaying = vm.settings.audioBackKeepsPlaying.pref(true)
     val osVm: OpenSubtitlesViewModel = koinViewModel()
     val os by osVm.state.collectAsStateWithLifecycle()
     var hidden = 0
@@ -564,6 +567,16 @@ private fun contentSections(vm: SettingsViewModel): List<SettingSection> {
                     if (introKey.isBlank()) stringResource(R.string.settings_shared) else stringResource(R.string.settings_tier_key),
                     SettingsLeaf.THEINTRODB.route,
                 ),
+                switchItem("online_lyrics", MobileIcons.MusicNote, stringResource(R.string.audio_online_lyrics), null, onlineLyrics) {
+                    vm.edit { setOnlineLyrics(it) }
+                },
+                switchItem("online_covers", MobileIcons.Info, stringResource(R.string.audio_online_covers), null, onlineCovers) {
+                    vm.edit { setOnlineCovers(it) }
+                },
+                switchItem(
+                    "audio_back_keeps_playing", MobileIcons.MusicNote, stringResource(R.string.audio_back_keeps_playing),
+                    stringResource(R.string.audio_back_keeps_playing_description_mobile), audioBackKeepsPlaying,
+                ) { vm.edit { setAudioBackKeepsPlaying(it) } },
             ),
         ),
         SettingSection(

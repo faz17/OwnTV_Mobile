@@ -75,6 +75,7 @@ fun MobileNavHost(
     // One layout around the whole graph: it is what lets a poster tile on one screen and the header
     // image on the next be understood as the same picture rather than two pictures crossfading.
     val tuner: LiveTuner = koinInject()
+    tv.own.owntv.mobile.ui.screens.downloads.DownloadDestinationDialogs()
     // A channel opened from Home, Favourites or History plays full screen, as on the television.
     val playChannel = { channelId: Long -> tuner.tune(channelId); navController.navigate(PLAYER_ROUTE) }
     val previewOn by koinInject<SettingsRepository>().livePreviewEnabled.collectAsStateWithLifecycle(true)
@@ -158,6 +159,10 @@ fun MobileNavHost(
                     MobileDestination.DOWNLOADS -> DownloadsScreen(
                         onPlayerOpened = { navController.navigate(PLAYER_ROUTE) },
                         onOpenGuide = { navController.navigateToTab(MobileDestination.GUIDE) },
+                    )
+                    MobileDestination.FILES -> tv.own.owntv.mobile.ui.screens.files.FilesScreen(
+                        onPlayerOpened = { navController.navigate(PLAYER_ROUTE) },
+                        onAddPlaylist = { navController.navigate(SettingsLeaf.ADD_SOURCE.route) },
                     )
                     MobileDestination.SPORTS -> SportsScreen(
                         scrollToTop = scrollToTop,
@@ -331,12 +336,25 @@ fun MobileNavHost(
             // ways of saying "keep it playing". Back has its own path and stops the stream, so it
             // never reaches here and never raises the flag.
             val miniRequested = LocalMiniRequested.current
-            PlayerScreen(
-                onExit = {
-                    miniRequested.value = true
-                    navController.popBackStack()
-                },
-            )
+            val vod = koinInject<tv.own.owntv.mobile.ui.screens.library.VodTuner>()
+            val audioMeta by vod.player.currentMeta.collectAsStateWithLifecycle()
+            val activeLocalAudio by vod.player.activeLocalFile.collectAsStateWithLifecycle()
+            val audioQueue by vod.player.audioQueue.collectAsStateWithLifecycle()
+            val minimize = {
+                miniRequested.value = true
+                navController.popBackStack()
+                Unit
+            }
+            if ((activeLocalAudio != null && audioMeta.kind == tv.own.owntv.player.MediaKind.AUDIO) ||
+                audioQueue.items.getOrNull(audioQueue.index)?.jellyfinTrack != null) {
+                tv.own.owntv.mobile.ui.player.AudioPlayerScreen(
+                    player = vod.player,
+                    onMinimize = minimize,
+                    onClose = { vod.stop(); navController.popBackStack() },
+                )
+            } else {
+                PlayerScreen(onExit = minimize)
+            }
         }
         page(
             route = SETUP_ROUTE_PATTERN,

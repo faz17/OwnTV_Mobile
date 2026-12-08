@@ -91,6 +91,7 @@ fun MoreScreen(
     val activeId by profilesVm.activeProfileId.collectAsStateWithLifecycle()
     val playlists by shell.playlists.collectAsStateWithLifecycle()
     val activePlaylistId by shell.activePlaylistId.collectAsStateWithLifecycle()
+    val visibleSections by shell.visibleSections.collectAsStateWithLifecycle()
     val profile = profiles.orEmpty().firstOrNull { it.id == activeId }
 
     // The log is a file, not a flow: read again whenever More comes back (an export or a clear on its page).
@@ -129,6 +130,9 @@ fun MoreScreen(
                     R.string.common_nav_downloads, MobileIcons.Download,
                     running.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.more_downloads_running_count, it, it) },
                 ) { onNavigate(MobileDestination.DOWNLOADS) }
+                if (tv.own.owntv.core.nav.MainSection.FILES in visibleSections) {
+                    MoreItem(R.string.files_title, MobileIcons.Folder, null) { onNavigate(MobileDestination.FILES) }
+                }
                 StageGroupLabel(stringResource(R.string.more_group_your_things))
                 MoreItem(R.string.content_category_favorites, MobileIcons.FavoriteBorder, favorites.total.toString()) { onOpenLeaf(MoreLeaf.FAVORITES) }
                 MoreItem(R.string.content_category_history, MobileIcons.History, history.total.toString()) { onOpenLeaf(MoreLeaf.HISTORY) }

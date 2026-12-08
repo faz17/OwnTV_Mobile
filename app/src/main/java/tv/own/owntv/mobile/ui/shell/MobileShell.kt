@@ -223,6 +223,12 @@ fun MobileShell(
     val channel by tuner.channel.collectAsStateWithLifecycle()
     val nowNext by tuner.nowNext.collectAsStateWithLifecycle()
     val film by vodTuner.playing.collectAsStateWithLifecycle()
+    // A folder or an album plays as a queue that moves on by itself, so its title and artwork are the
+    // player's current item, not the one that was tapped.
+    val meta by vodTuner.player.currentMeta.collectAsStateWithLifecycle()
+    val queued = meta.localFile != null || meta.jellyfinTrack != null
+    val filmTitle = film?.let { if (queued) meta.title ?: it.title else it.title }.orEmpty()
+    val filmArtwork = film?.let { if (queued) meta.jellyfinTrack?.artwork ?: meta.localFile?.artworkUrl else it.posterUrl }
     // Only ever ONE view of the picture at a time: the engine renders into a single surface, and a
     // second one attaching would take it away from the first. So no mini player on a screen that is
     // already showing the stream.
@@ -559,9 +565,9 @@ fun MobileShell(
                         MiniPlayer(
                             player = tuner.player,
                             engine = playingEngine,
-                            title = live?.name ?: film?.title.orEmpty(),
+                            title = live?.name ?: filmTitle,
                             subtitle = if (live != null) nowNext?.now?.title else film?.subtitle,
-                            artworkUrl = live?.displayLogoUrl ?: film?.posterUrl,
+                            artworkUrl = live?.displayLogoUrl ?: filmArtwork,
                             onExpand = { navController.navigate(PLAYER_ROUTE) },
                             onStop = { if (live != null) tuner.stop() else vodTuner.stop() },
                             remote = castEngine,
@@ -622,9 +628,9 @@ fun MobileShell(
                         FloatingMiniPlayer(
                             player = tuner.player,
                             engine = playingEngine,
-                            title = live?.name ?: film?.title.orEmpty(),
+                            title = live?.name ?: filmTitle,
                             isLive = live != null,
-                            artworkUrl = live?.displayLogoUrl ?: film?.posterUrl,
+                            artworkUrl = live?.displayLogoUrl ?: filmArtwork,
                             onExpand = { navController.navigate(PLAYER_ROUTE) },
                             onStop = { if (live != null) tuner.stop() else vodTuner.stop() },
                             onMenu = { windowMenu = true },
@@ -716,15 +722,14 @@ private fun ShellLayout(
     bottom: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    if (fullscreen) {
-        content()
-        return
-    }
+    // One layout in both modes: the page must stay at the same place in the composition, or going full
+    // screen gives the navigation host a new place and every page's saved state (a chosen tab, an open
+    // folder) is lost on the way back. Full screen only leaves the header and the bottom chrome empty.
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Layout(
         contents = listOf(
             {
-                Box(
+                if (!fullscreen) Box(
                     Modifier
                         .clipToBounds()
                         .layout { measurable, constraints ->
@@ -738,7 +743,7 @@ private fun ShellLayout(
             // Clipped, as the page panel used to clip it: a scrolled list must not draw up into the header.
             { Box(Modifier.clipToBounds()) { content() } },
             {
-                Box(
+                if (!fullscreen) Box(
                     Modifier.layout { measurable, constraints ->
                         val p = measurable.measure(constraints.copy(minHeight = 0))
                         chrome.bottomHeight = p.height.toFloat()
@@ -748,6 +753,10 @@ private fun ShellLayout(
             },
         ),
     ) { (headerM, contentM, bottomM), constraints ->
+        if (fullscreen) {
+            val contentP = contentM.first().measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight))
+            return@Layout layout(constraints.maxWidth, constraints.maxHeight) { contentP.place(0, 0) }
+        }
         val inset = startInset.roundToPx()
         val width = (constraints.maxWidth - inset).coerceAtLeast(0)
         val loose = constraints.copy(minWidth = 0, minHeight = 0, maxWidth = width)

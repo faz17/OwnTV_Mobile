@@ -47,7 +47,7 @@ import tv.own.owntv.mobile.ui.stage.StageChevron
 import androidx.compose.ui.semantics.Role
 
 /** Which kind of provider the form is asking about. */
-enum class SourceKind { XTREAM, M3U, STALKER }
+enum class SourceKind { XTREAM, M3U, STALKER, JELLYFIN }
 
 /**
  * Everything the form holds, so editing an existing playlist can fill it and take it back whole.
@@ -102,12 +102,13 @@ fun AddSourceForm(
     modifier: Modifier = Modifier,
     initial: SourceFormValues? = null,
     onSave: ((SourceFormValues) -> Unit)? = null,
+    onStartJellyfin: ((String, tv.own.owntv.core.jellyfin.JellyfinClient.Connection) -> Unit)? = null,
 ) {
     val editing = onSave != null
     var kind by rememberSaveable { mutableStateOf(initial?.kind ?: SourceKind.XTREAM) }
     var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
     var server by rememberSaveable {
-        mutableStateOf(if (initial?.kind == SourceKind.XTREAM) initial.urlOrServer else "")
+        mutableStateOf(if (initial?.kind in setOf(SourceKind.XTREAM, SourceKind.JELLYFIN)) initial?.urlOrServer.orEmpty() else "")
     }
     var username by rememberSaveable { mutableStateOf(initial?.username.orEmpty()) }
     var password by rememberSaveable { mutableStateOf(initial?.password.orEmpty()) }
@@ -159,12 +160,13 @@ fun AddSourceForm(
             server.isNotBlank() && username.isNotBlank() && (password.isNotBlank() || editing) && hasAnySection
         SourceKind.M3U -> m3uUrl.isNotBlank()
         SourceKind.STALKER -> StalkerClient.isValidPortalUrl(portalUrl) && macValid && hasAnySection
+        SourceKind.JELLYFIN -> false
     }
     fun values() = SourceFormValues(
         kind = kind,
         name = name,
         urlOrServer = when (kind) {
-            SourceKind.XTREAM -> server
+            SourceKind.XTREAM, SourceKind.JELLYFIN -> server
             SourceKind.M3U -> m3uUrl
             SourceKind.STALKER -> portalUrl
         },
@@ -201,7 +203,10 @@ fun AddSourceForm(
                 // Stalker portals answer one item at a time, so a full film catalogue on the spot is an hour of
                 // requests; the television makes the same choice for the same reason.
                 StageSegmented(
-                    options = listOf(stringResource(R.string.setup_xtream), stringResource(R.string.setup_m3u), stringResource(R.string.setup_stalker_mac)),
+                    options = listOfNotNull(
+                        stringResource(R.string.setup_xtream), stringResource(R.string.setup_m3u),
+                        stringResource(R.string.setup_stalker_mac), stringResource(R.string.setup_jellyfin).takeIf { onStartJellyfin != null },
+                    ),
                     selected = kind.ordinal,
                     onSelect = { index ->
                         kind = SourceKind.entries[index]
@@ -215,10 +220,18 @@ fun AddSourceForm(
                 )
             }
         }
+        if (kind == SourceKind.JELLYFIN && onStartJellyfin != null) {
+            item(key = "jellyfin") {
+                JellyfinSourceFields(name, { name = it }, server, { server = it }, onAdd = onStartJellyfin,
+                    initialUser = initial?.username.orEmpty(), initialPassword = initial?.password.orEmpty())
+            }
+            return@LazyColumn
+        }
         item(key = "name") {
             StageTextRow(MobileIcons.Edit, stringResource(R.string.setup_source_name_optional), name, { name = it }, placeholder = stringResource(R.string.setup_default_iptv))
         }
         when (kind) {
+            SourceKind.JELLYFIN -> Unit
             SourceKind.XTREAM -> {
                 item(key = "server") {
                     StageTextRow(
@@ -345,6 +358,7 @@ fun AddSourceForm(
                 onClick = {
                     onSave?.let { save -> save(values()); return@StageButton }
                     when (kind) {
+                        SourceKind.JELLYFIN -> Unit
                         SourceKind.XTREAM -> onStartXtream(
                             name, server, username, password, userAgent, httpReferer, autoRefresh,
                             syncLive, syncMovies, syncSeries, preferHls, catchupPreferHls,
