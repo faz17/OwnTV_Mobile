@@ -52,6 +52,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import java.io.IOException
@@ -131,7 +132,7 @@ internal fun JellyfinMusicScreen(
             StageSettingRow(
                 title = option.name,
                 icon = MobileIcons.Storage,
-                subtitle = android.net.Uri.parse(option.url).host,
+                subtitle = option.url.toUri().host,
                 onClick = { source = option },
                 modifier = Modifier.padding(horizontal = 4.dp),
             )

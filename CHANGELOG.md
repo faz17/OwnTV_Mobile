@@ -73,6 +73,13 @@
 - **🔊 Surround failsafe no longer cuts the sound on interlaced channels**
 - **🔐 Pause and rewind works on AES-128 encrypted HLS channels**
 - **📺 Continue chip and "Last channel" no longer show a channel from a deleted playlist**
+- **📺 "All channels" stays in Live TV while the playlist has channels with no category (ahXN00/OwnTV#404)**
+- **📅 Guides packed as .xz load (ahXN00/OwnTV#409)**
+- **🔁 LAN auto-sync works while a VPN is on (ahXN00/OwnTV#408)** (community PR ahXN00/OwnTV_Core#105 by @Nyx787)
+- **🧩 Multiview no longer keeps the full-screen channel playing hidden behind the grid**
+- **⏪ Timeshift: leaving a channel frees the provider's connection at once**
+- **📡 Stalker: a channel the portal gives no link for moves to the next engine**
+- **🧊 A live channel that freezes after playing on ExoPlayer is tried once on mpv**
 
 ## v1.1.2 — 2026-11-09
 

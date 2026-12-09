@@ -268,7 +268,9 @@ rearranges each menu with ↑ ↓, hides an action with the eye, and **Reset** b
 ### 🏷️ Categories
 **Tap the line under the title** for the categories sheet: Favourites, Recently watched, Catch-up,
 All channels, then your provider's groups with counts and a search field. **Settings → Layout → Browsing &
-lists** can leave out **Catch-up** or **All channels**; Live TV then opens on your first category. The
+lists** can leave out **Catch-up** or **All channels**; Live TV then opens on your first category. All
+channels stays while the playlist has channels with no category, since they would otherwise be in no
+list at all. The
 last category is remembered per profile (only the ones you pick); **TV Guide follows Live TV** makes the
 TV Guide open on it and share it. A channel tapped in **Search** opens Live TV on that channel's own
 category, scrolled to it.
@@ -312,7 +314,7 @@ as **Guide days to keep** is set to — and there's a search box.
 ### ➕ Add guide data
 **Where:** Settings → Sources & guide → **EPG sources**
 **The guide is opt-in, and the phone never offers it by itself** — if you have no programme names,
-this is why. Add XMLTV feeds here, **Fill from playlist** to take the URL your playlist already
+this is why. Add XMLTV feeds here (plain XML, `.gz` or `.xz`), **Fill from playlist** to take the URL your playlist already
 carries, set a User-Agent, pick a refresh interval — which can be **every N days** — and choose
 whether to use that feed's channel logos. The refresh runs when the app opens or comes back, and
 waits while something is playing.

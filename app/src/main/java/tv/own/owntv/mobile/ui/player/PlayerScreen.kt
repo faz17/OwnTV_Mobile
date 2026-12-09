@@ -248,6 +248,7 @@ fun PlayerScreen(
             // the one most used — and it stopped only mpv, so a channel playing on the
             // ExoPlayer engine carried on underneath: a second sound, and a connection spent on a
             // stream nobody could see.
+            tuner.releaseForMultiview()
             player.stop()
             tuner.exoEngine.stop()
             val grid = tv.own.owntv.mobile.ui.screens.multiview.MobileMultiviewState(
@@ -913,6 +914,7 @@ fun PlayerScreen(
                     // chosen engine, and stopping only mpv left that stream running behind the grid —
                     // audible, and holding one of the provider's connections, while a tile played the
                     // same or another channel over the top of it. Two sounds at once.
+                    tuner.releaseForMultiview()
                     player.stop()
                     tuner.exoEngine.stop()
                     val grid = tv.own.owntv.mobile.ui.screens.multiview.MobileMultiviewState(

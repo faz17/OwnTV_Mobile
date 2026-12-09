@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -150,7 +151,7 @@ internal fun FilesScreen(
     // This device: the folder chosen with Change folder, the folders the profile added (lasting access
     // granted by the system picker; a path added on a television is not readable here), then the folder
     // files copied from a server land in — often the app's own storage, which no picker offers.
-    var refresh by remember { mutableStateOf(0) }
+    var refresh by remember { mutableIntStateOf(0) }
     val downloads = koinInject<FilesDownload>()
     val copyFolder by produceState<String?>(null, refresh) { value = downloads.copyFolder() }
     val copyLabel = stringResource(R.string.content_downloads_title)

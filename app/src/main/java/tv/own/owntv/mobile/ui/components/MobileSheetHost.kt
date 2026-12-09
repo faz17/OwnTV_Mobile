@@ -44,6 +44,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -181,8 +182,8 @@ private fun BoxScope.SheetLayer(entry: SheetEntry) {
     val scope = rememberCoroutineScope()
     val state = remember { AnchoredDraggableState(SheetAnchor.HIDDEN) }
 
-    var containerHeight by remember { mutableStateOf(0) }
-    var sheetHeight by remember { mutableStateOf(0) }
+    var containerHeight by remember { mutableIntStateOf(0) }
+    var sheetHeight by remember { mutableIntStateOf(0) }
 
     // Anchors are translations downward from the resting position, so the sheet is simply laid out
     // at the bottom of the screen and pushed off it by its own height.

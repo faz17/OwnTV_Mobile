@@ -30,12 +30,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.scale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.compose.koinInject
 import tv.own.owntv.core.files.AudioDetails
@@ -83,6 +85,7 @@ internal fun AudioPlayerScreen(player: OwnTVPlayer, onMinimize: () -> Unit, onCl
     val engine by player.engineChip.collectAsStateWithLifecycle()
     val failure by player.errorInfo.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val settings = koinInject<SettingsRepository>()
     val onlineLyrics by settings.onlineLyrics.collectAsStateWithLifecycle(null)
     val onlineCovers by settings.onlineCovers.collectAsStateWithLifecycle(null)
@@ -126,7 +129,7 @@ internal fun AudioPlayerScreen(player: OwnTVPlayer, onMinimize: () -> Unit, onCl
     val playLabel = stringResource(if (playing) R.string.content_downloads_pause else R.string.content_play)
     val playIcon = if (playing) MobileIcons.Pause else MobileIcons.PlayArrow
     val blurred = remember(artwork) {
-        artwork?.let { Bitmap.createScaledBitmap(it, 7, 7, true).asImageBitmap() }
+        artwork?.let { it.scale(7, 7).asImageBitmap() }
     }
 
     Box(Modifier.fillMaxSize().background(AudioBlack)) {
@@ -146,7 +149,7 @@ internal fun AudioPlayerScreen(player: OwnTVPlayer, onMinimize: () -> Unit, onCl
                         PhoneCover(artwork, accent, Modifier.size(44.dp), 8.dp)
                         Column(Modifier.weight(1f)) {
                             PhoneLabel(title, 14, weight = FontWeight.Bold)
-                            PhoneLabel(artist, 12, AudioMuted)
+                            PhoneLabel(artist, 12, color = AudioMuted)
                         }
                         IconButton(onClick = { sheet = null }) {
                             Icon(MobileIcons.KeyboardArrowDown, stringResource(R.string.common_back), tint = AudioMuted)
@@ -155,7 +158,7 @@ internal fun AudioPlayerScreen(player: OwnTVPlayer, onMinimize: () -> Unit, onCl
                     val current = lyrics
                     if (current == null) {
                         Box(Modifier.weight(1f).fillMaxWidth().padding(top = 20.dp)) {
-                            PhoneLabel(stringResource(R.string.audio_no_lyrics), 13, AudioMuted)
+                            PhoneLabel(stringResource(R.string.audio_no_lyrics), 13, color = AudioMuted)
                         }
                     } else {
                         val index = current.currentLine(position)
@@ -175,14 +178,14 @@ internal fun AudioPlayerScreen(player: OwnTVPlayer, onMinimize: () -> Unit, onCl
                                     time == null -> AudioCream
                                     else -> AudioWhite.copy(alpha = 0.48f)
                                 }
-                                PhoneLabel(line.text, if (i == index) 24 else 19, color, FontWeight.SemiBold, maxLines = 4,
+                                PhoneLabel(line.text, if (i == index) 24 else 19, color = color, weight = FontWeight.SemiBold, maxLines = 4,
                                     modifier = Modifier.fillMaxWidth().then(
                                         if (time != null) Modifier.clickable { player.seekTo(time) } else Modifier,
                                     ),
                                 )
                             }
                         }
-                        PhoneLabel(stringResource(current.source.labelRes), 10, AudioMuted)
+                        PhoneLabel(stringResource(current.source.labelRes), 10, color = AudioMuted)
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically) {
@@ -198,7 +201,7 @@ internal fun AudioPlayerScreen(player: OwnTVPlayer, onMinimize: () -> Unit, onCl
                             Icon(MobileIcons.KeyboardArrowDown, stringResource(R.string.audio_minimize), tint = AudioMuted)
                         }
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            PhoneLabel(tags?.album.orEmpty(), 12, AudioMuted)
+                            PhoneLabel(tags?.album.orEmpty(), 12, color = AudioMuted)
                         }
                         Box {
                             IconButton(onClick = { menu = true }) {
@@ -233,8 +236,8 @@ internal fun AudioPlayerScreen(player: OwnTVPlayer, onMinimize: () -> Unit, onCl
                     )
                     Spacer(Modifier.height(22.dp))
                     PhoneLabel(title, 21, weight = FontWeight.Bold, maxLines = 2)
-                    if (artist.isNotBlank()) PhoneLabel(artist, 13, AudioCream)
-                    if (failure != null) PhoneLabel(stringResource(R.string.player_playback_error), 12, MaterialTheme.colorScheme.error)
+                    if (artist.isNotBlank()) PhoneLabel(artist, 13, color = AudioCream)
+                    if (failure != null) PhoneLabel(stringResource(R.string.player_playback_error), 12, color = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(9.dp))
                     PhoneWaveform(position, duration, waveform, accent, file, player::seekTo)
                     Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween,
@@ -249,9 +252,9 @@ internal fun AudioPlayerScreen(player: OwnTVPlayer, onMinimize: () -> Unit, onCl
                     }
                     Spacer(Modifier.weight(1f))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
-                        TextButton(onClick = { sheet = AudioSheet.LYRICS }) { PhoneLabel(stringResource(R.string.audio_lyrics), 11, AudioMuted) }
-                        TextButton(onClick = { sheet = AudioSheet.QUEUE }) { PhoneLabel(stringResource(R.string.audio_up_next), 11, AudioMuted) }
-                        TextButton(onClick = { sheet = AudioSheet.INFO }) { PhoneLabel(stringResource(R.string.player_tool_info), 11, AudioMuted) }
+                        TextButton(onClick = { sheet = AudioSheet.LYRICS }) { PhoneLabel(stringResource(R.string.audio_lyrics), 11, color = AudioMuted) }
+                        TextButton(onClick = { sheet = AudioSheet.QUEUE }) { PhoneLabel(stringResource(R.string.audio_up_next), 11, color = AudioMuted) }
+                        TextButton(onClick = { sheet = AudioSheet.INFO }) { PhoneLabel(stringResource(R.string.player_tool_info), 11, color = AudioMuted) }
                     }
                 }
             }
@@ -276,9 +279,9 @@ internal fun AudioPlayerScreen(player: OwnTVPlayer, onMinimize: () -> Unit, onCl
                         horizontalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
                         PhoneCover(details?.artwork ?: artwork, accent, Modifier.size(32.dp), 5.dp)
-                        PhoneLabel(details?.title ?: item.title.orEmpty(), 13, if (index == queue.index) accent else AudioWhite,
+                        PhoneLabel(details?.title ?: item.title.orEmpty(), 13, color = if (index == queue.index) accent else AudioWhite,
                             modifier = Modifier.weight(1f))
-                        details?.durationMs?.let { PhoneLabel(audioTime(it), 11, AudioMuted) }
+                        details?.durationMs?.let { PhoneLabel(audioTime(it), 11, color = AudioMuted) }
                     }
                 }
             }
@@ -289,9 +292,9 @@ internal fun AudioPlayerScreen(player: OwnTVPlayer, onMinimize: () -> Unit, onCl
                 if (queue.items.isNotEmpty()) PhoneDetail(stringResource(R.string.audio_track),
                     stringResource(R.string.player_time_progress, (queue.index + 1).toString(), queue.items.size.toString()))
                 info.filter { it.label in setOf(StreamInfoLabel.FORMAT, StreamInfoLabel.AUDIO, StreamInfoLabel.BITRATE) }
-                    .forEach { PhoneDetail(stringResource(it.label.titleRes), it.value.displayText(context.resources)) }
+                    .forEach { PhoneDetail(stringResource(it.label.titleRes), it.value.displayText(resources)) }
                 file?.name?.let { PhoneDetail(stringResource(R.string.audio_file), it) }
-                TextButton(onClick = player::toggleVodEngine) { PhoneLabel(engine.orEmpty(), 12, accent) }
+                TextButton(onClick = player::toggleVodEngine) { PhoneLabel(engine.orEmpty(), 12, color = accent) }
             }
         }
     }
@@ -299,8 +302,8 @@ internal fun AudioPlayerScreen(player: OwnTVPlayer, onMinimize: () -> Unit, onCl
 
 @Composable
 private fun PhoneLabel(
-    label: String, size: Int, color: Color = AudioWhite, weight: FontWeight = FontWeight.Normal,
-    modifier: Modifier = Modifier, maxLines: Int = 1,
+    label: String, size: Int, modifier: Modifier = Modifier, color: Color = AudioWhite,
+    weight: FontWeight = FontWeight.Normal, maxLines: Int = 1,
 ) {
     Text(label, modifier, color = color, fontSize = size.sp, fontWeight = weight,
         maxLines = maxLines, overflow = TextOverflow.Ellipsis)
@@ -309,8 +312,8 @@ private fun PhoneLabel(
 @Composable
 private fun PhoneDetail(label: String, value: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        PhoneLabel(label, 12, AudioMuted, modifier = Modifier.width(80.dp), maxLines = 2)
-        PhoneLabel(value, 13, AudioCream, maxLines = 3)
+        PhoneLabel(label, 12, color = AudioMuted, modifier = Modifier.width(80.dp), maxLines = 2)
+        PhoneLabel(value, 13, color = AudioCream, maxLines = 3)
     }
 }
 
@@ -384,8 +387,8 @@ private fun PhoneWaveform(
         )
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        PhoneLabel(audioTime(position), 11, AudioMuted)
-        PhoneLabel(audioTime(duration), 11, AudioMuted)
+        PhoneLabel(audioTime(position), 11, color = AudioMuted)
+        PhoneLabel(audioTime(duration), 11, color = AudioMuted)
     }
 }
 
