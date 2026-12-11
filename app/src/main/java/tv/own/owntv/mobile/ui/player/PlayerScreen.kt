@@ -138,13 +138,8 @@ fun PlayerScreen(
         tv.own.owntv.mobile.ui.screens.settings.DispatcharrConnectionStore.get(dispatcharrContext)
     }
     val dispatcharrConnection by dispatcharrStore.connection.collectAsStateWithLifecycle()
-    val dispatcharrHttp = remember { okhttp3.OkHttpClient.Builder()
-        .callTimeout(12, java.util.concurrent.TimeUnit.SECONDS).build() }
-    val dispatcharrApi = remember(dispatcharrConnection, dispatcharrHttp) {
-        dispatcharrConnection?.let {
-            tv.own.owntv.core.dispatcharr.DispatcharrApi(dispatcharrHttp, it.origin, it.apiKey)
-        }
-    }
+    // Share LiveTuner's API client so the source picker and player HUD use the same cached catalogue.
+    val dispatcharrApi = remember(tuner, dispatcharrConnection) { tuner.dispatcharrDvrApi() }
     val player = tuner.player
     val downloadWatchPrompt by downloadWatchGuard.prompt.collectAsStateWithLifecycle()
 

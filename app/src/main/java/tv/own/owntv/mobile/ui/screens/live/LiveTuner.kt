@@ -125,6 +125,9 @@ class LiveTuner(
     // When Dispatcharr is configured, these actions create server jobs, not local files.
     private val dispatcharrStore = DispatcharrConnectionStore.get(context)
     private val dispatcharrHttp = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
+    private var dispatcharrApiCache: DispatcharrApi? = null
+    private var dispatcharrApiCacheOrigin: String? = null
+    private var dispatcharrApiCacheKeyHash: Int? = null
     private val dvrMutex = Mutex()
     private val remoteRecordingIds = MutableStateFlow<Map<Long, Int>>(emptyMap())
 
@@ -138,8 +141,22 @@ class LiveTuner(
         SettingsRepository.RecordingBackend.AUTO -> dispatcharrStore.connection.value != null
     }
 
-    fun dispatcharrDvrApi(): DispatcharrApi? = dispatcharrStore.connection.value?.let {
-        DispatcharrApi(dispatcharrHttp, it.origin, it.apiKey)
+    fun dispatcharrDvrApi(): DispatcharrApi? {
+        val connection = dispatcharrStore.connection.value ?: run {
+            dispatcharrApiCache = null
+            dispatcharrApiCacheOrigin = null
+            dispatcharrApiCacheKeyHash = null
+            return null
+        }
+        if (dispatcharrApiCache == null ||
+            dispatcharrApiCacheOrigin != connection.origin ||
+            dispatcharrApiCacheKeyHash != connection.apiKey.hashCode()
+        ) {
+            dispatcharrApiCache = DispatcharrApi(dispatcharrHttp, connection.origin, connection.apiKey)
+            dispatcharrApiCacheOrigin = connection.origin
+            dispatcharrApiCacheKeyHash = connection.apiKey.hashCode()
+        }
+        return dispatcharrApiCache
     }
     fun dispatcharrOrigin(): String? = dispatcharrStore.connection.value?.origin
 
