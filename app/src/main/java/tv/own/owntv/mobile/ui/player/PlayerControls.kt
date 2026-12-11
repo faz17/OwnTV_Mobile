@@ -321,7 +321,7 @@ private fun TopRow(
     val engine by player.engineChip.collectAsStateWithLifecycle()
     val resolution by player.videoRes.collectAsStateWithLifecycle()
     val streamChips by player.streamChips.collectAsStateWithLifecycle()
-    val fps = streamChips.firstOrNull { it.contains("fps", ignoreCase = true) }
+    val fps = streamChips.firstOrNull { it.contains('F') && it.contains('P') && it.contains('S') }
     val meta by player.currentMeta.collectAsStateWithLifecycle()
     // Films and series: the title art in place of the name, once it has arrived and loaded. Drawn as it
     // is — this bar is always over the picture, so white lettering always shows.
