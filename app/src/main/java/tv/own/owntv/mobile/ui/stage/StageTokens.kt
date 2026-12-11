@@ -157,19 +157,19 @@ object StageRadii {
  * Stage type: a design size (px = sp) and weight in the user's main font (Plus Jakarta Sans by default).
  * The design's `line-height: 1.35`, with the leading split above and below the text as a browser does.
  */
-@Composable
-@ReadOnlyComposable
 private const val STAGE_TEXT_SCALE = 1.10f
 
+@Composable
+@ReadOnlyComposable
 fun stageText(size: Float, weight: Int, letterSpacing: TextUnit = TextUnit.Unspecified, lineHeight: Float = 1.35f): TextStyle {
     val scaledSize = size * STAGE_TEXT_SCALE
     return TextStyle(
-    fontFamily = MaterialTheme.typography.bodyMedium.fontFamily,
-    fontSize = scaledSize.sp,
-    fontWeight = FontWeight(weight),
-    letterSpacing = letterSpacing,
-    lineHeight = (scaledSize * lineHeight).sp,
-    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+        fontFamily = MaterialTheme.typography.bodyMedium.fontFamily,
+        fontSize = scaledSize.sp,
+        fontWeight = FontWeight(weight),
+        letterSpacing = letterSpacing,
+        lineHeight = (scaledSize * lineHeight).sp,
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
     )
 }
 
