@@ -159,14 +159,19 @@ object StageRadii {
  */
 @Composable
 @ReadOnlyComposable
-fun stageText(size: Float, weight: Int, letterSpacing: TextUnit = TextUnit.Unspecified, lineHeight: Float = 1.35f) = TextStyle(
+private const val STAGE_TEXT_SCALE = 1.10f
+
+fun stageText(size: Float, weight: Int, letterSpacing: TextUnit = TextUnit.Unspecified, lineHeight: Float = 1.35f): TextStyle {
+    val scaledSize = size * STAGE_TEXT_SCALE
+    return TextStyle(
     fontFamily = MaterialTheme.typography.bodyMedium.fontFamily,
-    fontSize = size.sp,
+    fontSize = scaledSize.sp,
     fontWeight = FontWeight(weight),
     letterSpacing = letterSpacing,
-    lineHeight = (size * lineHeight).sp,
+    lineHeight = (scaledSize * lineHeight).sp,
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-)
+    )
+}
 
 /** `.label` / `.grp` / `.shd`: 10.5 / 800, +0.12em, upper case (the caller upper-cases). */
 @Composable
