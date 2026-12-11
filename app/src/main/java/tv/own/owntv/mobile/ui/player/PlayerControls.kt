@@ -351,8 +351,15 @@ private fun TopRow(
                 )
             }
             // 4K stands in its badge rather than in the line.
-            val detail = listOfNotNull(engine, resolution.takeUnless { ultraHdBadge }, bitrate, subtitle)
-                .joinToString(stringResource(R.string.player_metadata_separator))
+            // Keep engine, resolution, bitrate and the selected Dispatcharr source in one
+            // metadata line. A second source row appeared later and made the HUD jump vertically.
+            val detail = listOfNotNull(
+                engine,
+                resolution.takeUnless { ultraHdBadge },
+                bitrate,
+                activeSourceName?.takeIf { it.isNotBlank() },
+                subtitle,
+            ).joinToString(stringResource(R.string.player_metadata_separator))
             if (detail.isNotEmpty() || ultraHdBadge) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (ultraHdBadge) resolution?.let { UltraHdBadge(it) }
@@ -366,9 +373,6 @@ private fun TopRow(
                         )
                     }
                 }
-            }
-            if (!activeSourceName.isNullOrBlank()) {
-                Text(activeSourceName, style = MaterialTheme.typography.bodySmall, color = OnVideo, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             matchLine?.invoke()
         }
