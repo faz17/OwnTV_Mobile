@@ -443,8 +443,7 @@ fun PlayerScreen(
     val matchSession = sportsSession?.takeIf { s -> isLive && s.options.any { it.channel.id == channel?.id } }
     var otherChannels by remember { mutableStateOf(false) }
     var showSources by remember { mutableStateOf(false) }
-    val sourceSeparator = stringResource(R.string.player_metadata_separator)
-    val activeSourceName by produceState<String?>(null, channel?.streamUrl, dispatcharrApi, controlsVisible, showSources, sourceSeparator) {
+    val activeSourceName by produceState<String?>(null, channel?.streamUrl, dispatcharrApi, controlsVisible, showSources) {
         value = null
         val playing = channel ?: return@produceState
         val api = dispatcharrApi ?: return@produceState
