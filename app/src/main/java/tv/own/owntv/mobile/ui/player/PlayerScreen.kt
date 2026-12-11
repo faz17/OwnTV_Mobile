@@ -456,16 +456,16 @@ fun PlayerScreen(
         if (!supported) return@produceState
         while (true) {
             val result = try {
-                val sources = api.sourcesFor(playing.streamUrl)
-                val active = sources.streams.firstOrNull { it.id == sources.activeStreamId }
-                active?.let { listOfNotNull(it.providerAccountName, it.name).distinct().joinToString(sourceSeparator) }
+                api.activeSourceNameFor(playing.streamUrl)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 value
             }
             value = result
-            delay(3000)
+            // The Core client caches the channel/source catalogue; this loop now polls only the
+            // lightweight active-stream status endpoint instead of reloading every account/page.
+            delay(1800)
         }
     }
     // Closing the sheet forgets which category was open, so the next press starts at the categories.

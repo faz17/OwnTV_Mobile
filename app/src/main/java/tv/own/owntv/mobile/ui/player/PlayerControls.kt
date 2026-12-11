@@ -320,6 +320,8 @@ private fun TopRow(
 ) {
     val engine by player.engineChip.collectAsStateWithLifecycle()
     val resolution by player.videoRes.collectAsStateWithLifecycle()
+    val streamChips by player.streamChips.collectAsStateWithLifecycle()
+    val fps = streamChips.firstOrNull { it.contains("fps", ignoreCase = true) }
     val meta by player.currentMeta.collectAsStateWithLifecycle()
     // Films and series: the title art in place of the name, once it has arrived and loaded. Drawn as it
     // is — this bar is always over the picture, so white lettering always shows.
@@ -356,6 +358,7 @@ private fun TopRow(
             val detail = listOfNotNull(
                 engine,
                 resolution.takeUnless { ultraHdBadge },
+                fps,
                 bitrate,
                 activeSourceName?.takeIf { it.isNotBlank() },
                 subtitle,

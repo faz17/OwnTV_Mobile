@@ -534,7 +534,7 @@ fun MobileShell(
         ) {
         // ≥ 600 dp wide: the floating glass rail on the left, full height, with the header and the page
         // beside it — compact on a phone held sideways, with the mark, Search and the avatar on a tablet.
-        val railRoom = if (useRail && !fullscreen) (if (compactRail) 70.dp else 84.dp) else 0.dp
+        val railRoom = if (useRail && !fullscreen) (if (compactRail) 88.dp else 196.dp) else 0.dp
         if (useRail && !fullscreen) {
             StageRail(
                 destinations = destinations,
