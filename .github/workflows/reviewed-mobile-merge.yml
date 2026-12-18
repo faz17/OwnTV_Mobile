@@ -1,0 +1,145 @@
+name: Integrate and validate Mobile 1.1.3
+on:
+  push:
+    branches: [integration/mobile-merge-driver-20261218]
+    paths: ['.github/workflows/reviewed-mobile-merge.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          path: OwnTV_Mobile
+      - name: Merge reviewed revisions into isolated candidate
+        working-directory: OwnTV_Mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "OwnTV integration"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin feature/dispatcharr-source-switch integration/upstream-review-20261218
+          git show origin/integration/upstream-review-20261218:.integration-review/manifest.json > /tmp/merge-manifest.json
+          test "$(git rev-parse origin/feature/dispatcharr-source-switch)" = "1545d2cd13b54dc79be7477f29ae6ecba19f5cc2"
+          git checkout --detach 1545d2cd13b54dc79be7477f29ae6ecba19f5cc2
+          git config merge.conflictStyle diff3
+          git merge --no-ff --no-commit 224a3278272fad19ca389ed4560cda9331193de3 || test -f .git/MERGE_HEAD
+          python3 - <<'PY'
+          import json, pathlib, re, subprocess
+          def git(*a):
+              return subprocess.check_output(['git',*a],text=True)
+          m=json.load(open('/tmp/merge-manifest.json'))
+          expected={f['path'] for f in m['conflicts']}
+          assert expected==set(git('diff','--name-only','--diff-filter=U').splitlines())
+          pattern=re.compile(r'^<<<<<<<[^\n]*\n(.*?)^\|\|\|\|\|\|\|[^\n]*\n(.*?)^=======\n(.*?)^>>>>>>>[^\n]*\n',re.M|re.S)
+          for f in m['conflicts']:
+              p=pathlib.Path(f['path'])
+              if p.name=='safe_literals.txt': continue
+              def resolve(match):
+                  ours,base,theirs=match.groups()
+                  if p.name=='MobileDestination.kt':
+                      assert 'RECORDINGS, MORE' in ours and 'FILES, MORE' in theirs
+                      return ours.replace('RECORDINGS, MORE','FILES, RECORDINGS, MORE')
+                  if p.name in ('ProfileSheets.kt','SettingsProfilePage.kt'):
+                      assert not theirs.strip() and base in ours
+                      return ours.replace(base,'',1)
+                  if p.name=='SettingsGroupRows.kt':
+                      assert not base.strip()
+                      return ours+theirs
+                  raise RuntimeError(str(p))
+              s,n=pattern.subn(resolve,p.read_text())
+              assert n and not re.search(r'^(<<<<<<<|=======|>>>>>>>)',s,re.M),str(p)
+              p.write_text(s)
+              subprocess.run(['git','add',str(p)],check=True)
+          PY
+          python3 - <<'PY'
+          import sys, subprocess
+          sys.path.insert(0,'tools/i18n')
+          import check_hardcoded_strings as c
+          def blob(ref,path):
+              return subprocess.check_output(['git','show',f'{ref}:{path}'],text=True)
+          p='tools/i18n/safe_literals.txt'
+          o,oc,oe=c._parse_safe(blob('HEAD',p))
+          t,tc,te=c._parse_safe(blob('MERGE_HEAD',p))
+          b,bc,be=c._parse_safe(blob('98ac716fa4e47d91a7c6428f9b92485484606f5f',p))
+          assert not oe and not te and not be,(oe,te,be)
+          actual=c._inventory()
+          safe={}
+          for key,count in actual.items():
+              if key not in oc and key not in tc: continue
+              cat=tc.get(key,oc.get(key))
+              # Preserve only reviewed counts; independent additions in both parents may be combined.
+              limit=max(o.get(key,0),t.get(key,0),o.get(key,0)+t.get(key,0)-b.get(key,0))
+              safe[key]=(min(count,limit),cat)
+          c.SAFE_MANIFEST.write_text(c._serialize_safe(safe),encoding='utf-8')
+          p='tools/i18n/hardcoded_baseline.txt'
+          o=c._parse(blob('HEAD',p)); t=c._parse(blob('MERGE_HEAD',p))
+          debt=c._subtract_counts(actual,{k:v[0] for k,v in safe.items()})
+          allowed={k:max(o.get(k,0),t.get(k,0)) for k in set(o)|set(t)}
+          excess=c._subset(debt,allowed)
+          # Never approve new UI debt. Retain the approved inventory and expose any remaining mismatch.
+          approved={k:min(v,allowed.get(k,0)) for k,v in debt.items() if allowed.get(k,0)}
+          c.BASELINE.write_text(c._serialize(approved),encoding='utf-8')
+          if excess:
+              print('Unclassified or increased literals requiring review:',*excess,sep='\n')
+          PY
+          git add tools/i18n/safe_literals.txt tools/i18n/hardcoded_baseline.txt
+          test -z "$(git diff --name-only --diff-filter=U)"
+          git diff --cached --check
+          git commit -m "Merge Mobile 1.1.3 upstream preserving Dispatcharr and profile playlist selection"
+          git push origin HEAD:refs/heads/integration/mobile-1.1.3-dispatcharr
+      - uses: actions/checkout@v4
+        with:
+          repository: faz17/OwnTV_Core
+          ref: b93e0901da8298b9f10d04cc1a744cdf82fb28c6
+          path: OwnTV_Core
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Verify literal inventory
+        id: literals
+        continue-on-error: true
+        working-directory: OwnTV_Mobile
+        run: |
+          set -o pipefail
+          python3 tools/i18n/check_hardcoded_strings.py verify --bootstrap 2>&1 | tee /tmp/mobile-i18n.log
+      - name: Compile and test Mobile with pinned Core
+        id: build
+        working-directory: OwnTV_Mobile
+        env:
+          CORE_DIR: ${{ github.workspace }}/OwnTV_Core
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew :app:assembleStandardDebug :app:testStandardDebugUnitTest "-Powntv.corePath=$CORE_DIR" --console=plain --no-daemon 2>&1 | tee /tmp/mobile-build.log
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-integration-diagnostics
+          path: |
+            /tmp/mobile-i18n.log
+            /tmp/mobile-build.log
+          if-no-files-found: ignore
+      - name: Upload test APK
+        if: success() && steps.literals.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-1.1.3-dispatcharr-test
+          path: OwnTV_Mobile/app/build/outputs/apk/standard/debug/*.apk
+          if-no-files-found: error
+      - name: Require all validation checks
+        if: always()
+        run: |
+          test "${{ steps.literals.outcome }}" = success
+          test "${{ steps.build.outcome }}" = success
