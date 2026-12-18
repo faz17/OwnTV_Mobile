@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import tv.own.owntv.core.database.dao.ProfileDao
@@ -37,6 +38,7 @@ class ProfilesViewModel(
      * walk straight past a PIN.
      */
     val profiles: StateFlow<List<ProfileEntity>?> = profileDao.observeAll()
+        .onStart { manager.repairInheritedPlaylistLinks() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
@@ -54,6 +56,8 @@ class ProfilesViewModel(
     fun verifyPin(profile: ProfileEntity, pin: String): Boolean = manager.verifyPin(profile, pin)
 
     /** Make [profile] the one in use; [onSwitched] runs once the preference has actually committed. */
+    suspend fun switchToAwait(profile: ProfileEntity) = manager.switchTo(profile.id)
+
     fun switchTo(profile: ProfileEntity, onSwitched: () -> Unit = {}) {
         viewModelScope.launch {
             manager.switchTo(profile.id)
@@ -65,9 +69,11 @@ class ProfilesViewModel(
      * [picture], when the user chose one, is stored once the profile exists — before that there is
      * no id to store it under.
      */
-    fun create(name: String, avatarId: Int, isKids: Boolean, pin: String?, fallbackName: String, picture: android.net.Uri? = null, onCreated: (Long) -> Unit = {}) {
+    suspend fun playlistChoices(profileId: Long?) = manager.playlistChoices(profileId)
+
+    fun create(name: String, avatarId: Int, isKids: Boolean, pin: String?, fallbackName: String, picture: android.net.Uri? = null, playlistIds: Set<Long> = emptySet(), onCreated: (Long) -> Unit = {}) {
         viewModelScope.launch {
-            val id = manager.create(name, avatarId, isKids, pin, fallbackName)
+            val id = manager.create(name, avatarId, isKids, pin, fallbackName, playlistIds)
             if (picture != null) setPictureNow(id, picture)
             onCreated(id)
         }
@@ -78,8 +84,11 @@ class ProfilesViewModel(
      * a picture chosen while the sheet was open has already been written, and the sheet's copy would
      * put the old one back.
      */
-    fun edit(profile: ProfileEntity, name: String, avatarId: Int, isKids: Boolean, pin: String?) {
-        viewModelScope.launch { manager.edit(profileDao.getById(profile.id) ?: profile, name, avatarId, isKids, pin) }
+    fun edit(profile: ProfileEntity, name: String, avatarId: Int, isKids: Boolean, pin: String?, playlistIds: Set<Long>? = null) {
+        viewModelScope.launch {
+            if (playlistIds != null) manager.setPlaylists(profile.id, playlistIds)
+            manager.edit(profileDao.getById(profile.id) ?: profile, name, avatarId, isKids, pin)
+        }
     }
 
     /**

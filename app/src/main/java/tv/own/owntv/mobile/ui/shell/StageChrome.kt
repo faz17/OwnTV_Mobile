@@ -4,7 +4,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -259,7 +261,7 @@ fun StageNavBar(
     Row(
         modifier
             .fillMaxWidth()
-            .height(if (labels) 64.dp else 56.dp)
+            .height(if (labels) 72.dp else 64.dp)
             .stageGlass(shape)
             .padding(horizontal = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -275,7 +277,7 @@ fun StageNavBar(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .height(58.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .then(if (on) Modifier.background(accent.copy(alpha = 0.14f)) else Modifier)
                         .stageClickable(interaction, { onClick(destination) }, { onLongClick(destination) }, Role.Tab)
@@ -287,16 +289,16 @@ fun StageNavBar(
                     verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
                 ) {
                     val tint = if (on) accent else palette.navText
-                    StageIcon(destination.icon, 22.dp, tint)
+                    StageIcon(destination.icon, 25.dp, tint)
                     if (labels) {
                         // Any language, any text size: a two-word label may take a second line, and a label
                         // still too wide shrinks (to 8 sp) before it would cut a word (German at 130%).
                         BasicText(
                             label,
-                            style = stageText(10.5f, 700, lineHeight = 1f).copy(color = tint, textAlign = TextAlign.Center),
+                            style = stageText(12.5f, 700, lineHeight = 1f).copy(color = tint, textAlign = TextAlign.Center),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 10.5.sp, stepSize = 0.25.sp),
+                            autoSize = TextAutoSize.StepBased(minFontSize = 10.5.sp, maxFontSize = 12.5.sp, stepSize = 0.25.sp),
                             modifier = Modifier.padding(horizontal = 1.dp),
                         )
                     }
@@ -306,7 +308,7 @@ fun StageNavBar(
                     Box(
                         Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(top = 52.dp + 1.dp)
+                            .padding(top = 58.dp + 1.dp)
                             .stageShadow(accent, 8.dp, shape = CircleShape)
                             .size(5.dp)
                             .background(accent, CircleShape),
@@ -318,10 +320,8 @@ fun StageNavBar(
 }
 
 /**
- * The rail (`railH`): a floating glass column 58 dp wide on a 29 dp radius, 12 dp from the left edge and
- * centred on the screen, its items 40 dp wide on a 14 dp radius — the current place in the accent on a 14% tile.
- * [compact] (a phone held sideways): 34 dp items, nothing but the places, set 12 dp below the centre. A tablet's
- * has the app's mark on top, Search first, 40 dp items and the avatar at the bottom.
+ * The rail: a 76 dp icon rail on compact landscape screens; on an unfolded/tablet layout it widens to
+ * 184 dp and shows readable labels beside larger icons, closer to the TV navigation hierarchy.
  */
 @Composable
 fun StageRail(
@@ -333,30 +333,44 @@ fun StageRail(
     onSearch: () -> Unit,
     onAvatar: () -> Unit,
     modifier: Modifier = Modifier,
+    onAvatarSwipe: (() -> Unit)? = null,
 ) {
     val palette = LocalStagePalette.current
     val accent = stageAccent.accent
-    val itemHeight = if (compact) 34.dp else 40.dp
+    val itemHeight = if (compact) 44.dp else 52.dp
     @Composable
     fun Item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, onTap: () -> Unit) {
         val interaction = remember { MutableInteractionSource() }
-        Box(
+        Row(
             Modifier
-                .size(40.dp, itemHeight)
-                .clip(RoundedCornerShape(14.dp))
+                .then(if (compact) Modifier.size(48.dp, itemHeight) else Modifier.fillMaxWidth().height(itemHeight))
+                .clip(RoundedCornerShape(16.dp))
                 .then(if (on) Modifier.background(accent.copy(alpha = 0.14f)) else Modifier)
                 .stageClickable(interaction, onTap, null, Role.Tab)
                 .semantics {
                     selected = on
                     contentDescription = label
-                },
-            contentAlignment = Alignment.Center,
-        ) { StageIcon(icon, 19.dp, if (on) accent else palette.navText) }
+                }
+                .padding(horizontal = if (compact) 0.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (compact) Arrangement.Center else Arrangement.spacedBy(12.dp),
+        ) {
+            StageIcon(icon, if (compact) 24.dp else 25.dp, if (on) accent else palette.navText)
+            if (!compact) {
+                Text(
+                    label,
+                    style = stageText(14.5f, 650, lineHeight = 1.1f),
+                    color = if (on) accent else palette.navText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
     Column(
         modifier
             .padding(start = 12.dp, top = if (compact) 24.dp else 0.dp)
-            .width(58.dp)
+            .width(if (compact) 76.dp else 184.dp)
             .stageGlass(RoundedCornerShape(29.dp))
             // A big display size can make even the compact rail taller than a sideways phone: it scrolls then.
             .verticalScroll(rememberScrollState())
@@ -365,13 +379,13 @@ fun StageRail(
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         if (!compact) {
-            tv.own.owntv.mobile.ui.components.BrandMark(tv.own.owntv.mobile.ui.components.rememberAppliedIcon(), 30.dp, Modifier.padding(bottom = 6.dp))
+            tv.own.owntv.mobile.ui.components.BrandMark(tv.own.owntv.mobile.ui.components.rememberAppliedIcon(), 36.dp, Modifier.padding(bottom = 6.dp))
             Item(MobileIcons.Search, stringResource(R.string.common_nav_search), false, onSearch)
         }
         destinations.forEach { destination ->
             Item(destination.railIcon, stringResource(destination.labelRes), destination == current) { onClick(destination) }
         }
-        if (!compact) Box(Modifier.padding(top = 6.dp)) { ShellAvatar(profile, onAvatar) }
+        if (!compact) Box(Modifier.padding(top = 6.dp)) { ShellAvatar(profile, onAvatar, diameter = 40.dp, onSwipeDown = onAvatarSwipe) }
     }
 }
 
@@ -501,6 +515,7 @@ fun ShellCluster(
     onPlaylist: () -> Unit,
     onSearch: () -> Unit,
     onAvatar: () -> Unit,
+    onAvatarSwipe: (() -> Unit)? = null,
     extra: @Composable RowScope.() -> Unit = {},
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -524,7 +539,7 @@ fun ShellCluster(
         if (showSearch) {
             StagePill(onClick = onSearch, icon = MobileIcons.Search, contentDescription = stringResource(R.string.common_nav_search))
         }
-        ShellAvatar(profile, onAvatar)
+        ShellAvatar(profile, onAvatar, onSwipeDown = onAvatarSwipe)
     }
 }
 
@@ -537,12 +552,20 @@ data class ClusterPlaylist(val label: String, val mark: PlaylistMark?, val switc
  * profile chooser at 104, neither with a tap of its own; the initial is 0.41 of the circle.
  */
 @Composable
-internal fun ShellAvatar(profile: ProfileEntity?, onClick: (() -> Unit)?, diameter: androidx.compose.ui.unit.Dp = 32.dp) {
+internal fun ShellAvatar(profile: ProfileEntity?, onClick: (() -> Unit)?, diameter: androidx.compose.ui.unit.Dp = 40.dp, onSwipeDown: (() -> Unit)? = null) {
     val interaction = remember { MutableInteractionSource() }
     val more = stringResource(R.string.common_nav_more)
     val modifier = Modifier
         .size(diameter)
         .clip(CircleShape)
+        .then(if (onSwipeDown != null) Modifier.pointerInput(onSwipeDown) {
+            var distance = 0f
+            detectVerticalDragGestures(
+                onDragStart = { distance = 0f },
+                onDragEnd = { if (distance > 28.dp.toPx()) onSwipeDown() },
+                onVerticalDrag = { change, amount -> change.consume(); distance += amount },
+            )
+        } else Modifier)
         .then(if (onClick != null) Modifier.stageClickable(interaction, onClick, null).semantics { contentDescription = more } else Modifier)
     if (profile != null && (profile.avatarId >= 0 || !profile.avatarPath.isNullOrBlank())) {
         ProfileAvatar(profile.avatarId, modifier, profile.avatarPath.orEmpty())
@@ -555,7 +578,7 @@ internal fun ShellAvatar(profile: ProfileEntity?, onClick: (() -> Unit)?, diamet
         ) {
             Text(
                 profile?.name?.firstOrNull()?.uppercase().orEmpty(),
-                style = stageText(if (diameter == 32.dp) 14f else diameter.value * 0.41f, 800, lineHeight = 1f),
+                style = stageText(if (diameter == 40.dp) 16f else diameter.value * 0.41f, 800, lineHeight = 1f),
                 color = Color(0xFF2A0D12),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

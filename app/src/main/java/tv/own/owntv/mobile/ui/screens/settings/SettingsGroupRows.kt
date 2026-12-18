@@ -606,6 +606,8 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
     val mode = vm.startupMode.pref(StartupMode.HOME)
     val channel = vm.startupChannel.pref(null)
     val updateOnStart = s.updateCheckOnStart.pref(true)
+    // Preview updates require explicit consent on this installation.
+    val includePrereleases = s.updateIncludePrereleases.pref(false)
     val proxy = s.proxyConfig.pref(tv.own.owntv.core.network.ProxyConfig())
     val verifyMpv = s.verifyMpvCertificates.pref(false)
     val dns = s.dnsConfig.pref(tv.own.owntv.core.network.DnsConfig())
@@ -676,6 +678,10 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
                     "update_startup", MobileIcons.Refresh, stringResource(R.string.settings_update_startup),
                     stringResource(R.string.settings_line_when_app_opens), updateOnStart,
                 ) { vm.edit { setUpdateCheckOnStart(it) } },
+                switchItem(
+                    "update_prereleases", MobileIcons.Refresh, stringResource(R.string.settings_update_prereleases),
+                    stringResource(R.string.settings_update_prereleases_description), includePrereleases,
+                ) { vm.edit { setUpdateIncludePrereleases(it) } },
             ),
         ),
         SettingSection(
@@ -688,6 +694,10 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
                 pageItem(
                     "tab_DNS", MobileIcons.Translate, stringResource(R.string.settings_dns), stringResource(R.string.settings_line_dns),
                     if (dns.enabled && dnsHost.isNotBlank()) dnsHost else if (dns.enabled) on else off, SettingsLeaf.DNS.route,
+                ),
+                pageItem(
+                    "tab_DISPATCHARR", MobileIcons.LiveTv, stringResource(R.string.dispatcharr_mobile_title),
+                    stringResource(R.string.dispatcharr_mobile_description), null, SettingsLeaf.DISPATCHARR.route,
                 ),
                 switchItem("verify_mpv_certificates", MobileIcons.Translate, stringResource(R.string.settings_verify_mpv_certificates), null, verifyMpv) {
                     vm.edit { setVerifyMpvCertificates(it) }
