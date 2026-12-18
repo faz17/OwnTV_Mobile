@@ -1,0 +1,37 @@
+Run 50298148630
+=== merge ===
+From https://github.com/faz17/OwnTV_Mobile
+ * branch            feature/dispatcharr-source-switch -> FETCH_HEAD
+ * branch            integration/upstream-review-20261218 -> FETCH_HEAD
+HEAD is now at 1545d2c fix(ui): keep Stage text scale constant outside composable annotations
+Auto-merging .github/workflows/android.yml
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/nav/MobileDestination.kt
+CONFLICT (content): Merge conflict in app/src/main/java/tv/own/owntv/mobile/ui/nav/MobileDestination.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/nav/MobileNavHost.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/player/PlayerScreen.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/profiles/ProfileSheets.kt
+CONFLICT (content): Merge conflict in app/src/main/java/tv/own/owntv/mobile/ui/profiles/ProfileSheets.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/profiles/ProfilesViewModel.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/MoreScreen.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/library/VodTuner.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/live/ChannelActions.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/live/LiveTuner.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/recordings/RecordingsScreen.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsDestination.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsGroupRows.kt
+CONFLICT (content): Merge conflict in app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsGroupRows.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsLeaf.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsPlayerRows.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsProfilePage.kt
+CONFLICT (content): Merge conflict in app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsProfilePage.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsViewModel.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/shell/MobileShell.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/stage/StageRows.kt
+Auto-merging gradle/libs.versions.toml
+Auto-merging tools/i18n/safe_literals.txt
+CONFLICT (content): Merge conflict in tools/i18n/safe_literals.txt
+Automatic merge failed; fix conflicts and then commit the result.
+[detached HEAD e4550f7] Merge Mobile 1.1.3 upstream preserving Dispatcharr and profile playlist selection
+To https://github.com/faz17/OwnTV_Mobile
+ ! [remote rejected] HEAD -> integration/mobile-1.1.3-dispatcharr (refusing to allow a GitHub App to create or update workflow `.github/workflows/android.yml` without `workflows` permission)
+error: failed to push some refs to 'https://github.com/faz17/OwnTV_Mobile'
