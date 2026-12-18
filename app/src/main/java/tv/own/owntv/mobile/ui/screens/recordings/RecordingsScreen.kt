@@ -203,7 +203,7 @@ fun RecordingsScreen(
             vm = vm,
             onSaveCopy = {
                 savingCopyOf = recording
-                saveCopy.launch(recording.filePath?.substringAfterLast('/') ?: recording.title)
+                saveCopy.launch(vm.exportName(recording))
             },
             onDelete = { confirmDelete = recording },
             onDismiss = { menuFor = null },
@@ -225,7 +225,9 @@ fun RecordingsScreen(
     confirmDelete?.let { recording ->
         StageConfirmSheet(
             title = stringResource(R.string.content_downloads_delete_title, recording.title),
-            text = stringResource(R.string.recording_delete_message),
+            text = stringResource(if (tv.own.owntv.core.download.RemoteFileRelay.isRemote(recording.filePath) ||
+                tv.own.owntv.core.download.isServerDownload(recording.filePath)) R.string.files_delete_message
+                else R.string.recording_delete_message),
             confirm = stringResource(R.string.common_delete),
             confirmIcon = MobileIcons.Delete,
             danger = true,
@@ -285,7 +287,7 @@ private fun RecordingRow(recording: RecordingEntity, onClick: () -> Unit, onLong
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            tv.own.owntv.core.storage.MediaFolders.crumb(recording.filePath, "/")?.takeIf { '/' in it }?.let {
+            tv.own.owntv.core.storage.MediaFolders.crumb(recording.filePath?.takeUnless { tv.own.owntv.core.download.isServerDownload(it) || tv.own.owntv.core.download.RemoteFileRelay.isRemote(it) }, "/")?.takeIf { '/' in it }?.let {
                 Text(PATH_ELLIPSIS + it, style = stageText(10f, 500), color = palette.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -364,8 +366,11 @@ private fun RecordingMenu(
             }
             RecordingStatus.RECORDING -> StageMenuItem(stringResource(R.string.recording_stop), act { vm.stop(recording) }, icon = MobileIcons.Pause)
             RecordingStatus.SCHEDULED -> StageMenuItem(stringResource(R.string.common_cancel), act { vm.cancel(recording) }, icon = MobileIcons.Delete)
+            // Retry only while the window is still open; afterwards it could only be missed again.
             RecordingStatus.FAILED, RecordingStatus.MISSED ->
-                StageMenuItem(stringResource(R.string.common_retry), act { vm.retry(recording) }, icon = MobileIcons.Refresh)
+                if (tv.own.owntv.core.recording.RecordingSchedule.canRetry(recording, System.currentTimeMillis())) {
+                    StageMenuItem(stringResource(R.string.common_retry), act { vm.retry(recording) }, icon = MobileIcons.Refresh)
+                }
             RecordingStatus.CANCELLED -> Unit
         }
         // Only a finished recording has a file worth copying anywhere.
@@ -373,7 +378,7 @@ private fun RecordingMenu(
             StageMenuItem(stringResource(R.string.settings_export), act(onSaveCopy), icon = MobileIcons.Save)
         }
         // Where the file actually is, spelled out in full and copied on a tap — the download menu's row.
-        recording.filePath?.let { stored ->
+        recording.filePath?.takeUnless { tv.own.owntv.core.download.isServerDownload(it) || tv.own.owntv.core.download.RemoteFileRelay.isRemote(it) }?.let { stored ->
             val path = tv.own.owntv.core.storage.StorageAccess.folderLabel(stored) ?: stored
             StageSettingRow(
                 title = stringResource(R.string.settings_backup_location),

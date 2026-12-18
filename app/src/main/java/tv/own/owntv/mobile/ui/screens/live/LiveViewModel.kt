@@ -56,6 +56,7 @@ import tv.own.owntv.core.epg.EpgShift
 import tv.own.owntv.core.live.LiveEpgReader
 import tv.own.owntv.core.live.LiveKey
 import tv.own.owntv.core.live.liveLandingKey
+import tv.own.owntv.core.live.shownLiveBuiltIns
 import tv.own.owntv.core.live.liveCountFlow
 import tv.own.owntv.core.live.livePagingSource
 import tv.own.owntv.core.live.liveRestoreKey
@@ -184,9 +185,14 @@ class LiveViewModel(
         .map { it.toSet() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
+    /** The built-in lists shown for the playlists in use: All channels stays while they hold channels with no category. */
+    private val shownBuiltIns: Flow<tv.own.owntv.core.live.LiveBuiltIns> = ctx.map { it.liveSourceIds }.distinctUntilChanged()
+        .flatMapLatest { shownLiveBuiltIns(settings.liveBuiltIns, channelDao, it) }
+
     /** The chip strip: the built-in lists, then the profile's categories in its own arranged order.
      *  Catch-up only appears when the provider actually advertises an archive. All channels and
-     *  Catch-up are left out when the user hid them (Settings › Layout › Browsing & lists). */
+     *  Catch-up are left out when the user hid them (Settings › Layout › Browsing & lists), All only
+     *  while every channel has a category. */
     /**
      * The strip with the profile and playlists it was built for, from that profile's own category
      * edits: the shared [custom] starts empty and keeps the previous profile's edits for a moment after
@@ -198,7 +204,7 @@ class LiveViewModel(
         combine(
             categoryDao.observe(c.liveSourceIds, MediaType.LIVE),
             customize.visibleOnceRead(c.profileId, MediaType.LIVE).filterNotNull(),
-            combine(sortMode, settings.liveBuiltIns) { sort, builtIns -> sort to builtIns },
+            combine(sortMode, shownLiveBuiltIns(settings.liveBuiltIns, channelDao, c.liveSourceIds)) { sort, builtIns -> sort to builtIns },
             channelDao.lockAwareCatchupCount(c.liveSourceIds.ifEmpty { listOf(-1L) }, sealedCategoryIds).distinctUntilChanged(),
             profileDao.observeById(c.profileId),
         ) { cats, cust, (sort, builtIns), catchupCount, profile -> c to buildCategories(cats, cust, sort, builtIns, catchupCount, profile) }
@@ -516,7 +522,7 @@ class LiveViewModel(
         // is never left selected. An empty list is the one not loaded yet, which must not pick Favorites
         // over the first category.
         viewModelScope.launch {
-            combine(categories.filter { it.isNotEmpty() }, settings.liveBuiltIns, _selected) { list, builtIns, current ->
+            combine(categories.filter { it.isNotEmpty() }, shownBuiltIns, _selected) { list, builtIns, current ->
                 if (builtIns.shows(current)) null else landingKey(list)
             }.collect { next -> if (next != null) _selected.value = next }
         }

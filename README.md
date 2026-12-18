@@ -74,17 +74,24 @@ Scan to join from your phone:
 
 ### 🎬 Playback
 
+- Browse **SMB and WebDAV** shares, choose one device or server folder for downloads and recordings.
+- Turn on certificate checks for HTTPS playback in mpv under **Network**.
+
 - **Two engines** — libmpv for films and series and the widest codec/HDR support, ExoPlayer for
   fast-starting Live TV, with an automatic handover between them and a **per-channel compatibility
   mode** when a stream only likes one of them.
 - **Full-screen player** with the complete control bar — including **previous and next episode** —
   and **touch gestures** for skip, scrub, volume, brightness, zoom, speed and mute.
+- **Skip intro, recap, end credits and preview** in films and series — a button or automatically,
+  from [TheIntroDB](https://theintrodb.org/).
 - **Picture-in-Picture**, a **draggable floating window**, and a **docked mini player** above the
   tabs — whichever you prefer, or none.
 - **Sound-only mode** with artwork, volume to 150 % and a sleep timer; it can switch itself on when
   the screen goes off or you leave Wi-Fi, and it remembers your choice per channel.
 - **Catch-up TV**, **rewind live TV** into your provider's archive, and **Go live** again.
 - **Multiview** — several live channels at once, with sound on the one you choose.
+- Notification skip buttons follow **Seek step**, including during Google Cast playback.
+- After a call, a film stays paused if you paused it yourself or changed titles.
 - Hand a stream to **another player app** if you would rather.
 
 ### 🧭 Browse
@@ -278,6 +285,14 @@ Movie & series metadata and trailers are provided by [TMDB](https://www.themovie
 Subtitle search & download is powered by [OpenSubtitles.com](https://www.opensubtitles.com/).
 **This product uses the OpenSubtitles API but is not endorsed or certified by OpenSubtitles.** You
 sign in with your own OpenSubtitles account and are subject to their terms and download quotas.
+
+<img src="extras/partner-logos/theintrodb_logo.svg" alt="TheIntroDB" height="120">
+
+**Lyrics and album art** are provided by [LRCLIB](https://lrclib.net/), [MusicBrainz](https://musicbrainz.org/) and the [Cover Art Archive](https://coverartarchive.org/).
+
+Skip times for intros, recaps, end credits and previews come from [TheIntroDB](https://theintrodb.org/),
+a free database built by its community — anyone can add the times a title is still missing there. The
+TheIntroDB logo is the project's own artwork, used unchanged under CC BY-SA 4.0.
 
 ### ▶️ Playback engines
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -293,7 +294,7 @@ fun SportsLeaguesPage(vm: SportsSettingsViewModel = koinViewModel()) {
     var menu by remember { mutableStateOf<MoveList?>(null) }
     var moving by remember { mutableStateOf<MoveList?>(null) }
     // Bumped once a saved order has reached the settings (the save is async), so the pane re-orders then.
-    var orderVersion by remember { mutableStateOf(0) }
+    var orderVersion by remember { mutableIntStateOf(0) }
     var reorderPending by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(c.leagues) { if (reorderPending) { reorderPending = false; orderVersion++ } }
     val twoPane = isExpandedWidth()

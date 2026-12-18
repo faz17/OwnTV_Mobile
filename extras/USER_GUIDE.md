@@ -45,7 +45,8 @@ A backup made on the TV also restores here, encrypted ones included — and **Re
 what to bring back before it applies anything, so you can take the playlists and leave the old
 device's settings behind. The app opens once the restore is complete and starts downloading the
 restored playlists straight away. An Xtream playlist whose password was not in the backup waits
-instead: the last screen names it, and typing the password in that playlist's **Edit** form loads it.
+instead: the last screen names it, and typing the password in that playlist's **Edit** form loads it. The eye
+button on the password field shows the saved password.
 Later on, the full two-way version lives at
 More → [Local sync](#-local-sync-with-your-tv).
 
@@ -62,7 +63,7 @@ Each page has its title and, under it, where you are — **"‹ Sky Cinema · 9 
 to change category. Top right: the **playlist** button, **search** and **your avatar**, which opens **More**.
 
 - **Tap the tab you are already on** — or long-press it — to jump that list back to the top.
-- **More** (tap your avatar) holds your profile and **Switch**, **Settings**, Downloads, Favourites,
+- **More** (tap your avatar) holds your profile and **Switch**, **Settings**, Downloads, Files, Favourites,
   History, Backup, Local sync, the error log and About.
 - The **playlist button** at the top right switches which playlist the whole app is showing.
 
@@ -85,6 +86,11 @@ to change category. Top right: the **playlist** button, **search** and **your av
 
 **Too sensitive?** **Settings → Watching & recording → Gesture sensitivity** changes how far a value
 moves per centimetre of finger, without changing how far you must travel to start a gesture.
+
+**Your own swipes**, in the same place: **Swipe left or right in Live TV** — rewind and fast-forward
+(as above) or **previous or next channel** (swipe left for the next one). **Swipe down** — the mini
+player (as above) or, in Live TV, **the channel list**; films always shrink. **Brightness and volume
+swipes** off — the whole width then swipes like the middle, and both stay on their buttons.
 
 **Screen lock:** the **lock** button in the player's top bar turns every gesture off and hides the
 controls — for watching in bed or handing the phone over. A tap shows **Hold to unlock**; press and hold
@@ -194,6 +200,76 @@ the start or end of every name. Saving refreshes the playlist. Guide matching st
 provider's names, channels you renamed in Customize keep your name, and favourites and history stay
 put. Switch it off and the next refresh brings the original names back.
 
+### Jellyfin
+
+OwnTV connects to a Jellyfin 10.10 or later server you already run; setting up the server itself is
+done in Jellyfin.
+
+**Where:** Settings → Sources & guide → Playlists → Add Source → **Jellyfin**
+
+Enter the server's address, then sign in with your Jellyfin username and password, or tap
+**Quick Connect** and enter the code it shows in Jellyfin on a device that is already signed in. OwnTV then lists the server's libraries; tap **Start Import**. The server joins your playlists.
+
+Select the server in the playlist switcher to browse and search its movie and series libraries. The
+playlist menu lets you rename, re-sync or sign out. Movies and episodes play in OwnTV and resume where
+you left off, in OwnTV or in Jellyfin; recently watched titles and finished episodes sync with the server.
+
+The server also appears in **Files** under the **Jellyfin** tab. Open **Jellyfin music** there to browse
+artists, albums and songs, with **Recently added**, **Recently played** and search. The player queues the
+album and uses Jellyfin's lyrics and artwork when the server has them.
+
+### WebDAV and SMB servers
+
+**Where:** Settings → Sources & guide → Playlists → Add Source → **Type it here** → **WebDAV** or
+**SMB** · Downloads → **Download servers** → **Add server**
+
+Use **Read only** for a media library: it is browsed and played without a write test and is never
+offered as a download folder. Turn it off for a destination where OwnTV may create, rename and
+remove files. **Test connection** checks the access you chose. Editing a saved server shows its
+password as dots; leave it blank to keep it.
+
+- For WebDAV, enter the complete address, for example `https://server/dav`.
+- For an SMB share, enter `smb://host/share` or include a subfolder. A local IP address works
+  in place of the host name. Use your account name or `DOMAIN\user` and enter the password
+  separately. OwnTV requires signing or encryption. SMB1 and guest access are unavailable.
+- Use `smb3://host/share` to require SMB3 encryption. If the server cannot provide it, the
+  connection fails. Use the same address form when adding the server from Files.
+
+Exporting a remote recording saves a copy on your phone and leaves the server file in place.
+
+Open the **WebDAV · SMB · SMB3** tab in Files for playback, subtitles, resume and copying
+to your device. If the tab already shows saved folders, use **Manage folders → Add folder**
+to add the new share or a subfolder.
+In **Downloads**, tap the folder icon, open **Download folder** and choose one destination for
+movies, episodes and recordings. It lists **This device** and your writable servers only; ✓ marks
+the current one. Select a server folder and **Use this folder**, or **This device** for local
+storage. Adding a server alone leaves the current location unchanged. Scheduled recordings and
+queued downloads keep their original targets. Existing files stay where they are.
+
+SMB receives live transport streams and HLS as they are recorded. Keep space on the phone for DASH
+processing and for recordings uploaded to WebDAV after capture. A recording whose stream dropped
+and reconnected is still kept on the server. Finished server files appear in Downloads under
+**Download servers**. Deleting a finished server download removes it from the list and leaves the
+file on the server; deleting an unfinished one also removes its partial file. Deleting a recording
+removes its file on the server.
+
+**Settings → Network → Check certificates on mpv** checks HTTPS certificates on the next
+playback. It starts off. A provider with an expired or untrusted certificate may stop playing
+in mpv when this is enabled.
+
+If a download server goes offline, OwnTV asks what to do with the affected download: **Continue
+locally** on the phone, **Choose another folder…**, or **Stop**, which leaves it as **Failed · Connection
+lost** with **Retry**. Continuing locally or stopping leaves your saved location unchanged.
+
+A failed or missed recording offers **Retry** only while its time slot is still open.
+
+For an encrypted backup, set a password and select **Sources** to include Jellyfin sign-in
+and your saved SMB and WebDAV accounts, passwords and destination. **Settings** also includes
+the server list and folder choices. Select **History** and **Resume** for viewing activity.
+Jellyfin uses its session token. If the server invalidates it, sign in again. Android may
+ask for access to a local folder again after a reinstall or on a different device.
+The backup stores locations and account details. Media files stay in their folders.
+
 ### 🗂️ Several playlists
 **Where:** the playlist button at the top right
 Show them all merged, or narrow the whole app to one. Rows carry the provider's name when more than
@@ -228,7 +304,9 @@ rearranges each menu with ↑ ↓, hides an action with the eye, and **Reset** b
 ### 🏷️ Categories
 **Tap the line under the title** for the categories sheet: Favourites, Recently watched, Catch-up,
 All channels, then your provider's groups with counts and a search field. **Settings → Layout → Browsing &
-lists** can leave out **Catch-up** or **All channels**; Live TV then opens on your first category. The
+lists** can leave out **Catch-up** or **All channels**; Live TV then opens on your first category. All
+channels stays while the playlist has channels with no category, since they would otherwise be in no
+list at all. The
 last category is remembered per profile (only the ones you pick); **TV Guide follows Live TV** makes the
 TV Guide open on it and share it. A channel tapped in **Search** opens Live TV on that channel's own
 category, scrolled to it.
@@ -272,7 +350,7 @@ as **Guide days to keep** is set to — and there's a search box.
 ### ➕ Add guide data
 **Where:** Settings → Sources & guide → **EPG sources**
 **The guide is opt-in, and the phone never offers it by itself** — if you have no programme names,
-this is why. Add XMLTV feeds here, **Fill from playlist** to take the URL your playlist already
+this is why. Add XMLTV feeds here (plain XML, `.gz` or `.xz`), **Fill from playlist** to take the URL your playlist already
 carries, set a User-Agent, pick a refresh interval — which can be **every N days** — and choose
 whether to use that feed's channel logos. The refresh runs when the app opens or comes back, and
 waits while something is playing.
@@ -387,18 +465,87 @@ ten seconds never asks.
 
 ### 🔧 The long-press menu
 Favourite · Download · Hide · Rename · Move · Move to category · Mark watched/unwatched ·
-TMDB details · Trailer · Play in another app.
+TMDB details · Trailer · Check TheIntroDB · Play in another app.
 
 ---
 
 ## 🎬 TMDB metadata
 
-**Where:** Settings → Content & metadata → **Metadata (TMDB)**
+**Where:** Settings → Content & metadata → Metadata → **TMDB**
 Posters, plots, cast and trailers. **Metadata source** picks provider-only, provider + TMDB, or TMDB
 only; **Language** sets the language of plots and artwork, separately from the app's own language.
 
 **Your own key** removes the shared allowance — the page shows what is left of it and has a **Test
 connection** so you can prove a key or a self-hosted server works.
+
+---
+
+## ⏭️ Skip intro & credits — TheIntroDB
+
+Films and episodes can skip their **intro**, **recap**, **end credits** and **preview** of the next
+episode. The times come from [TheIntroDB](https://theintrodb.org/), a free database filled in by
+viewers. It works with no account and no key.
+
+**It needs TMDB details:** TheIntroDB finds a title by its TMDB match, so Metadata source must not be
+*Provider only*, and the title must be matched (long-press → **Set TMDB name** fixes a wrong one).
+Live TV and catch-up are never skipped.
+
+### ⚙️ Choose what happens
+**Where:** Settings → Content & metadata → Metadata → **TheIntroDB**
+- **Intro · Recap · End credits · Preview** — each one on its own:
+  - **Off** — nothing happens.
+  - **Show a button** (default) — a **Skip intro** (Skip recap, Skip credits, Skip preview) button
+    appears above the control bar; tap it to jump to the end of that part.
+  - **Skip automatically** — the part is jumped over by itself, and a short "Intro skipped" note shows.
+- **Skip button** — how long the button stays:
+  - **First 10 seconds** (default) — at the start of the part, and again whenever you tap to bring up
+    the controls while it is playing.
+  - **First 30 seconds** — the same, for 30 seconds.
+  - **Whole part** — for as long as the part plays.
+
+### 🎬 End credits and the next episode
+- **An episode with a next one, Auto-play next episode on:**
+  - *Show a button* — when the credits start, the next-episode card counts down from 10 seconds, with
+    **Play now** and **Watch credits**.
+  - *Skip automatically* — a 3-second notice, then the next episode starts. Tap the notice to stay and
+    watch the credits.
+- **Auto-play off** — the button reads **Next episode**.
+- **A film, the last episode, or the sleep timer set to end of episode** — **Skip credits** finishes
+  the title as if it had played to the end; it is never done automatically.
+- **No credit times for the title** — everything works as before: the card in the last 30 seconds.
+- A title counts as **watched** once its end credits start.
+
+### 🔑 Your own key — optional
+Without a key, lookups use TheIntroDB's free daily allowance for your network. A key of your own
+gives you more lookups, counted for your account.
+1. Open **theintrodb.org** and **sign in** — this creates your account.
+2. Open **Docs** on the site. Your key is shown there as **Your API Key**; copy it. It starts with
+   `theintrodb:`.
+3. In OwnTV: Settings → Content & metadata → Metadata → TheIntroDB → **TheIntroDB account**. Paste the
+   key into **TheIntroDB API key** and tap **Check key**.
+4. The line underneath shows **Connected · submissions: N** (the times your account has added) and
+   today's allowance: **Day · X / Y left · Refills HH:MM**. **Key not accepted** means it was copied
+   wrongly.
+5. **Stop using your own key?** removes it; lookups carry on without a key.
+
+**Sending the key to the TV:** on the TV choose TheIntroDB account → **Get key from another device**,
+scan its QR code with the phone, enter the PIN, and paste the key there.
+
+A backup with a password carries the key, encrypted, like the TMDB and OpenSubtitles keys; a backup
+without a password leaves it out.
+
+### 🔍 Check TheIntroDB
+**Where:** long-press a film, a series or an episode → **Check TheIntroDB**
+Asks TheIntroDB right away and shows the title, its **TMDB ID** (and season and episode), and which
+parts it has times for — for example *TheIntroDB has skip times for: Intro · End credits*. On a series
+it checks Season 1 Episode 1; on an episode, that episode. The answer can also be that TheIntroDB knows
+the title but has no times yet, that it doesn't list the title at all, or that the title isn't matched
+with TMDB. Like every action, you can move or hide it in Settings → Layout → **Long-press menus**.
+
+### 🤝 Add the missing times yourself
+TheIntroDB doesn't have every film and series — its times come from viewers. If a title has no skip
+button, sign in at **theintrodb.org** and submit its times; once they are accepted, everyone watching it
+gets the button, in OwnTV too.
 
 ---
 
@@ -424,19 +571,51 @@ Long-press a history row to remove it; **Clear** wipes it by type.
 
 ## 📥 Downloads & recordings
 
+### 📁 Files
+
+Open **More → Files → Choose folder** and grant access in Android's folder picker. OwnTV remembers
+the folder on this device. Switch between Grid and List, sort, or search within the current folder.
+The row menu opens files in an external player, shows file details or deletes a file after you
+confirm. Deletion requires Android's write permission for the folder. Your profile remembers
+unfinished files on this device for 90 days. Choose **Resume** or **Start over** when you open one.
+A video picks up subtitles with the same base filename. Use **Change folder** to browse elsewhere.
+
+Songs open the portrait music player. Swipe across the cover to change tracks or swipe up to open
+lyrics or the queue. Open **Up next** for shuffle and repeat. Tap a timed lyric to seek to it.
+Press Back to keep listening while you browse. The media notification controls background playback.
+The notification’s rewind and fast-forward buttons follow **Seek step**, including while casting.
+If your phone shows Previous and Next for a standalone film, those buttons also seek by that amount.
+In a queue they still change items. After a call, OwnTV resumes the same film unless you paused
+it yourself or changed titles.
+
+Files always has a **This device** tab; a **Jellyfin** tab appears once a Jellyfin server is added and a
+**WebDAV** tab once a WebDAV or SMB server is saved (see **Jellyfin** and **WebDAV and SMB servers**). Files returns to
+the same tab and folder after the player. **Manage folders** lists the folders you added to Files; until
+you add one, each server tab opens at the top of the server. Tap **Add folder** and pick **This device**
+(Android's folder picker opens), **Jellyfin** or **WebDAV** and the server; tick the folders you want —
+**Select all** ticks every folder in the list — and tap **Add folders**, or open a folder and tap
+**Add this folder**.
+
+To use only lyrics and covers from your files, turn off **Find lyrics online** and **Find album
+covers online** in **Settings → Content & metadata**.
+
+### Downloads
+
 **Where:** More → **Downloads**
 Three tabs — **Recordings** (opens first), **Movies**, **Series** — with a free-space bar, a
 measured transfer rate, and pause · resume · retry · delete per item. Downloads keep running when you
 leave the app. A download adds connections, up to eight, while each makes it faster, never more than
 your playlist allows. A failed one says why (account busy, connection lost, not enough space, …), and
-a finished one whose file is gone says **File missing**.
+a finished one whose file is gone says **File missing**. Finished files on a server are listed under
+**Download servers**.
 On a playlist that allows one stream, pressing Play during a download pauses it and asks **Pause
 download and watch** or **Keep downloading**, with **Don't ask again**; change the answer later under
 **Watching while downloading** in the download options.
 
 ### 📂 Choose where they are saved
 **Where:** Settings → App → **Download folder**
-Pick any folder with your phone's own folder picker, an SD card included. **Export** copies a
+Pick any folder with your phone's own folder picker, an SD card included, or a writable download
+server (see **WebDAV and SMB servers**). **Export** copies a
 finished download or recording anywhere you like. If that folder goes missing — a card removed, or
 permission withdrawn — downloads go to OwnTV's own folder until it is back, and the Downloads screen
 says so.
@@ -476,6 +655,8 @@ Every gesture above also has a button on the control bar:
 
 **Back stops the stream.** The mini-player button and the swipe down are what keep it playing.
 
+**Turning the picture.** With the phone's auto-rotate on, the player turns sideways and follows the phone. With auto-rotate off, every video opens the way the app is shown (upright on a phone, sideways on a tablet) and the app returns that way when you leave it. Hold the phone the other way for a moment and a **rotate** button appears in the bottom-left corner for a few seconds; tap it to turn the picture, and again later to turn it back.
+
 ### 🪟 The mini player
 **Where:** Settings → Watching & recording → **Mini-player**
 - **Floating window** (default) — drag it anywhere, **pinch** to resize between three sizes, it snaps
@@ -501,10 +682,12 @@ channel. A **sleep timer** lives in the same menu — and on the full-screen pla
 
 **Where:** the cast button at the top right or the player
 Appears only when there is a receiver on your network. The television plays the stream itself, so
-the phone's lock screen and notification then drive *it*.
+the phone's lock screen and notification then drive *it*. When you cast during playback,
+OwnTV stops the local player first and requests a new link for Stalker streams.
 
 > The receiver decodes the stream, and a Chromecast cannot play raw MPEG-TS — a large share of an
 > IPTV catalogue. OwnTV says so plainly rather than failing silently.
+If the connection to the receiver drops, OwnTV says that instead, so you know the stream itself may be fine.
 
 ---
 
@@ -549,8 +732,13 @@ with Local sync open on both; the other device asks "Allow auto-sync?".
 **Where:** More → **Profiles**
 Each has its own favourites, history, resume points and layout. Add a **PIN**, or make it a **kids
 profile** to hide adult content everywhere. Pick one of ten drawn avatars — or **a photo of your
-own**, already while creating the profile. Editing a profile also has **Allow downloads**: off removes
-every Download button for it. Downloading a whole show or season first asks "Download N episodes?".
+own**, already while creating the profile. Downloading a whole show or season first asks "Download N episodes?".
+
+**For the profile in use**, in Settings → Watching & recording → Profile: **Allow downloads** — off
+removes every Download button. **Save watch history** — one switch each for **Live TV**, **Movies** and
+**Series**, all on by default; a section switched off stops adding what is watched there to History and
+hides its titles from **Continue watching** on Home. Resume points are still saved, so a film or
+episode you open again still offers **Resume**, and what is already in History stays until you clear it.
 
 **Settings lock:** Settings → App → **Settings lock** — a PIN of its own, per profile, that Settings,
 Backup & Restore and Local sync ask for. It is neither the profile PIN nor the category lock PIN —
@@ -635,9 +823,12 @@ finds any setting by its name, and **Quick** holds the rows you pin yourself by 
 | **Auto frame rate for films and series** · **for Live TV** | Picture | Two switches; an earlier single setting carries into both. Off by default; full screen, seamless switches only; warns where the display can't be asked |
 | **Film buffer** · **Network timeout** · **Reconnect attempts** | Player | Films, episodes and catch-up on a bad line. Auto / 1 = as before |
 | **Reset saved live TV player choices** | Player | Undo per-channel player choices |
-| **Delay for this output** | Sound & subtitles | An audio delay for the output playing now — Bluetooth, the phone's speakers, headphones, HDMI — each kept on its own |
+| **Custom DNS** | App | ExoPlayer uses the custom resolver. mpv uses system DNS |
+| **Delay for this output** | Sound & subtitles | An audio delay for the output playing now — Bluetooth, the phone's speakers, headphones, HDMI — each saved on this device only |
 | **FFmpeg audio for ExoPlayer** | Sound & subtitles | Decode sound the phone has no decoder for. Off by default; applies after a restart |
-| **Prefer SDR** | Picture | When a stream offers both SDR and HDR, play the SDR one. Off by default |
+| **Saved zoom** · **Saved volume** | Picture · Sound & subtitles | Each count and reset applies only to your current profile. Resetting one keeps the other |
+| **Saved audio sync** | Sound & subtitles | Reset clears saved corrections for all profiles. The Audio menu shows when tunneling prevents a saved delay from taking effect |
+| **Prefer SDR** | Picture | Both ExoPlayer and mpv prefer SDR when the stream offers both SDR and HDR. Off by default |
 | **Dolby and DTS passthrough** · **Night mode** · **Volume leveling** | Sound & subtitles | Send Dolby/DTS undecoded (on) or decode in the app; turn loud scenes down; even out loudness between channels. Night mode and leveling work on both engines |
 | **Maximum video quality** · **Maximum quality on mobile data** | Picture | The highest picture played when a stream offers several; the mobile-data limit follows a Wi-Fi ⇄ mobile switch while playing |
 | **Software decoding above 1080p** | Picture | Off. Lets 4K play in software when hardware decoding is off or fails; only for a fast phone |
@@ -645,6 +836,7 @@ finds any setting by its name, and **Quick** holds the rows you pin yourself by 
 | **Preferred audio / subtitle language** | Sound & subtitles | Per profile, 50 languages. **Original language** (audio) plays a film or series in the language it was made in, when the stream has it |
 | **Subtitle appearance** | Sound & subtitles | Size, **font**, colour, position, background |
 | **Gesture sensitivity** | Watching & recording | How far a value moves per centimetre of finger |
+| **Swipe left or right in Live TV** · **Swipe down** · **Brightness and volume swipes** | Watching & recording | Rewind or change channel; mini player or channel list; the edge swipes on or off |
 | **Background playback** | Watching & recording | Keep the sound when the app leaves the screen |
 | **Data saver** | Player | Refuse to stream on mobile data |
 | **Check for updates** | App | On startup, or on demand |

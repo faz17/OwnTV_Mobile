@@ -295,6 +295,7 @@ private const val AV_SYNC_LIMIT_MS = 5_000
 @Composable
 private fun AudioSheet(player: PlaybackEngine, onDismiss: () -> Unit) {
     val tracks = remember { player.audioTracks() }
+    val tunneled by player.audioDelayTunneled.collectAsStateWithLifecycle()
     val delay by player.audioDelayMs.collectAsStateWithLifecycle()
     val remembered by player.audioDelayRemembered.collectAsStateWithLifecycle()
     val title = stringResource(R.string.player_audio_track)
@@ -309,25 +310,27 @@ private fun AudioSheet(player: PlaybackEngine, onDismiss: () -> Unit) {
                     checked = track.selected,
                 )
             }
-            // Lip sync, for a badly muxed file where the voices arrive before or after the mouths.
-            // Offered on everything the full-screen player plays, exactly as the television offers it.
-            StageSettingRow(title = stringResource(R.string.player_av_sync), minHeight = 48.dp) {
-                StageStepper(
-                    value = formatDelay(delay),
-                    onMinus = { player.adjustAudioDelay(-AV_SYNC_STEP_MS) },
-                    onPlus = { player.adjustAudioDelay(AV_SYNC_STEP_MS) },
-                    minusEnabled = delay > -AV_SYNC_LIMIT_MS,
-                    plusEnabled = delay < AV_SYNC_LIMIT_MS,
-                )
+            if (tunneled && (remembered || delay != 0)) {
+                EmptyNote(stringResource(R.string.player_av_sync_tunneled, formatDelay(delay)))
+            } else if (!tunneled && player.audioDelayAvailable()) {
+                StageSettingRow(title = stringResource(R.string.player_av_sync), minHeight = 48.dp) {
+                    StageStepper(
+                        value = formatDelay(delay),
+                        onMinus = { player.adjustAudioDelay(-AV_SYNC_STEP_MS) },
+                        onPlus = { player.adjustAudioDelay(AV_SYNC_STEP_MS) },
+                        minusEnabled = delay > -AV_SYNC_LIMIT_MS,
+                        plusEnabled = delay < AV_SYNC_LIMIT_MS,
+                    )
+                }
+                // The error belongs to the stream, not to the user: remembering it keeps the correction on
+                // this film alone rather than carrying it onto everything watched afterwards.
+                StageSettingRow(
+                    title = stringResource(R.string.player_av_sync_remember),
+                    minHeight = 48.dp,
+                    role = Role.Switch,
+                    onClick = { player.toggleRememberAudioDelay() },
+                ) { StageSwitch(remembered) }
             }
-            // The error belongs to the stream, not to the user: remembering it keeps the correction on
-            // this film alone rather than carrying it onto everything watched afterwards.
-            StageSettingRow(
-                title = stringResource(R.string.player_av_sync_remember),
-                minHeight = 48.dp,
-                role = Role.Switch,
-                onClick = { player.toggleRememberAudioDelay() },
-            ) { StageSwitch(remembered) }
         }
     }
 }
@@ -468,7 +471,19 @@ private fun ChannelSheet(
     // own rows with what is on now; the playing channel carries the accent bar.
     val tuner: LiveTuner = koinInject()
     val playing by tuner.channel.collectAsStateWithLifecycle()
-    val now by produceState(emptyMap<Long, XtEpgEntry>(), channels) { value = tuner.nowProgrammes(channels) }
+    // On each minute, the channels whose programme has ended are read again — a sheet left open
+    // would otherwise keep showing what ended.
+    val now by produceState(emptyMap<Long, XtEpgEntry>(), channels) {
+        value = tuner.nowProgrammes(channels)
+        while (true) {
+            kotlinx.coroutines.delay(60_000 - (System.currentTimeMillis() % 60_000))
+            val clock = System.currentTimeMillis()
+            val ended = channels.filter { ch -> value[ch.id]?.let { it.stopMs <= clock } == true }
+            if (ended.isEmpty()) continue
+            val fresh = tuner.nowProgrammes(ended)
+            value = value - ended.map { it.id }.toSet() + fresh
+        }
+    }
     val nowMs by rememberClockTick()
     val sep = stringResource(R.string.content_epg_bits_separator)
     val heading = title?.let { ProviderTags.parse(it).name } ?: stringResource(R.string.content_channel_overlay_title)

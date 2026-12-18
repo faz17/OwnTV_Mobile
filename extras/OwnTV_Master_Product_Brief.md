@@ -114,6 +114,11 @@ Gestures are classified **once per gesture** in a single pointer loop, rather th
 that consume each other's events. **Gesture sensitivity** scales how far a value moves, not how far
 the finger must travel to be recognised, so a drag is still a drag at 50%.
 
+Three choices in Watching & recording change what a swipe does, each defaulting to the table above:
+sideways in Live TV can **change channel** instead of scrubbing (left = next), swipe down can open
+the **channel list** instead of the mini player (films always dock), and the **brightness and volume
+swipes** can be switched off so the whole width swipes like the middle.
+
 The transport row carries **Previous · Rewind · Play/Pause · Forward · Next**, with the two episode
 buttons present only when the engine reports an episode on that side — never on a film or a live
 channel. Every tool panel is a bottom sheet capped at the landscape-aware sheet height and scrolled
@@ -133,16 +138,24 @@ than growing.
   can arm itself when the screen goes off or on mobile data, and remembers the choice per channel.
 - **Background playback** — a `mediaPlayback` foreground service hung on core's `PlaybackSession`
   token, so the lock screen, the notification and the media buttons are the session's own rather than
-  a second copy that can disagree with it.
+  a second copy that can disagree with it. Rewind and fast-forward use the configured Seek step.
+  On phones that show Previous and Next for standalone films, those buttons also seek by that step.
+  Queues and live channels keep their navigation controls.
 - **Audio focus for a phone** — a call **pauses** the film rather than playing it quietly under the
-  caller, and it plays on by itself when the call ends; WhatsApp and other internet calls too (from
-  Android 12). A notification sound only turns it down for a moment. Unplugging headphones stops it
+  caller. Playback resumes when the call ends unless the user paused again or changed titles.
+  This includes WhatsApp and other internet calls from Android 12. A notification sound only turns
+  it down for a moment. Unplugging headphones stops it
   instead of switching to the loudspeaker. Play after a live pause of over a minute goes back to the
   live edge rather than resuming old pictures. These differ from the television's defaults on purpose.
 - **Casting (Google Cast)** — sender-side only, and absent from the television by nature: an Android
   TV box *is* a receiver. `CastPlaybackEngine` is another `PlaybackEngine`, so the lock screen and
   notification followed it for free. A stream a receiver cannot decode gets a readable, translated
-  refusal rather than a silent failure.
+  refusal rather than a silent failure. During takeover the phone waits briefly for local
+  playback to stop and requests a fresh Stalker link.
+- **Playback preferences** — saved zoom and volume counts and resets follow the active profile.
+  All profiles share saved audio sync for a stream. Output latency stays on the device. Both engines
+  support Prefer SDR. Only ExoPlayer uses custom DNS for playback. The audio menu explains when
+  hardware tunneling prevents a saved delay from taking effect.
 
 ### 2.4 Subtitles & audio
 
@@ -154,9 +167,16 @@ remember-this-delay, surround handling and 150% volume boost, Night mode and Vol
 engines), a Dolby/DTS passthrough switch, Maximum video quality with a mobile-data limit and a per-item
 Quality button, and experimental tunneled playback — all core's, all shared.
 
+**Skip intro, recap, end credits and preview** from **TheIntroDB** — per part Off, a button or
+automatic; known end credits start the next-episode card and count the title as watched; an optional
+personal key; "Check TheIntroDB" in the film, series and episode menus. Core's logic, the same as the
+television's.
+
 ---
 
 ## 3. Browse
+
+Jellyfin servers appear in the playlist switcher. OwnTV can sign in with Quick Connect or a password and sync movies, shows, seasons and episodes for browsing and search. Movies and episodes play inside OwnTV with two-way resume and watched status. Files includes a Jellyfin music browser with live server listings and lyrics. WebDAV and SMB servers are added in Add Source beside the playlists (on the TV also by QR from a phone) or from Downloads. A read-only server is browsed and played in Files through a local relay and is never offered as a download folder. One destination, the device or a writable server folder, serves new downloads and recordings; the device is the default. SMB requires signing or encryption, with an option to require SMB3 encryption. Finished server files are listed under Download servers in Downloads; deleting a finished server download keeps the file on the server. If the server is offline when a transfer starts, OwnTV offers to continue on the device or to choose another folder. Network settings also offer certificate verification for mpv playback.
 
 ### 3.1 Shell & navigation
 
@@ -205,7 +225,7 @@ top. Predictive back is on.
   Live TV on that channel's own category, scrolled to it (not saved as the remembered category).
 - **Category memory** — the last Live TV / Movies / Series category is remembered per profile and
   follows a profile switch at once; *TV Guide follows Live TV* (Browsing & lists) shares it with the Guide.
-- **More** (the avatar) — the profile and Switch, Settings, Downloads, Favourites, History, Backup,
+- **More** (the avatar) — the profile and Switch, Settings, Downloads, Files, Favourites, History, Backup,
   Local sync, the error log and About.
 
 ### 3.3 Long-press, everywhere
@@ -221,7 +241,7 @@ downloads switched off has no Download anywhere, and a whole show or season asks
 ## 4. EPG, catch-up & recording
 
 The guide, catch-up, live rewind, auto-matching, guide offsets and multiple XMLTV feeds (their order
-in EPG sources is the guide priority) are core's
+in EPG sources is the guide priority; plain XML, `.gz` or `.xz`) are core's
 and behave as they do on the television — including **Pause and rewind live TV** (a channel without
 catch-up saved on the phone while watched, kept through picture-in-picture and sound-only playback).
 Mobile-specific shapes:
@@ -245,6 +265,12 @@ Mobile-specific shapes:
 ---
 
 ## 5. Storage, downloads & sync
+
+- **Files** remembers the folder chosen through Android's storage picker. It sorts local
+  video and audio, queues the selected folder, and picks up subtitles with a matching filename.
+  Grid and List support in-folder search, item counts, confirmed deletion and profile-specific
+  local resume. The portrait music player has album art, lyrics, waveform seeking, shuffle and repeat,
+  and keeps playing through Android's media notification.
 
 - **Downloads and recordings to a folder the user picks**, through SAF — `MediaTarget` and
   `MediaRoot` in core. Chosen over `MANAGE_EXTERNAL_STORAGE` because a media player will not be
@@ -397,5 +423,6 @@ Released under the **GNU General Public License v3.0**.
 
 Metadata and trailers from [TMDB](https://www.themoviedb.org/) (not endorsed or certified by TMDB).
 Subtitles from [OpenSubtitles](https://www.opensubtitles.com/) (not endorsed or certified by
-OpenSubtitles). Translations hosted free of charge by
+OpenSubtitles). Skip times from [TheIntroDB](https://theintrodb.org/) (not endorsed by TheIntroDB).
+Translations hosted free of charge by
 [Hosted Weblate](https://hosted.weblate.org/projects/owntv/).

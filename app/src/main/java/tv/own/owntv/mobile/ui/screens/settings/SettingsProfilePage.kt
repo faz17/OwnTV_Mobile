@@ -92,7 +92,6 @@ internal fun profileSections(
         )
     }
     editing?.let { profile ->
-        val allowDownloads by remember(profile.id) { vm.downloadsAllowed(profile.id) }.collectAsStateWithLifecycle(null)
         val choices by androidx.compose.runtime.produceState<List<Pair<tv.own.owntv.core.database.entity.SourceEntity, Boolean>>?>(null, profile.id) {
             value = vm.playlistChoices(profile.id)
         }
@@ -110,8 +109,6 @@ internal fun profileSections(
             onPickPicture = { uri -> vm.setPicture(profile, uri) },
             onClearPicture = { vm.clearPicture(profile) },
             extraAction = if (list.size > 1) ({ deleting = profile }) else null,
-            allowDownloads = allowDownloads,
-            onAllowDownloads = { vm.setDownloadsAllowed(profile.id, it) },
         )
     }
     deleting?.let { profile ->

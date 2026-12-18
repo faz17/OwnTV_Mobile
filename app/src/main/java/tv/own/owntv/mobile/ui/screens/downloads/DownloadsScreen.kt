@@ -113,7 +113,7 @@ fun DownloadsScreen(
     val active by vm.active.collectAsStateWithLifecycle()
     val missing by vm.missingFiles.collectAsStateWithLifecycle()
     val root by vm.downloadRoot.collectAsStateWithLifecycle()
-    val storage by vm.storage.collectAsStateWithLifecycle()
+    val localStorage by vm.storage.collectAsStateWithLifecycle()
     val playing by vm.playing.collectAsStateWithLifecycle()
     val recordings by recVm.rows.collectAsStateWithLifecycle()
 
@@ -133,6 +133,9 @@ fun DownloadsScreen(
     var tab by rememberSaveable { mutableStateOf(DownloadsTab.RECORDINGS) }
     var menuFor by remember { mutableStateOf<DownloadEntity?>(null) }
     var optionsSheet by remember { mutableStateOf(false) }
+    val destination = org.koin.compose.koinInject<tv.own.owntv.core.download.DownloadDestination>()
+    val remoteLabel by destination.locationLabel.collectAsStateWithLifecycle(initialValue = null)
+    val storage = localStorage.takeIf { remoteLabel == null }
     var savingCopyOf by remember { mutableStateOf<DownloadEntity?>(null) }
     // Delete takes the file off the device for good, so it asks first.
     var confirmDelete by remember { mutableStateOf<DownloadEntity?>(null) }
@@ -154,7 +157,9 @@ fun DownloadsScreen(
 
     // The crumb (`header('Downloads', …)`): "Kingston USB drive · **57.6 GB free** of 57.7 GB"; a tap opens
     // the folder options, as the tool does.
-    val crumb = storage?.let { info ->
+    val crumb = remoteLabel?.let { label ->
+        androidx.compose.ui.text.AnnotatedString(label.ifEmpty { stringResource(R.string.files_folder_unavailable) })
+    } ?: storage?.let { info ->
         storageLine(info, remember(root, info.usingFallback) { volumeName(context, root.takeUnless { info.usingFallback }) })
     }
     ProvidePageCrumb { owner -> PageCrumb(accent = "", rest = null, chevron = false, owner = owner, styled = crumb) { optionsSheet = true } }
@@ -169,7 +174,10 @@ fun DownloadsScreen(
         shown.filter { it.status != DownloadStatus.COMPLETED }
             .sortedWith(compareBy<DownloadEntity> { it.status != DownloadStatus.RUNNING }.thenBy { it.createdAt })
     }
-    val onPhone = remember(shown) { shown.filter { it.status == DownloadStatus.COMPLETED } }
+    // Finished downloads split by where the file lives: a server copy is not "on this phone".
+    val (onServer, onPhone) = remember(shown) {
+        shown.filter { it.status == DownloadStatus.COMPLETED }.partition { tv.own.owntv.core.download.isServerDownload(it.filePath) }
+    }
 
     Column(modifier.fillMaxSize()) {
         // The fallback warning: the chosen folder is missing, new downloads go to the app's own folder until it is back.
@@ -211,7 +219,7 @@ fun DownloadsScreen(
             RecordingsScreen(onPlayerOpened = onPlayerOpened, modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp))
         } else {
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 6.dp)) {
-                if (downloading.isEmpty() && onPhone.isEmpty()) {
+                if (downloading.isEmpty() && onPhone.isEmpty() && onServer.isEmpty()) {
                     item(key = "empty") {
                         Text(
                             stringResource(R.string.content_downloads_empty),
@@ -234,6 +242,17 @@ fun DownloadsScreen(
                         )
                     }
                     items(onPhone, key = { it.id }) { d ->
+                        DownloadItem(d, details[d.id], null, downloading, gone = d.filePath in missing, vm = vm, onMenu = { menuFor = d }, onDelete = { confirmDelete = d })
+                    }
+                }
+                if (onServer.isNotEmpty()) {
+                    item(key = "hdr_on_server") {
+                        StageLabel(
+                            stringResource(R.string.download_servers),
+                            Modifier.padding(start = 12.dp, end = 12.dp, top = if (downloading.isEmpty() && onPhone.isEmpty()) 8.dp else 14.dp, bottom = 6.dp),
+                        )
+                    }
+                    items(onServer, key = { it.id }) { d ->
                         DownloadItem(d, details[d.id], null, downloading, gone = d.filePath in missing, vm = vm, onMenu = { menuFor = d }, onDelete = { confirmDelete = d })
                     }
                 }
@@ -261,7 +280,12 @@ fun DownloadsScreen(
     confirmDelete?.let { download ->
         StageConfirmSheet(
             title = stringResource(R.string.content_downloads_delete_title, details[download.id]?.title ?: download.title),
-            text = stringResource(R.string.content_downloads_delete_message),
+            // A finished server file is kept; an unfinished one is removed from the server.
+            text = stringResource(when {
+                !tv.own.owntv.core.download.isServerDownload(download.filePath) -> R.string.content_downloads_delete_message
+                download.status == DownloadStatus.COMPLETED -> R.string.content_downloads_delete_message_server
+                else -> R.string.files_delete_message
+            }),
             confirm = stringResource(R.string.common_delete),
             confirmIcon = MobileIcons.Delete,
             danger = true,
@@ -276,14 +300,17 @@ fun DownloadsScreen(
             current = root,
             wifiOnly = wifiOnly,
             watchChoice = watchChoice,
-            chosenFolder = chosenFolder,
-            folderLost = folderLost,
+            chosenFolder = chosenFolder.takeIf { remoteLabel == null },
+            folderLost = folderLost && remoteLabel == null,
+            remoteLabel = remoteLabel,
+            onLocation = { optionsSheet = false; destination.chooseLocation() },
             onPick = vm::setDownloadRoot,
             onChooseFolder = {
                 // Opens where downloads currently go, when that is somewhere the picker can show.
                 chooseFolder.launch(root.takeIf { MediaTarget.isDocument(it) }?.let(Uri::parse))
             },
             onWifiOnly = vm::setWifiOnly,
+            onServer = { optionsSheet = false; destination.manage() },
             onWatchChoice = vm::setDownloadWatchChoice,
             onDismiss = { optionsSheet = false },
         )
@@ -361,8 +388,9 @@ private fun DownloadItem(
 ) {
     val palette = LocalStagePalette.current
     val done = d.status == DownloadStatus.COMPLETED
+    val server = tv.own.owntv.core.download.isServerDownload(d.filePath)
     StageRow(
-        onClick = if (done && !gone) ({ vm.play(d) }) else onMenu,
+        onClick = if (done && !gone && !server) ({ vm.play(d) }) else onMenu,
         onLongClick = onMenu,
         current = d.status == DownloadStatus.RUNNING,
         minHeight = 78.dp,
@@ -377,9 +405,11 @@ private fun DownloadItem(
                 Text(stringResource(R.string.content_downloads_file_missing), style = stageText(12f, 500), color = palette.danger, maxLines = 2, overflow = TextOverflow.Ellipsis)
             } else if (!done) {
                 DownloadStatusText(d, live, queue)
+            } else if (server) {
+                Text(stringResource(R.string.settings_metadata_server_label), style = stageText(12f, 500), color = palette.muted)
             }
             // Only a real folder trail: a file moved out with Export is a bare document id ("3272"), which says nothing.
-            MediaFolders.crumb(d.filePath, "/")?.takeIf { '/' in it }?.let {
+            MediaFolders.crumb(d.filePath.takeUnless { server }, "/")?.takeIf { '/' in it }?.let {
                 Text(PATH_ELLIPSIS + it, style = stageText(10f, 500), color = palette.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (d.status == DownloadStatus.RUNNING || d.status == DownloadStatus.PAUSED) {
@@ -528,7 +558,7 @@ private fun DownloadMenu(
         StageSheetHeader(title = title)
         fun act(block: () -> Unit) = { block(); onDismiss() }
         when (download.status) {
-            DownloadStatus.COMPLETED -> if (!gone) {
+            DownloadStatus.COMPLETED -> if (!gone && !tv.own.owntv.core.download.isServerDownload(download.filePath)) {
                 StageMenuItem(stringResource(R.string.content_downloads_play), act { vm.play(download) }, icon = MobileIcons.PlayArrow)
                 StageMenuItem(stringResource(R.string.settings_export), act(onSaveCopy), icon = MobileIcons.Save)
             }
@@ -566,9 +596,12 @@ private fun DownloadOptionsSheet(
     chosenFolder: String?,
     /** True when that folder can no longer be written to — revoked permission, or storage removed. */
     folderLost: Boolean,
+    remoteLabel: String?,
+    onLocation: () -> Unit,
     onPick: (String) -> Unit,
     onChooseFolder: () -> Unit,
     onWifiOnly: (Boolean) -> Unit,
+    onServer: () -> Unit,
     onWatchChoice: (SettingsRepository.DownloadWatchChoice) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -587,7 +620,7 @@ private fun DownloadOptionsSheet(
         volumes.forEach { volume ->
             val path = volume.file.absolutePath
             // An unset folder means the default, which is the first volume in the list.
-            val chosen = if (current.isBlank()) volume == volumes.firstOrNull() else current == path
+            val chosen = remoteLabel == null && (if (current.isBlank()) volume == volumes.firstOrNull() else current == path)
             StageSettingRow(
                 title = stringResource(
                     if (volume.kind == StorageAccess.RootKind.REMOVABLE) R.string.content_storage_removable else R.string.content_storage_internal,
@@ -610,6 +643,10 @@ private fun DownloadOptionsSheet(
             ) { if (!folderLost) StageIcon(MobileIcons.Check, 18.dp, stageAccent.accent) }
         }
         StageMenuItem(stringResource(R.string.content_storage_choose_folder), onChooseFolder, icon = MobileIcons.Add)
+        StageMenuItem(stringResource(R.string.settings_download_folder), onLocation, icon = MobileIcons.Folder,
+            value = remoteLabel?.ifBlank { stringResource(R.string.files_folder_unavailable) }
+                ?: stringResource(R.string.download_to_device))
+        StageMenuItem(stringResource(R.string.download_servers), onServer, icon = MobileIcons.Storage)
         StageSettingRow(
             title = stringResource(R.string.settings_downloads_wifi_only),
             subtitle = stringResource(R.string.settings_downloads_wifi_only_description),
