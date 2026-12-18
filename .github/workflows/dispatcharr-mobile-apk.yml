@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: faz17/OwnTV_Core
-          ref: feature/dispatcharr-source-switch
+          ref: b93e0901da8298b9f10d04cc1a744cdf82fb28c6
           path: OwnTV_Core
           persist-credentials: false
 
@@ -114,11 +114,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view v2.0.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            VERSION_NAME="2.0.3-preview.${GITHUB_RUN_NUMBER}"
+          if gh release view v2.0.4 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            VERSION_NAME="2.0.5-preview.${GITHUB_RUN_NUMBER}"
             RELEASE_IS_PREVIEW=true
           else
-            VERSION_NAME="2.0.2"
+            VERSION_NAME="2.0.4"
             RELEASE_IS_PREVIEW=false
           fi
           echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
@@ -136,7 +136,7 @@ jobs:
         run: |
           chmod +x ./gradlew
           set -o pipefail
-          ./gradlew :app:assembleStandardDebug "-Powntv.corePath=$CORE_DIR" --console=plain --no-daemon 2>&1 | tee mobile-build.log || {
+          ./gradlew :app:assembleStandardDebug :app:testStandardDebugUnitTest "-Powntv.corePath=$CORE_DIR" --console=plain --no-daemon 2>&1 | tee mobile-build.log || {
             echo "### Mobile build errors" >> "$GITHUB_STEP_SUMMARY"
             echo '\`\`\`text' >> "$GITHUB_STEP_SUMMARY"
             grep -E -A 9 -B 3 '(^e: |^error: |^FAILURE:|^\* What went wrong:|^> Could not|^> Task .*FAILED|Unresolved reference|Compilation error|Could not find|^Execution failed for task)' mobile-build.log | tail -n 110 >> "$GITHUB_STEP_SUMMARY" || true
@@ -159,6 +159,37 @@ jobs:
           # The exit status of apksigner itself is authoritative.
           "$APKSIGNER" verify --verbose --print-certs "$APK"
           echo "APK signature verified successfully with apksigner."
+
+      - name: Verify upgrade compatibility against previous published APKs
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
+          APK=$(find OwnTV_Mobile/app/build/outputs/apk/standard/debug -name '*.apk' -type f | head -n 1)
+          test -n "$APKSIGNER" && test -n "$AAPT" && test -n "$APK"
+          cert() { "$APKSIGNER" verify --print-certs "$1" | grep 'certificate SHA-256 digest:' | sort; }
+          info() { "$AAPT" dump badging "$1" | sed -n '1p'; }
+          code() { info "$1" | sed -n "s/.*versionCode='\\([0-9]*\\)'.*/\\1/p"; }
+          pkg() { info "$1" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p"; }
+          name() { info "$1" | sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p"; }
+          test "$(name "$APK")" = "$VERSION_NAME"
+          test "$(code "$APK")" = "$VERSION_CODE"
+          NEW_CERT=$(cert "$APK")
+          test -n "$NEW_CERT"
+          for tag in v2.0.2 v2.0.3-preview.116; do
+            mkdir -p "$RUNNER_TEMP/previous-$tag"
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir "$RUNNER_TEMP/previous-$tag"
+            for previous in "$RUNNER_TEMP/previous-$tag/"*.apk; do
+              test "$(cert "$previous")" = "$NEW_CERT"
+              test "$(pkg "$previous")" = "$(pkg "$APK")"
+              test "$(code "$previous")" -lt "$VERSION_CODE"
+            done
+          done
+          echo "Package, signing certificate, version name and increasing version code verified."
 
       - name: Upload mobile APK
         if: github.event_name == 'push'
