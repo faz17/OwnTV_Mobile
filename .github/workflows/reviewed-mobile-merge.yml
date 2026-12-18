@@ -92,7 +92,17 @@ jobs:
           test -z "$(git diff --name-only --diff-filter=U)"
           git diff --cached --check
           git commit -m "Merge Mobile 1.1.3 upstream preserving Dispatcharr and profile playlist selection"
-          git push origin HEAD:refs/heads/integration/mobile-1.1.3-dispatcharr
+      - name: Publish integration candidate with workflow-write authorization
+        working-directory: OwnTV_Mobile
+        env:
+          UPSTREAM_SYNC_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$UPSTREAM_SYNC_TOKEN" || { echo "::error::UPSTREAM_SYNC_TOKEN is missing"; exit 1; }
+          auth="$(printf 'x-access-token:%s' "$UPSTREAM_SYNC_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/integration/mobile-1.1.3-dispatcharr
       - uses: actions/checkout@v4
         with:
           repository: faz17/OwnTV_Core
