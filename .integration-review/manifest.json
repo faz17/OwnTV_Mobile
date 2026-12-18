@@ -1,0 +1,98 @@
+{
+  "official": "224a3278272fad19ca389ed4560cda9331193de3",
+  "customized": "1545d2cd13b54dc79be7477f29ae6ecba19f5cc2",
+  "base": "98ac716fa4e47d91a7c6428f9b92485484606f5f",
+  "merge_exit": 1,
+  "conflicts": [
+    {
+      "path": "app/src/main/java/tv/own/owntv/mobile/ui/nav/MobileDestination.kt",
+      "stages": {
+        "1": {
+          "mode": "100644",
+          "sha": "bce7c96696cb823a56b4b6386adef846df1b5982"
+        },
+        "2": {
+          "mode": "100644",
+          "sha": "f7675922f2978f88af562a1346759347f387d2dc"
+        },
+        "3": {
+          "mode": "100644",
+          "sha": "2266a7537d60433f6fe2198496136f5daeb6e5b3"
+        }
+      },
+      "report": "conflicts/000.txt"
+    },
+    {
+      "path": "app/src/main/java/tv/own/owntv/mobile/ui/profiles/ProfileSheets.kt",
+      "stages": {
+        "1": {
+          "mode": "100644",
+          "sha": "f256c721de13580826f03ccec9501d92b7a30bb9"
+        },
+        "2": {
+          "mode": "100644",
+          "sha": "c1c3c79e6ffc7db4ba2d7b99a4baca9857c433ab"
+        },
+        "3": {
+          "mode": "100644",
+          "sha": "1f955ff2a0eb28d7ee59911b4f11ada4c79a086b"
+        }
+      },
+      "report": "conflicts/001.txt"
+    },
+    {
+      "path": "app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsGroupRows.kt",
+      "stages": {
+        "1": {
+          "mode": "100644",
+          "sha": "0f71dab282e00922bdeba1a73474a031e0e75908"
+        },
+        "2": {
+          "mode": "100644",
+          "sha": "f21507c1a3ed40e05c5907a5befaac596b7c6e8a"
+        },
+        "3": {
+          "mode": "100644",
+          "sha": "808a461df7c4f04c84f1b663f3010ca40da4b15a"
+        }
+      },
+      "report": "conflicts/002.txt"
+    },
+    {
+      "path": "app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsProfilePage.kt",
+      "stages": {
+        "1": {
+          "mode": "100644",
+          "sha": "dcf553c94eb1b4be57fe07c1764772422bcc4834"
+        },
+        "2": {
+          "mode": "100644",
+          "sha": "1eadf1b9ac5da3388d94b648b7703ffd9f3c4f47"
+        },
+        "3": {
+          "mode": "100644",
+          "sha": "22698a328cccfc08a4085c36d8a3751551d663eb"
+        }
+      },
+      "report": "conflicts/003.txt"
+    },
+    {
+      "path": "tools/i18n/safe_literals.txt",
+      "stages": {
+        "1": {
+          "mode": "100644",
+          "sha": "08f9594df986cbeda9009c36826906c252aca076"
+        },
+        "2": {
+          "mode": "100644",
+          "sha": "2f6cb2a0a6e9b3301072b28e343c1f2e82102752"
+        },
+        "3": {
+          "mode": "100644",
+          "sha": "86ea766f1e34d102239dd3a5bffd3c3278212a0d"
+        }
+      },
+      "report": "conflicts/004.txt"
+    }
+  ]
+}
