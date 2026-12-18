@@ -20,6 +20,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          exec > >(tee /tmp/mobile-merge.log) 2>&1
           git config user.name "OwnTV integration"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin feature/dispatcharr-source-switch integration/upstream-review-20261218
@@ -128,9 +129,35 @@ jobs:
         with:
           name: mobile-integration-diagnostics
           path: |
+            /tmp/mobile-merge.log
             /tmp/mobile-i18n.log
             /tmp/mobile-build.log
           if-no-files-found: ignore
+      - name: Record concise validation diagnostics on separate branch
+        if: always()
+        working-directory: OwnTV_Mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          git worktree add --detach /tmp/mobile-review-report "$GITHUB_SHA"
+          cd /tmp/mobile-review-report
+          mkdir -p .integration-review
+          {
+            echo "Run $GITHUB_RUN_ID"
+            if [ -f /tmp/mobile-merge.log ]; then
+              echo "=== merge ==="
+              tail -n 100 /tmp/mobile-merge.log
+            fi
+            for f in /tmp/mobile-i18n.log /tmp/mobile-build.log; do
+              if [ -f "$f" ]; then
+                echo "=== $(basename "$f") ==="
+                grep -E '(^e: |^error:|^Traceback|^AssertionError|^RuntimeError|^fatal:|^CONFLICT|^UNCLASSIFIED|^STALE|^New |^FAILURE:|^BUILD |blank line at EOF|^i18n literal inventory OK)' "$f" | head -n 150 || true
+              fi
+            done
+          } > .integration-review/build-summary.txt
+          git add .integration-review/build-summary.txt
+          git -c user.name="OwnTV integration" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Record Mobile integration validation run $GITHUB_RUN_ID"
+          git push origin HEAD:refs/heads/integration/mobile-validation-$GITHUB_RUN_ID
       - name: Upload test APK
         if: success() && steps.literals.outcome == 'success'
         uses: actions/upload-artifact@v4
