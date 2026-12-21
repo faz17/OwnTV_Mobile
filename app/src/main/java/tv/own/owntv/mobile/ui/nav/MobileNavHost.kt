@@ -114,6 +114,8 @@ fun MobileNavHost(
         navController = navController,
         startDestination = MobileDestination.HOME.route,
         enterTransition = { fadeIn(fade) },
+        popEnterTransition = { fadeIn(snap()) },
+        popExitTransition = { fadeOut(snap()) },
         // The page leaving goes at once: the shell's header is already the next page's, and a page fading
         // out under a header of another height was seen moving (More → Settings, and back).
         exitTransition = { fadeOut(snap()) },

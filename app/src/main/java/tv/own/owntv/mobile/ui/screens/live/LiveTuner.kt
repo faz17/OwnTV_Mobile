@@ -159,6 +159,199 @@ class LiveTuner(
         }
         return dispatcharrApiCache
     }
+    private var manualSwitchJob: kotlinx.coroutines.Job? = null
+
+    private fun cancelManualSourceSwitch() {
+        manualSwitchJob?.cancel()
+        manualSwitchJob = null
+    }
+
+    private fun isManualSwitchCurrent(channel: ChannelEntity): Boolean =
+        loadedId == channel.id && _channel.value?.id == channel.id &&
+            !_previewing.value && !_replaying.value && !timeshift.isRewound && !casting()
+
+    private fun mayTryNextSource(error: Exception): Boolean {
+        val code = (error as? DispatcharrApi.ApiFailure)?.statusCode
+        return code != 401 && code != 403 && code != 429
+    }
+
+    /** The source picker starts a session; normal live viewing keeps the normal Core ladder. */
+    suspend fun switchDispatcharrSource(
+        channel: ChannelEntity,
+        streamId: Int,
+        waitForActive: Boolean = false,
+    ) {
+        val api = requireNotNull(dispatcharrDvrApi())
+        val sources = api.sourceCatalogue(channel.streamUrl)
+        val order = ManualSourceOrder(sources.streams.map { it.id }, streamId)
+        if (waitForActive) {
+            kotlinx.coroutines.withTimeout(12_000) {
+                while (!isManualSwitchCurrent(channel) || !hasStream) {
+                    if (loadedId != channel.id) throw java.io.IOException("Channel changed")
+                    kotlinx.coroutines.delay(80)
+                }
+            }
+        }
+        check(isManualSwitchCurrent(channel))
+        cancelManualSourceSwitch()
+        val accepted = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val job = scope.launch {
+            try {
+                var first = true
+                while (isManualSwitchCurrent(channel)) {
+                    try {
+                        switchAndRefresh(api, channel, order, waitForActive && first) {
+                            accepted.complete(Unit)
+                        }
+                        break
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        if (!mayTryNextSource(error) || !order.advance()) throw error
+                    }
+                    first = false
+                }
+                if (!accepted.isCompleted) throw java.io.IOException("Channel changed")
+                monitorManualSource(api, channel, order)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                accepted.completeExceptionally(cancelled)
+                throw cancelled
+            } catch (error: Exception) {
+                if (!accepted.completeExceptionally(error) && isManualSwitchCurrent(channel)) {
+                    android.widget.Toast.makeText(
+                        context, R.string.dispatcharr_mobile_switch_failed, android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+                android.util.Log.w("OwnTV.MobileSwitch", "switch session ended: ${error.javaClass.simpleName}")
+            }
+        }
+        manualSwitchJob = job
+        try {
+            accepted.await()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            job.cancel()
+            throw cancelled
+        }
+    }
+
+    private suspend fun switchAndRefresh(
+        api: DispatcharrApi,
+        channel: ChannelEntity,
+        order: ManualSourceOrder,
+        waitForActive: Boolean = false,
+        onAccepted: () -> Unit = {},
+    ) {
+        val started = android.os.SystemClock.elapsedRealtime()
+        val target = order.current
+        // sourceCatalogue validated the exact configured server. No redirects to an upstream.
+        val path = java.net.URI(channel.streamUrl).path.orEmpty()
+        val rawTs = path.endsWith(".ts", ignoreCase = true) || path.startsWith("/proxy/ts/stream/")
+        val bridge = if (rawTs && hasStream) DispatcharrSwitchBridge(dispatcharrHttp, channel.streamUrl) else null
+        try {
+            api.switch(channel.streamUrl, target, waitForActive)
+            var observed: Int? = null
+            for (attempt in 0 until 5) {
+                check(isManualSwitchCurrent(channel))
+                observed = api.observedStreamId(channel.streamUrl)
+                if (observed == order.current || order.observeForward(observed)) break
+                kotlinx.coroutines.delay(100)
+            }
+            if (observed != order.current) throw DispatcharrApi.ApiFailure(DispatcharrApi.ApiStage.STATUS, null)
+            check(isManualSwitchCurrent(channel))
+            val bridgeReady = bridge != null &&
+                (kotlinx.coroutines.withTimeoutOrNull(450) { bridge.ready.await() } == true) && bridge.isActive
+            if (bridgeReady && currentEngine.isLiveContent && isManualSwitchCurrent(channel)) {
+                // Reload drops old compressed samples and initializes the decoder for the new codec.
+                currentEngine.retry()
+                onAccepted()
+                android.util.Log.i("OwnTV.MobileSwitch", "reload source=${order.current} elapsedMs=${android.os.SystemClock.elapsedRealtime() - started}")
+                kotlinx.coroutines.delay(400)
+                kotlinx.coroutines.withTimeoutOrNull(3500) {
+                    while (isManualSwitchCurrent(channel) && !currentEngine.isPlaying.value) {
+                        kotlinx.coroutines.delay(80)
+                    }
+                }
+            } else {
+                // A server can reject the second client. Keep the original connection in that case.
+                onAccepted()
+                android.util.Log.i("OwnTV.MobileSwitch", "in-place source=${order.current} elapsedMs=${android.os.SystemClock.elapsedRealtime() - started}")
+            }
+        } finally {
+            bridge?.close()
+        }
+    }
+
+    private suspend fun monitorManualSource(
+        api: DispatcharrApi,
+        channel: ChannelEntity,
+        order: ManualSourceOrder,
+    ) {
+        var stallSince = 0L
+        var recentInterruption = 0L
+        var repairAttempted = false
+        while (isManualSwitchCurrent(channel) && currentEngine.isLiveContent) {
+            kotlinx.coroutines.delay(750)
+            if (!isManualSwitchCurrent(channel)) return
+            val now = android.os.SystemClock.elapsedRealtime()
+            val unhealthy = currentEngine.buffering.value || currentEngine.error.value != null
+            if (unhealthy) {
+                if (stallSince == 0L) stallSince = now
+                recentInterruption = now
+            } else {
+                stallSince = 0L
+            }
+            val observed = try {
+                api.observedStreamId(channel.streamUrl)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (!mayTryNextSource(error)) throw error
+                continue
+            }
+            if (!isManualSwitchCurrent(channel)) return
+            if (observed == null) {
+                recentInterruption = now
+                continue
+            }
+            if (order.observeForward(observed)) {
+                stallSince = 0L
+                repairAttempted = false
+                continue
+            }
+            val earlier = order.isEarlier(observed)
+            if (earlier && (recentInterruption == 0L || now - recentInterruption > 15_000)) {
+                // A healthy external manual change is not a local failure: do not fight it.
+                return
+            }
+            if (earlier || (unhealthy && stallSince != 0L && now - stallSince >= 2_500)) {
+                if (!earlier || repairAttempted) {
+                    if (!order.advance()) {
+                        if (earlier) {
+                            stop()
+                            android.widget.Toast.makeText(context, R.string.dispatcharr_mobile_switch_failed, android.widget.Toast.LENGTH_SHORT).show()
+                            return
+                        }
+                        continue
+                    }
+                }
+                repairAttempted = true
+                while (isManualSwitchCurrent(channel)) {
+                    try {
+                        switchAndRefresh(api, channel, order)
+                        stallSince = 0L
+                        break
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        if (!mayTryNextSource(error) || !order.advance()) throw error
+                    }
+                }
+            } else if (observed == order.current && !unhealthy) {
+                repairAttempted = false
+            }
+        }
+    }
+
     fun dispatcharrOrigin(): String? = dispatcharrStore.connection.value?.origin
 
     private fun serverRecorder(ch: ChannelEntity): DispatcharrApi? {
@@ -723,6 +916,7 @@ class LiveTuner(
         // re-opening the channel you are already watching tore the stream down and rebuilt it —
         // a reconnection and a second of black for a screen you had just come back to.
         if (loadedId == channelId && hasStream) return
+        cancelManualSourceSwitch()
         loadedId = channelId
         // One tune in flight: a newer pick, or a catch-up, cancels this one wherever it has got to.
         live.launch {
@@ -763,6 +957,7 @@ class LiveTuner(
         // Casting: the television plays what is picked, as before — a silent preview belongs to the phone.
         if (cast.deviceName.value != null) return tune(channelId)
         if (loadedId == channelId) return
+        cancelManualSourceSwitch()
         // A channel opened full screen and brought back to the pane is a real tune; a tap on another
         // row leaves it, as on the television.
         if (!_previewing.value && loadedId != null) stop()
@@ -805,6 +1000,7 @@ class LiveTuner(
      * engine the pool had never built. Nothing should be started that is about to be stopped.
      */
     fun selectWithoutPlaying(channel: ChannelEntity) {
+        cancelManualSourceSwitch()
         loadedId = channel.id
         _channel.value = custom.value.itemNames[CustomizeKeys.channel(channel)]
             ?.let { channel.copy(name = it) } ?: channel
@@ -812,6 +1008,7 @@ class LiveTuner(
 
     fun switchTo(channel: ChannelEntity) {
         if (channel.id == loadedId) return
+        cancelManualSourceSwitch()
         loadedId = channel.id
         live.launch { open(channel) }
     }
@@ -831,6 +1028,7 @@ class LiveTuner(
         if (index < 0) return
         val target = list[(index + delta).mod(list.size)]
         if (target.id == loadedId) return
+        cancelManualSourceSwitch()
         loadedId = target.id
         live.launch {
             kotlinx.coroutines.delay(ZAP_TUNE_DELAY_MS)
@@ -1100,6 +1298,7 @@ class LiveTuner(
      * a connection and the provider a session. Omitted, it is the channel already playing.
      */
     fun playCatchup(programme: EpgProgrammeEntity, on: ChannelEntity? = null) {
+        cancelManualSourceSwitch()
         val channel = on ?: _channel.value ?: return
         if (channel.id != loadedId) {
             loadedId = channel.id
@@ -1328,12 +1527,14 @@ class LiveTuner(
      * would start an engine behind the grid once the caller has stopped both.
      */
     fun releaseForMultiview() {
+        cancelManualSourceSwitch()
         live.cancelTune()
         live.releaseForArchive()
     }
 
     /** Stop playing altogether — the mini player's swipe-down, and nothing else. */
     fun stop() {
+        cancelManualSourceSwitch()
         timeshift.clear()
         loadedId = null
         _previewing.value = false
@@ -1359,6 +1560,7 @@ class LiveTuner(
     override val castPositionMs: Long get() = currentEngine.position.value
 
     override suspend fun releaseToCast() {
+        cancelManualSourceSwitch()
         timeshift.clear()
         session.attach(null)
         // BOTH engines. Tapping Cast while a live channel played stopped mpv only, so ExoPlayer went

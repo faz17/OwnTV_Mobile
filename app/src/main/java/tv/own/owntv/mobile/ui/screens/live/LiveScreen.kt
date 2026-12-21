@@ -416,7 +416,7 @@ fun LiveScreen(
                 load = { api.sourcesFor(channel.streamUrl) },
                 onPick = { streamId ->
                     tuner.tune(channel.id)
-                    api.switch(channel.streamUrl, streamId, waitForActive = true)
+                    tuner.switchDispatcharrSource(channel, streamId, waitForActive = true)
                     sourcePickerFor = null
                     openFullscreen()
                 },

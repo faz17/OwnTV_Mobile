@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: faz17/OwnTV_Core
-          ref: aeb9c1d1871d5741ccb0ae58b99919710acd9148
+          ref: 5b47329176a8e7423044659916c7dab66899983c
           path: OwnTV_Core
           persist-credentials: false
 
@@ -180,7 +180,7 @@ jobs:
           test "$(code "$APK")" = "$VERSION_CODE"
           NEW_CERT=$(cert "$APK")
           test -n "$NEW_CERT"
-          for tag in v2.0.4; do
+          for tag in v2.0.4 v2.0.5; do
             mkdir -p "$RUNNER_TEMP/previous-$tag"
             gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir "$RUNNER_TEMP/previous-$tag"
             for previous in "$RUNNER_TEMP/previous-$tag/"*.apk; do

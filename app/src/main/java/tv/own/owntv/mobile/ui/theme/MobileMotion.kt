@@ -33,11 +33,11 @@ class MobileMotion(level: AnimationLevel) {
 
     /** A pane arriving, a sheet settling, an element travelling from one screen to the next. */
     fun <T> spatial(): FiniteAnimationSpec<T> =
-        if (off) snap() else tween(durationMillis = 180, easing = FastOutSlowInEasing)
+        if (off) snap() else tween(durationMillis = 130, easing = FastOutSlowInEasing)
 
     /** Something small and quick, and never bouncy: a press, a chip, a colour. */
     fun <T> fast(): FiniteAnimationSpec<T> =
-        if (off) snap() else tween(durationMillis = 110, easing = LinearOutSlowInEasing)
+        if (off) snap() else tween(durationMillis = 80, easing = LinearOutSlowInEasing)
 }
 
 /** The app's motion, read once at the theme rather than by every control that animates. */

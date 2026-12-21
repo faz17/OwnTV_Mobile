@@ -89,7 +89,7 @@ import kotlin.math.roundToInt
 private enum class SheetAnchor { HIDDEN, HALF, EXPANDED }
 
 /** How far the content starts below where it ends up. Enough to read as weight, not as a slide. */
-private const val SETTLE_DP = 18f
+private const val SETTLE_DP = 0f
 
 /** How far the back gesture shrinks the sheet before it lets go of it. */
 private const val BACK_SCALE = 0.92f
@@ -346,9 +346,6 @@ private fun BoxScope.SheetLayer(entry: SheetEntry) {
 
     // The content arrives a little after the pane, so the sheet reads as having weight.
     val settle = remember { Animatable(if (animations == AnimationLevel.OFF) 0f else SETTLE_DP) }
-    LaunchedEffect(Unit) {
-        if (animations != AnimationLevel.OFF) settle.animateTo(0f, spring(stiffness = Spring.StiffnessLow))
-    }
     val body = entry.content
 
     Column(
