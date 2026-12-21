@@ -468,6 +468,7 @@
 1	preference-key	app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsGroupRows.kt	animations
 1	preference-key	app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsGroupRows.kt	app_icon
 1	preference-key	app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsGroupRows.kt	app_startup
+1	preference-key	app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsGroupRows.kt	reuse_last_profile
 1	technical	app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsGroupRows.kt	audio_back_keeps_playing
 1	preference-key	app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsGroupRows.kt	brand_accent
 1	preference-key	app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsGroupRows.kt	browsing_lists

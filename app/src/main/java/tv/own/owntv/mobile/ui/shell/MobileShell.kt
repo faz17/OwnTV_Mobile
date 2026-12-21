@@ -166,7 +166,10 @@ fun MobileShell(
         )
         return
     }
-    val gateRequired = profileGateRequired(loadedProfiles)
+    val reuseLastProfile by koinInject<SettingsRepository>().tvReuseLastProfile.collectAsStateWithLifecycle(initialValue = null)
+    val reuseEnabled = reuseLastProfile ?: return
+    val reuseEligible = reuseEnabled && loadedProfiles.any { it.id == activeId && it.pinHash == null }
+    val gateRequired = profileGateRequired(loadedProfiles) && !reuseEligible
     // With no chooser needed (one profile, no PIN) the person using the app has entered as that profile;
     // so adding a second profile keeps them in rather than throwing them to "Who's watching?".
     LaunchedEffect(gateRequired, activeId) { if (!gateRequired) gateSession.unlock(activeId) }

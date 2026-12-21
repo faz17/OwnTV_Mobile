@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: faz17/OwnTV_Core
-          ref: b93e0901da8298b9f10d04cc1a744cdf82fb28c6
+          ref: aeb9c1d1871d5741ccb0ae58b99919710acd9148
           path: OwnTV_Core
           persist-credentials: false
 
@@ -114,11 +114,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view v2.0.4 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            VERSION_NAME="2.0.5-preview.${GITHUB_RUN_NUMBER}"
+          if gh release view v2.0.5 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            VERSION_NAME="2.0.6-preview.${GITHUB_RUN_NUMBER}"
             RELEASE_IS_PREVIEW=true
           else
-            VERSION_NAME="2.0.4"
+            VERSION_NAME="2.0.5"
             RELEASE_IS_PREVIEW=false
           fi
           echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
@@ -180,7 +180,7 @@ jobs:
           test "$(code "$APK")" = "$VERSION_CODE"
           NEW_CERT=$(cert "$APK")
           test -n "$NEW_CERT"
-          for tag in v2.0.2 v2.0.3-preview.116; do
+          for tag in v2.0.4; do
             mkdir -p "$RUNNER_TEMP/previous-$tag"
             gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir "$RUNNER_TEMP/previous-$tag"
             for previous in "$RUNNER_TEMP/previous-$tag/"*.apk; do

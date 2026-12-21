@@ -603,6 +603,7 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
     val tag = localeStore.currentTag.pref("")
     val appIcon = s.appIcon.pref(tv.own.owntv.core.brand.AppIcon.DEFAULT)
     val brandAccent = s.brandAccentTriangle.pref(true)
+    val reuseLastProfile = s.tvReuseLastProfile.pref(false)
     val mode = vm.startupMode.pref(StartupMode.HOME)
     val channel = vm.startupChannel.pref(null)
     val updateOnStart = s.updateCheckOnStart.pref(true)
@@ -658,6 +659,10 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
                     { picked -> if (picked == StartupMode.SPECIFIC_CHANNEL) channelSheet = true else vm.setStartupMode(picked) },
                     valueText = if (mode == StartupMode.SPECIFIC_CHANNEL && channel != null) channel.name else stringResource(mode.startupLabel()),
                 ),
+                switchItem(
+                    "reuse_last_profile", MobileIcons.Home, stringResource(R.string.settings_reuse_last_profile),
+                    stringResource(R.string.settings_reuse_last_profile_description), reuseLastProfile,
+                ) { vm.edit { setTvReuseLastProfile(it) } },
                 SettingItem(
                     "settings_lock", MobileIcons.Lock, stringResource(R.string.settings_lock), stringResource(R.string.settings_line_settings_lock),
                     SettingValue.Opens(if (settingsLock.on) on else off),

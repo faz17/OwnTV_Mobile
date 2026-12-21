@@ -46,4 +46,6 @@
     <string name="dispatcharr_recordings_view_list">List</string>
     <string name="dispatcharr_recordings_view_grid">Grid</string>
     <string name="dispatcharr_backup_key_hint">To include the Dispatcharr API key, leave Settings selected and enter a backup password. Unencrypted backups intentionally omit this key.</string>
+    <string name="settings_reuse_last_profile">Use last profile</string>
+    <string name="settings_reuse_last_profile_description">Open the last selected profile at startup. PIN-protected profiles still require authentication.</string>
 </resources>
