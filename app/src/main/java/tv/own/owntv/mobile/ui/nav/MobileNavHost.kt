@@ -4,8 +4,8 @@ import android.net.Uri
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -73,8 +73,7 @@ fun MobileNavHost(
     onSwitchProfile: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // One layout around the whole graph: it is what lets a poster tile on one screen and the header
-    // image on the next be understood as the same picture rather than two pictures crossfading.
+    // No shared poster transition: a back action must not keep an outgoing picture on screen.
     val tuner: LiveTuner = koinInject()
     tv.own.owntv.mobile.ui.screens.downloads.DownloadDestinationDialogs()
     // A channel opened from Home, Favourites or History plays full screen, as on the television.
@@ -106,7 +105,7 @@ fun MobileNavHost(
         }
     }
     SharedTransitionLayout(modifier = modifier) {
-        CompositionLocalProvider(LocalSharedTransition provides this) {
+        CompositionLocalProvider(LocalSharedTransition provides null) {
     // Navigation's own default is a 700 ms crossfade that ignores the reduce-motion setting. The
     // app's effects spring is quicker, and it is genuinely nothing at all when animations are off.
     val fade = LocalMobileMotion.current.fast<Float>()
@@ -114,11 +113,11 @@ fun MobileNavHost(
         navController = navController,
         startDestination = MobileDestination.HOME.route,
         enterTransition = { fadeIn(fade) },
-        popEnterTransition = { fadeIn(snap()) },
-        popExitTransition = { fadeOut(snap()) },
+        popEnterTransition = { EnterTransition.None },
+        popExitTransition = { ExitTransition.None },
         // The page leaving goes at once: the shell's header is already the next page's, and a page fading
         // out under a header of another height was seen moving (More → Settings, and back).
-        exitTransition = { fadeOut(snap()) },
+        exitTransition = { ExitTransition.None },
     ) {
         MobileDestination.entries.forEach { destination ->
             page(destination.route) {
