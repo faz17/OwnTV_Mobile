@@ -12,14 +12,14 @@ import okhttp3.Request
 import okhttp3.Response
 
 /** Temporary reader of the verified same-origin proxy TS channel, not of an upstream URL. */
-internal class DispatcharrSwitchBridge(http: OkHttpClient, url: String) : Closeable {
+internal class DispatcharrSwitchBridge(http: OkHttpClient, url: String, userAgent: String = "VLC/3.0.20 LibVLC/3.0.20") : Closeable {
     val ready = CompletableDeferred<Boolean>()
     private val active = AtomicBoolean(false)
     val isActive: Boolean get() = active.get()
     private val call = http.newBuilder()
         .followRedirects(false).followSslRedirects(false)
         .callTimeout(10, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS).build()
-        .newCall(Request.Builder().url(url).header("Accept", "video/mp2t").build())
+        .newCall(Request.Builder().url(url).header("User-Agent", userAgent).build())
 
     init {
         call.enqueue(object : Callback {

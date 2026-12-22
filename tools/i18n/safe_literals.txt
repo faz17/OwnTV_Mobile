@@ -297,9 +297,10 @@
 1	preference-key	app/src/main/java/tv/own/owntv/mobile/ui/screens/live/ChannelActions.kt	rename
 1	technical	app/src/main/java/tv/own/owntv/mobile/ui/screens/live/ChannelActions.kt	schedule_record
 1	technical	app/src/main/java/tv/own/owntv/mobile/ui/screens/live/ChannelActions.kt	−
-1	protocol	app/src/main/java/tv/own/owntv/mobile/ui/screens/live/DispatcharrSwitchBridge.kt	Accept
 1	protocol	app/src/main/java/tv/own/owntv/mobile/ui/screens/live/DispatcharrSwitchBridge.kt	Content-Type
-2	mime	app/src/main/java/tv/own/owntv/mobile/ui/screens/live/DispatcharrSwitchBridge.kt	video/mp2t
+1	protocol	app/src/main/java/tv/own/owntv/mobile/ui/screens/live/DispatcharrSwitchBridge.kt	User-Agent
+1	protocol	app/src/main/java/tv/own/owntv/mobile/ui/screens/live/DispatcharrSwitchBridge.kt	VLC/3.0.20 LibVLC/3.0.20
+1	mime	app/src/main/java/tv/own/owntv/mobile/ui/screens/live/DispatcharrSwitchBridge.kt	video/mp2t
 1	technical	app/src/main/java/tv/own/owntv/mobile/ui/screens/live/LiveCatchupSheet.kt	jump-back
 1	empty	app/src/main/java/tv/own/owntv/mobile/ui/screens/live/LiveCategoriesSheet.kt	\0
 1	technical	app/src/main/java/tv/own/owntv/mobile/ui/screens/live/LiveCategoriesSheet.kt	heading
