@@ -68,7 +68,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.compose.ui.unit.Dp
-import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import org.koin.androidx.compose.koinViewModel
@@ -386,21 +385,10 @@ fun MobileShell(
     val homeChrome = remember { HomeChrome() }
     val titleChrome = remember { HomeChrome() }
     val pageCrumb = remember { mutableStateOf<PageCrumb?>(null) }
-    // The header (and Home's picture) follows the page actually drawn, not the one just tapped: a page
-    // slow to compose the first time (Settings) left the previous page on screen under its header.
-    // The drawn page and the route under it (its crumb's "‹ where from"), taken when it reports in. A page
-    // leaving the screen while it still holds the header gives it back to the current one.
-    var shown by remember { mutableStateOf<Pair<NavBackStackEntry, String?>?>(null) }
-    val reportShown: (NavBackStackEntry, Boolean) -> Unit = { entry, arrived ->
-        if (arrived) {
-            shown = entry to navController.previousBackStackEntry?.destination?.route?.takeIf { entry == navController.currentBackStackEntry }
-        } else if (shown?.first == entry) {
-            shown = null
-        }
-    }
-    val shownPage = shown
-    val headerEntry = shownPage?.first ?: backStackEntry
-    val headerRoute = headerEntry?.destination?.route
+    // The header, backdrop, rail and content use the same navigation entry.
+    // Do not let a disposed or retained destination publish a second header state.
+    val headerEntry = backStackEntry
+    val headerRoute = currentRoute
     val onHome = headerRoute == MobileDestination.HOME.route
     val onTitlePage = isTitleRoute(headerRoute)
     val navLabels by settings.phoneNavLabels.collectAsStateWithLifecycle(true)
@@ -467,7 +455,7 @@ fun MobileShell(
         (MobileDestination.rail + MobileDestination.bottomBar).any { it.route == headerRoute }
     // About names itself with the wordmark: its header is the crumb alone.
     val titleRes = if (headerRoute == MobileDestination.HOME.route || headerRoute == MoreLeaf.ABOUT.route) null else pageTitleRes(headerRoute)
-    val previousRoute = if (shownPage != null) shownPage.second else navController.previousBackStackEntry?.destination?.route
+    val previousRoute = navController.previousBackStackEntry?.destination?.route
     // Downloads says where its files are instead of where it came from: its crumb is the storage line.
     // Search's crumb is the query and its count.
     val ownCrumb = topLevel || headerRoute == MobileDestination.DOWNLOADS.route || headerRoute == SEARCH_ROUTE_PATTERN
@@ -652,7 +640,6 @@ fun MobileShell(
                         LocalHomeChrome provides homeChrome,
                         LocalTitleChrome provides titleChrome,
                         LocalPageCrumb provides pageCrumb,
-                        LocalShownEntry provides reportShown,
                     ) {
                         MobileNavHost(
                             navController = navController,
