@@ -261,8 +261,12 @@ class LiveTuner(
             val bridgeReady = bridge != null &&
                 (kotlinx.coroutines.withTimeoutOrNull(450) { bridge.ready.await() } == true) && bridge.isActive
             if (bridgeReady && currentEngine.isLiveContent && isManualSwitchCurrent(channel)) {
-                // Reload drops old compressed samples and initializes the decoder for the new codec.
-                currentEngine.retry()
+                // Use the ordinary channel tune, including its engine routing and recovery ladder.
+                val source = withContext(Dispatchers.IO) { sourceDao.getById(channel.sourceId) }
+                check(isManualSwitchCurrent(channel))
+                live.launch { start(channel, source, forceRetune = true) }.join()
+                check(isManualSwitchCurrent(channel))
+                applyAudioOnlyDefault(channel)
                 onAccepted()
                 android.util.Log.i("OwnTV.MobileSwitch", "reload source=${order.current} elapsedMs=${android.os.SystemClock.elapsedRealtime() - started}")
                 kotlinx.coroutines.delay(400)
@@ -286,20 +290,15 @@ class LiveTuner(
         channel: ChannelEntity,
         order: ManualSourceOrder,
     ) {
-        var stallSince = 0L
         var recentInterruption = 0L
         var repairAttempted = false
         while (isManualSwitchCurrent(channel) && currentEngine.isLiveContent) {
             kotlinx.coroutines.delay(750)
             if (!isManualSwitchCurrent(channel)) return
             val now = android.os.SystemClock.elapsedRealtime()
-            val unhealthy = currentEngine.buffering.value || currentEngine.error.value != null
-            if (unhealthy) {
-                if (stallSince == 0L) stallSince = now
-                recentInterruption = now
-            } else {
-                stallSince = 0L
-            }
+            // Let the native tune controller handle buffering and decoder/engine recovery.
+            val failed = currentEngine.error.value != null
+            if (failed || currentEngine.buffering.value) recentInterruption = now
             val observed = try {
                 api.observedStreamId(channel.streamUrl)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -314,7 +313,6 @@ class LiveTuner(
                 continue
             }
             if (order.observeForward(observed)) {
-                stallSince = 0L
                 repairAttempted = false
                 continue
             }
@@ -323,7 +321,7 @@ class LiveTuner(
                 // A healthy external manual change is not a local failure: do not fight it.
                 return
             }
-            if (earlier || (unhealthy && stallSince != 0L && now - stallSince >= 2_500)) {
+            if (earlier || failed) {
                 if (!earlier || repairAttempted) {
                     if (!order.advance()) {
                         if (earlier) {
@@ -338,7 +336,6 @@ class LiveTuner(
                 while (isManualSwitchCurrent(channel)) {
                     try {
                         switchAndRefresh(api, channel, order)
-                        stallSince = 0L
                         break
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         throw cancelled
@@ -346,7 +343,7 @@ class LiveTuner(
                         if (!mayTryNextSource(error) || !order.advance()) throw error
                     }
                 }
-            } else if (observed == order.current && !unhealthy) {
+            } else if (observed == order.current && !failed) {
                 repairAttempted = false
             }
         }
