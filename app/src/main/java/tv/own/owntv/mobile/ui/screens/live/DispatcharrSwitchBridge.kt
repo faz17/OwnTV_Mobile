@@ -18,7 +18,7 @@ internal class DispatcharrSwitchBridge(http: OkHttpClient, url: String, userAgen
     val isActive: Boolean get() = active.get()
     private val call = http.newBuilder()
         .followRedirects(false).followSslRedirects(false)
-        .callTimeout(10, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS).build()
+        .callTimeout(25, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
         .newCall(Request.Builder().url(url).header("User-Agent", userAgent).build())
 
     init {

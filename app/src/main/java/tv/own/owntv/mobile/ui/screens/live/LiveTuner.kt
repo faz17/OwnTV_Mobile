@@ -248,15 +248,20 @@ class LiveTuner(
         val rawTs = path.endsWith(".ts", ignoreCase = true) || path.startsWith("/proxy/ts/stream/")
         val bridge = if (rawTs && hasStream) DispatcharrSwitchBridge(dispatcharrHttp, channel.streamUrl) else null
         try {
+            val before = api.observedProxyStatus(channel.streamUrl)
             api.switch(channel.streamUrl, target, waitForActive)
-            var observed: Int? = null
-            for (attempt in 0 until 5) {
-                check(isManualSwitchCurrent(channel))
-                observed = api.observedStreamId(channel.streamUrl)
-                if (observed == order.current || order.observeForward(observed)) break
-                kotlinx.coroutines.delay(100)
-            }
-            if (observed != order.current) throw DispatcharrApi.ApiFailure(DispatcharrApi.ApiStage.STATUS, null)
+            onAccepted()
+            val ready = kotlinx.coroutines.withTimeoutOrNull(12_000) {
+                while (isManualSwitchCurrent(channel)) {
+                    val status = api.observedProxyStatus(channel.streamUrl)
+                    if (status != null &&
+                        (status.streamId == order.current || order.observeForward(status.streamId)) &&
+                        status.readyAfter(before, order.current)) return@withTimeoutOrNull true
+                    kotlinx.coroutines.delay(200)
+                }
+                false
+            } == true
+            if (!ready) throw DispatcharrApi.ApiFailure(DispatcharrApi.ApiStage.STATUS, null)
             check(isManualSwitchCurrent(channel))
             val bridgeReady = bridge != null &&
                 (kotlinx.coroutines.withTimeoutOrNull(450) { bridge.ready.await() } == true) && bridge.isActive
