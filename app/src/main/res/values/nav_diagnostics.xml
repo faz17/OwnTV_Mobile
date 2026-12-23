@@ -54,4 +54,7 @@
     <string name="navdiag_group">Activity</string>
     <string name="navdiag_samples">Display samples (Hz)</string>
     <string name="navdiag_live2">%1$d fps · %2$d ms · %3$d MiB · %4$d Hz</string>
+    <string name="navdiag_range_sep">–</string>
+    <string name="navdiag_pct_sep">" / "</string>
+    <string name="navdiag_pct_over">&gt;1000</string>
 </resources>

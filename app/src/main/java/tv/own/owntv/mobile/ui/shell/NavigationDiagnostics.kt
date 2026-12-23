@@ -160,10 +160,10 @@ private class NavSession {
             line(R.string.nav_active, resources.getString(key.display.title))
             line(R.string.nav_preset, resources.getString(key.mode.title))
             line(R.string.navdiag_group, resources.getString(key.type.title))
-            line(R.string.navdiag_rates, listOf(b.minHz, b.maxHz).joinToString("–"))
-            line(R.string.navdiag_pct, listOf(90, 95, 99).joinToString(" / ") {
+            line(R.string.navdiag_rates, listOf(b.minHz, b.maxHz).joinToString(resources.getString(R.string.navdiag_range_sep)))
+            line(R.string.navdiag_pct, listOf(90, 95, 99).joinToString(resources.getString(R.string.navdiag_pct_sep)) {
                 val ms = b.percentile(it)
-                if (ms > 1000) ">1000" else ms.toString()
+                if (ms > 1000) resources.getString(R.string.navdiag_pct_over) else ms.toString()
             })
             val missing = resources.getString(R.string.navdiag_absent)
             line(R.string.navdiag_ui, if (b.uiCount > 0) b.uiNs / b.uiCount / 1_000_000.0 else missing)
