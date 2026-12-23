@@ -2,6 +2,9 @@ package tv.own.owntv.mobile.ui.screens.home
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -475,8 +478,14 @@ private fun RowHeading(title: String, count: Int? = null, mode: String? = null, 
     val palette = LocalStagePalette.current
     val interaction = remember { MutableInteractionSource() }
     Row(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Spacer(
+            Modifier.align(Alignment.CenterVertically).size(4.dp, 16.dp)
+                .background(stageAccent.accent, RoundedCornerShape(2.dp)),
+        )
         Text(title, style = stageText(17f, 800), color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.alignByBaseline().weight(1f, fill = false))
-        count?.let { Text(formatCount(it), style = stageText(13f, 800), color = palette.dim, modifier = Modifier.alignByBaseline()) }
+        count?.let { Text(formatCount(it), style = stageText(12f, 700), color = palette.body, modifier = Modifier.alignByBaseline()
+            .background(palette.ink.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 7.dp, vertical = 2.dp)) }
         mode?.let {
             Text(it, style = stageText(12f, 700), color = palette.dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.alignByBaseline().stageClickable(interaction, onMode, null))
         }
@@ -646,11 +655,17 @@ private fun OnNowCard(channel: ChannelEntity, guide: GuideSliceState, onClick: (
     val nowMs = guide.now
     val now = remember(programmes, nowMs) { programmes?.firstOrNull { nowMs in it.startMs until it.stopMs } }
     val interaction = remember { MutableInteractionSource() }
+    val pressed = interaction.collectIsPressedAsState()
     Row(
         Modifier
-            .width(206.dp)
+            .width(222.dp)
+            .graphicsLayer {
+                scaleX = if (pressed.value) 0.975f else 1f
+                scaleY = scaleX
+            }
             .clip(RoundedCornerShape(StageRadii.Row))
-            .background(palette.ink.copy(alpha = 0.045f))
+            .background(palette.cardSolid)
+            .border(1.dp, palette.ink.copy(alpha = 0.09f), RoundedCornerShape(StageRadii.Row))
             .stageClickable(interaction, onClick, onLongClick)
             .padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -659,10 +674,10 @@ private fun OnNowCard(channel: ChannelEntity, guide: GuideSliceState, onClick: (
         ChannelLogoImage(
             url = channel.displayLogoUrl,
             fallback = { StageIcon(MobileIcons.LiveTv, 20.dp, palette.dim) },
-            modifier = Modifier.size(46.dp, 34.dp),
+            modifier = Modifier.size(52.dp, 38.dp),
         )
         Column(Modifier.weight(1f)) {
-            Text(channel.name, style = stageText(12.5f, 700), color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(channel.name, style = stageText(13.5f, 700), color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 now?.title ?: stringResource(R.string.content_no_epg),
                 style = stageText(11f, 500),
@@ -681,12 +696,18 @@ private fun OnNowCard(channel: ChannelEntity, guide: GuideSliceState, onClick: (
     }
 }
 
-/** Cards: the logo on a 96 dp dark card, the name under it. */
+/** Cards: the logo on a 104 dp card, the name under it. */
 @Composable
 private fun ChannelCard(channel: ChannelEntity, onClick: () -> Unit, onLongClick: () -> Unit) {
     val palette = LocalStagePalette.current
     val interaction = remember { MutableInteractionSource() }
-    Column(Modifier.width(96.dp).stageClickable(interaction, onClick, onLongClick)) {
+    val pressed = interaction.collectIsPressedAsState()
+    Column(
+        Modifier.width(104.dp).graphicsLayer {
+            scaleX = if (pressed.value) 0.975f else 1f
+            scaleY = scaleX
+        }.stageClickable(interaction, onClick, onLongClick),
+    ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(StageRadii.Still)).background(palette.cardSolid),
             contentAlignment = Alignment.Center,
@@ -694,13 +715,13 @@ private fun ChannelCard(channel: ChannelEntity, onClick: () -> Unit, onLongClick
             ChannelLogoImage(
                 url = channel.displayLogoUrl,
                 fallback = { StageIcon(MobileIcons.LiveTv, 20.dp, palette.dim) },
-                modifier = Modifier.fillMaxHeight(0.6f).fillMaxWidth(0.7f),
+                modifier = Modifier.fillMaxHeight(0.68f).fillMaxWidth(0.76f),
             )
         }
         Text(
             channel.name,
-            style = stageText(11.5f, 600),
-            color = palette.muted,
+            style = stageText(12f, 600),
+            color = palette.body,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

@@ -1,6 +1,8 @@
 package tv.own.owntv.mobile.ui.screens.live
 
 import tv.own.owntv.mobile.ui.nav.windowHeightDp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.widthIn
 import tv.own.owntv.mobile.ui.screens.home.formatYear
 import tv.own.owntv.mobile.ui.player.CatchupOptions
@@ -558,7 +560,13 @@ internal fun LiveChannelRow(
                 modifier = Modifier.widthIn(min = 28.dp),
             )
         }
-        Box(Modifier.size(52.dp, 38.dp).clip(RoundedCornerShape(StageRadii.Plate)), contentAlignment = Alignment.Center) {
+        val logoShape = RoundedCornerShape(StageRadii.Plate)
+        Box(
+            Modifier.size(52.dp, 40.dp).clip(logoShape)
+                .background(palette.ink.copy(alpha = 0.05f))
+                .then(if (current) Modifier.border(1.dp, accent, logoShape) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
             ChannelLogoImage(
                 url = channel.displayLogoUrl,
                 modifier = Modifier.fillMaxSize(),
@@ -570,18 +578,33 @@ internal fun LiveChannelRow(
             Text(name.name, style = stageText(14.5f, 700), color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (now != null) {
                 val left = timeLeftText(((now.stopMs - nowMs).coerceAtLeast(0) + 59_999) / 60_000)
-                Text(
-                    now.title + stringResource(R.string.content_epg_bits_separator) + left,
-                    style = stageText(12f, 400),
-                    color = if (current) palette.body else palette.muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 1.dp),
-                )
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        now.title,
+                        style = stageText(12f, 500),
+                        color = if (current) palette.body else palette.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        left,
+                        style = stageText(11f, 600).copy(fontFeatureSettings = "tnum"),
+                        color = if (current) accent else palette.body,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 78.dp),
+                        textAlign = TextAlign.End,
+                    )
+                }
                 val span = (now.stopMs - now.startMs).coerceAtLeast(1)
                 StageProgress(
                     (nowMs - now.startMs).toFloat() / span,
-                    Modifier.padding(top = 6.dp).fillMaxWidth(0.7f),
+                    Modifier.padding(top = 5.dp).fillMaxWidth(),
                     thin = true,
                 )
             }
