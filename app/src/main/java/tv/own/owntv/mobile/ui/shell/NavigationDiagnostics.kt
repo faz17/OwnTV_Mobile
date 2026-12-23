@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.ClipDescription
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.Resources
+import androidx.compose.ui.platform.LocalResources
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
@@ -95,15 +97,15 @@ private class NavSession {
         running = false
     }
 
-    @Synchronized fun report(ctx: Context): String = buildString {
-        fun line(id: Int, value: Any) { append(ctx.getString(id)).append(' ').appendLine(value) }
+    @Synchronized fun report(resources: Resources): String = buildString {
+        fun line(id: Int, value: Any) { append(resources.getString(id)).append(' ').appendLine(value) }
         line(R.string.navdiag_version, BuildConfig.VERSION_NAME)
         line(R.string.navdiag_duration, (if (end == 0L) SystemClock.elapsedRealtime() else end) - started)
         line(R.string.navdiag_rate, hz)
         line(R.string.navdiag_mem, peakHeap)
         for ((key, b) in buckets) {
             appendLine()
-            line(R.string.navdiag_screen, key ?: ctx.getString(R.string.navdiag_other))
+            line(R.string.navdiag_screen, key ?: resources.getString(R.string.navdiag_other))
             line(R.string.navdiag_frames, b.count)
             line(R.string.navdiag_slow, b.slow)
             line(R.string.navdiag_frozen, b.frozen)
@@ -171,13 +173,15 @@ internal fun BoxScope.NavigationMonitor(section: String?, fullscreen: Boolean) {
 internal fun PerformanceControls() {
     val s = session
     val ctx = LocalContext.current
+    val resources = LocalResources.current
+    val fileName = stringResource(R.string.navdiag_file)
     val scope = rememberCoroutineScope()
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ClipDescription.MIMETYPE_TEXT_PLAIN)) { uri ->
         if (uri != null && s != null) scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
                     val stream = requireNotNull(ctx.contentResolver.openOutputStream(uri))
-                    stream.bufferedWriter().use { it.write(s.report(ctx)) }
+                    stream.bufferedWriter().use { it.write(s.report(resources)) }
                 }.isSuccess
             }
             Toast.makeText(ctx, if (ok) R.string.navdiag_saved else R.string.navdiag_failed, Toast.LENGTH_SHORT).show()
@@ -199,7 +203,7 @@ internal fun PerformanceControls() {
                 }
                 Button(onClick = { s.stop() }) { Text(stringResource(R.string.navdiag_stop)) }
             } else {
-                Button(onClick = { export.launch(ctx.getString(R.string.navdiag_file)) }) {
+                Button(onClick = { export.launch(fileName) }) {
                     Text(stringResource(R.string.navdiag_export))
                 }
                 TextButton(onClick = { session = null }) { Text(stringResource(R.string.navdiag_clear)) }
