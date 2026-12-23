@@ -341,6 +341,7 @@ fun StageRail(
     destinations: List<MobileDestination>,
     current: MobileDestination?,
     compact: Boolean,
+    labels: Boolean = true,
     profile: ProfileEntity?,
     onClick: (MobileDestination) -> Unit,
     onSearch: () -> Unit,
@@ -350,13 +351,14 @@ fun StageRail(
 ) {
     val palette = LocalStagePalette.current
     val accent = stageAccent.accent
+    val iconsOnly = compact || !labels
     val itemHeight = if (compact) 44.dp else 52.dp
     @Composable
     fun Item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, onTap: () -> Unit) {
         val interaction = remember { MutableInteractionSource() }
         Row(
             Modifier
-                .then(if (compact) Modifier.size(48.dp, itemHeight) else Modifier.fillMaxWidth().height(itemHeight))
+                .then(if (iconsOnly) Modifier.size(48.dp, itemHeight) else Modifier.fillMaxWidth().height(itemHeight))
                 .clip(RoundedCornerShape(16.dp))
                 .then(if (on) Modifier.background(accent.copy(alpha = 0.14f)) else Modifier)
                 .stageClickable(interaction, onTap, null, Role.Tab)
@@ -364,12 +366,12 @@ fun StageRail(
                     selected = on
                     contentDescription = label
                 }
-                .padding(horizontal = if (compact) 0.dp else 14.dp),
+                .padding(horizontal = if (iconsOnly) 0.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = if (compact) Arrangement.Center else Arrangement.spacedBy(12.dp),
+            horizontalArrangement = if (iconsOnly) Arrangement.Center else Arrangement.spacedBy(12.dp),
         ) {
             StageIcon(icon, if (compact) 24.dp else 25.dp, if (on) accent else palette.navText)
-            if (!compact) {
+            if (!iconsOnly) {
                 Text(
                     label,
                     style = stageText(14.5f, 650, lineHeight = 1.1f),
@@ -383,7 +385,7 @@ fun StageRail(
     Column(
         modifier
             .padding(start = 12.dp, top = if (compact) 24.dp else 0.dp)
-            .width(if (compact) 76.dp else 184.dp)
+            .width(if (iconsOnly) 76.dp else 184.dp)
             .stageGlass(RoundedCornerShape(29.dp))
             // A big display size can make even the compact rail taller than a sideways phone: it scrolls then.
             .verticalScroll(rememberScrollState())

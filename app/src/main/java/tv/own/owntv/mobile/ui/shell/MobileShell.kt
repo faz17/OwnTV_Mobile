@@ -517,8 +517,7 @@ fun MobileShell(
     Box(
         modifier
             .fillMaxSize()
-            .stageBackground()
-            .nestedScroll(chrome.connection),
+            .stageBackground(),
     ) {
         // Home's and a title page's picture run under the camera strip to the screen's edge (held
         // sideways the strip is on a side); everything else keeps clear of it.
@@ -531,12 +530,13 @@ fun MobileShell(
         ) {
         // ≥ 600 dp wide: the floating glass rail on the left, full height, with the header and the page
         // beside it — compact on a phone held sideways, with the mark, Search and the avatar on a tablet.
-        val railRoom = if (useRail && !fullscreen) (if (compactRail) 88.dp else 196.dp) else 0.dp
+        val railRoom = if (useRail && !fullscreen) (if (compactRail || !navLabels) 88.dp else 196.dp) else 0.dp
         if (useRail && !fullscreen) {
             StageRail(
                 destinations = destinations,
                 current = current,
                 compact = compactRail,
+                labels = navLabels,
                 profile = loadedProfiles.firstOrNull { it.id == activeId },
                 onClick = { navController.onNavClick(it, current, shellViewModel, sportsPlayback) },
                 onSearch = { navController.navigate(SEARCH_ROUTE) { launchSingleTop = true } },
@@ -683,6 +683,9 @@ fun MobileShell(
             }
         }
         }
+        NavigationMonitor(currentRoute?.let { route ->
+            MobileDestination.entries.firstOrNull { it.route == route }?.name
+        } ?: current?.name, fullscreen)
     }
 
     if (windowMenu) {
@@ -784,7 +787,7 @@ private fun ShellLayout(
                 ) { header() }
             },
             // Clipped, as the page panel used to clip it: a scrolled list must not draw up into the header.
-            { Box(Modifier.clipToBounds()) { content() } },
+            { Box(Modifier.clipToBounds().nestedScroll(chrome.connection)) { content() } },
             {
                 if (!fullscreen) Box(
                     Modifier.layout { measurable, constraints ->

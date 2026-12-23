@@ -1,0 +1,26 @@
+<resources>
+    <string name="navdiag_title">Navigation diagnostics</string>
+    <string name="navdiag_info">Up to 10 minutes. Measures window frames and heap by section. No screen, audio or input recording. Data stays in memory until reset or app exit.</string>
+    <string name="navdiag_start">Start session</string>
+    <string name="navdiag_stop">End session</string>
+    <string name="navdiag_clear">Reset</string>
+    <string name="navdiag_export">Export TXT</string>
+    <string name="navdiag_overlay">Show monitor</string>
+    <string name="navdiag_saved">Report saved</string>
+    <string name="navdiag_failed">Unable to save report</string>
+    <string name="navdiag_other">Other</string>
+    <string name="navdiag_screen">Section</string>
+    <string name="navdiag_frames">Frames</string>
+    <string name="navdiag_slow">Over budget</string>
+    <string name="navdiag_frozen">Over 700 ms</string>
+    <string name="navdiag_avg">Mean ms</string>
+    <string name="navdiag_max">Peak ms</string>
+    <string name="navdiag_mem">Peak Java heap MiB</string>
+    <string name="navdiag_lost">Missing samples</string>
+    <string name="navdiag_duration">Elapsed ms</string>
+    <string name="navdiag_first">First frame after navigation, ms (max)</string>
+    <string name="navdiag_live">%1$d fps · %2$d ms · %3$d MiB</string>
+    <string name="navdiag_file">OwnTV-Mobile.txt</string>
+    <string name="navdiag_rate">Display Hz</string>
+    <string name="navdiag_version">Version</string>
+</resources>

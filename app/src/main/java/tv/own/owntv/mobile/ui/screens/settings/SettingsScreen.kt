@@ -93,6 +93,7 @@ fun SettingsScreen(
             }
             return@SettingsStagePage
         }
+        item { tv.own.owntv.mobile.ui.shell.PerformanceControls() }
         val counts = SettingsGroup.entries.associateWith { group ->
             when (group) {
                 SettingsGroup.QUICK -> quickCount
