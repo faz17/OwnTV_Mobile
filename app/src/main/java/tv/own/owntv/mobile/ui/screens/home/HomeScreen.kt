@@ -322,7 +322,13 @@ fun HomeScreen(
                                     .padding(horizontal = 16.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(stringResource(label), style = stageText(13f, 700), color = palette.text, maxLines = 1)
+                                Text(
+                                    stringResource(label),
+                                    style = stageText(13f, 700),
+                                    color = palette.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
