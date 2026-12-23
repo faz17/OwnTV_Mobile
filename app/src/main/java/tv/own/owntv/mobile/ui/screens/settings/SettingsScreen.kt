@@ -47,23 +47,23 @@ import tv.own.owntv.mobile.ui.stage.stageText
 
 /**
  * Settings: the line "Hold a row to pin it to Quick" under the title, the search over every setting,
- * then the twelve groups as cards in two columns — icon, count, name and what the group holds. Searching
+ * then the twelve groups as cards in two columns — icon, name and what the group holds. Searching
  * lists every setting whose own name matches (names only), its path above it and its value beside.
  */
 @Composable
 fun SettingsScreen(
     onOpenRoute: (String) -> Unit,
     modifier: Modifier = Modifier,
-    vm: SettingsViewModel = koinViewModel(),
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val all = allGroupSections(vm)
-    val pins = rememberQuickPins(vm)
     val hint = stringResource(R.string.settings_root_hint_mobile)
     ProvidePageCrumb { owner -> PageCrumb(accent = "", rest = null, chevron = false, owner = owner, styled = AnnotatedString(hint), onClick = {}) }
 
-    val results = settingsSearch(query, all)
-    val quickCount = quickRows(all, pins).size
+    // Opening the hub should never subscribe to every setting or build every sheet.
+    val results = if (query.isBlank()) emptyList() else {
+        val vm: SettingsViewModel = koinViewModel()
+        settingsSearch(query, allGroupSections(vm))
+    }
     SettingsStagePage(modifier) {
         item(key = "search") {
             StageSearchField(
@@ -95,30 +95,21 @@ fun SettingsScreen(
         }
         item { tv.own.owntv.mobile.ui.shell.NavigationOptions() }
         item { tv.own.owntv.mobile.ui.shell.PerformanceControls() }
-        val counts = SettingsGroup.entries.associateWith { group ->
-            when (group) {
-                SettingsGroup.QUICK -> quickCount
-                // Profiles, not the Add row.
-                SettingsGroup.PROFILE -> all.getValue(group).sumOf { s -> s.items.count { it.key != "profile_add" } }
-                else -> all.getValue(group).sumOf { it.items.size }
-            }
-        }
         SettingsGroup.entries.chunked(2).forEachIndexed { r, pair ->
             item(key = "cards-$r") {
                 Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pair.forEach { group ->
-                        GroupCard(group, counts.getValue(group), Modifier.weight(1f)) { onOpenRoute(group.route) }
+                        GroupCard(group, Modifier.weight(1f)) { onOpenRoute(group.route) }
                     }
                 }
             }
         }
     }
-    QuickPinSheet(pins)
 }
 
-/** `.gcard`: 18 dp corners on ink 4.5%; the icon, the count at the top right, the name (13.5 / 800), what it holds. */
+/** `.gcard`: 18 dp corners on ink 4.5%; the icon, the chevron at the top right, the name (13.5 / 800), what it holds. */
 @Composable
-private fun GroupCard(group: SettingsGroup, count: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun GroupCard(group: SettingsGroup, modifier: Modifier, onClick: () -> Unit) {
     val palette = LocalStagePalette.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -140,7 +131,7 @@ private fun GroupCard(group: SettingsGroup, count: Int, modifier: Modifier, onCl
             Text(stringResource(group.titleRes), style = stageText(13.5f, 800), color = palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
             Text(stringResource(group.cardRes), style = stageText(10.5f, 500, lineHeight = 1.25f), color = palette.muted, modifier = Modifier.padding(top = 2.dp))
         }
-        Text(count.toString(), style = stageText(11f, 700), color = palette.dim, modifier = Modifier.align(Alignment.TopEnd))
+        StageIcon(tv.own.owntv.mobile.ui.components.MobileIcons.KeyboardArrowRight, 16.dp, palette.dim, Modifier.align(Alignment.TopEnd))
     }
 }
 
@@ -280,8 +271,10 @@ fun SettingsGroupScreen(group: SettingsGroup, modifier: Modifier = Modifier, vm:
     } else {
         groupSections(group, vm)
     }
-    // Every row counts, Add a profile included ("Settings · 4 settings").
-    val count = sections.sumOf { it.items.size }
+    // Show counts on demand. The profile action is not an existing profile.
+    val count = sections.sumOf { section ->
+        if (group == SettingsGroup.PROFILE) section.items.count { it.key != "profile_add" } else section.items.size
+    }
     SettingsCrumb(pluralStringResource(R.plurals.settings_setting_count, count, count))
     val open = rememberOpenSheet()
     SettingsStagePage(modifier) {

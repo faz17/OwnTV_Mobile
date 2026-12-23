@@ -2,7 +2,6 @@ package tv.own.owntv.mobile.ui.shell
 
 import tv.own.owntv.mobile.R
 
-import tv.own.owntv.mobile.ui.nav.windowHeightDp
 import tv.own.owntv.mobile.ui.screens.MoreLeaf
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Dialog
@@ -67,7 +66,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
-import androidx.compose.ui.unit.Dp
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import org.koin.androidx.compose.koinViewModel
@@ -109,15 +107,11 @@ import tv.own.owntv.mobile.ui.screens.sports.SportsTab
  * The frame every screen sits in (Stage): the Stage page background, the page header with the
  * top-right cluster, the content, and the floating bottom bar — no title bar and no page panel.
  *
- * The navigation is the bottom bar on a phone and a rail on anything wider, chosen by width rather
- * than by device type — a phone in landscape and a foldable opened flat are both "wider", and a
- * tablet in split-screen is not. Which destinations appear is core's `NavVisibility` rule, the same
- * one the TV app's sidebar uses, so a channels-only playlist loses Movies and Series in both apps at once.
+ * Use the phone bottom bar at every width, keeping the playlist visibility rules.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MobileShell(
-    windowWidthDp: Int,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
 ) {
@@ -249,25 +243,15 @@ fun MobileShell(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    // 600dp is Material's compact/medium boundary: below it a rail would eat the content.
-    val kind = displayKind()
-    val bar = LocalNavigationPrefs.current?.bar(kind) ?: BarMode.AUTO
-    val drawer = bar == BarMode.DRAWER
-    val useRail = bar.usesRail(windowWidthDp)
-    val right = bar == BarMode.RIGHT || (bar == BarMode.AUTO &&
-        androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl)
-    var drawerOpen by remember(kind, bar, currentRoute) { mutableStateOf(false) }
-    // A phone held sideways (409 dp tall) gets the compact rail and the one-line header.
-    val compactRail = windowHeightDp() < 600 || (!drawer && windowWidthDp < 600)
     // DYNAMIC retains the developer's original automatic ordering and visibility.
     // Only STATIC applies the manually saved ordering.
-    val destinations = remember(useRail, sections, navMode, navOrder) {
-        (if (useRail) MobileDestination.rail else MobileDestination.bottomBar)
+    val destinations = remember(sections, navMode, navOrder) {
+        MobileDestination.bottomBar
             .visible(sections)
             .let { items ->
                 if (navMode == SettingsRepository.NavMenuMode.STATIC) items.ordered(navOrder) else items
             }
-            .let { if (useRail) it else it.take(5) }
+            .take(5)
     }
     // A detail route ("live/42/false") keeps its tab selected and its tab's title: on a phone the
     // channel you opened is still Live TV, and the bottom bar must not go blank while you watch it.
@@ -392,7 +376,7 @@ fun MobileShell(
     val homeChrome = remember { HomeChrome() }
     val titleChrome = remember { HomeChrome() }
     val pageCrumb = remember { mutableStateOf<PageCrumb?>(null) }
-    // The header, backdrop, rail and content use the same navigation entry.
+    // The header, backdrop and content use the same navigation entry.
     // Do not let a disposed or retained destination publish a second header state.
     val headerEntry = backStackEntry
     val headerRoute = currentRoute
@@ -400,9 +384,9 @@ fun MobileShell(
     val onTitlePage = isTitleRoute(headerRoute)
     val navLabels by settings.phoneNavLabels.collectAsStateWithLifecycle(true)
     val hideOnScroll by settings.phoneNavHideOnScroll.collectAsStateWithLifecycle(true)
-    chrome.hideBottomOnScroll = hideOnScroll && !useRail
+    chrome.hideBottomOnScroll = hideOnScroll
     // Each arrival starts with the header and the bar shown.
-    LaunchedEffect(currentRoute, bar, kind) { chrome.reset() }
+    LaunchedEffect(currentRoute) { chrome.reset() }
 
     // Say once per launch that the day's share of the shared metadata service is gone, rather than
     // letting posters and plots quietly stop appearing. It can happen on any screen, so it belongs
@@ -535,28 +519,9 @@ fun MobileShell(
         Box(
             if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         ) {
-        val railRoom = if (useRail && !fullscreen && !drawer) {
-            if (compactRail || !navLabels) 88.dp else 196.dp
-        } else 0.dp
-        val drawRail: @Composable (Modifier) -> Unit = { railModifier ->
-            StageRail(
-                destinations = destinations,
-                current = current,
-                compact = compactRail,
-                labels = navLabels,
-                profile = loadedProfiles.firstOrNull { it.id == activeId },
-                onClick = { drawerOpen = false; navController.onNavClick(it, current, shellViewModel, sportsPlayback) },
-                onSearch = { drawerOpen = false; navController.navigate(SEARCH_ROUTE) { launchSingleTop = true } },
-                onAvatar = { drawerOpen = false; navController.navigate(MobileDestination.MORE.route) { launchSingleTop = true } },
-                        onAvatarSwipe = swipeToNextProfile,
-                modifier = railModifier,
-            )
-        }
         ShellLayout(
             chrome = chrome,
             fullscreen = fullscreen,
-            startInset = railRoom,
-            rightRail = right,
             header = {
                 StagePageHeader(
                     title = titleRes?.let { stringResource(it) },
@@ -566,8 +531,8 @@ fun MobileShell(
                     crumb = pageCrumb.value.takeIf { showCrumb && it?.entryId == headerEntry?.id },
                     backPill = onTitlePage,
                     // Sideways the title is 24 with its crumb beside it; a tablet's is 34.
-                    titleSize = if (!useRail) 28f else if (compactRail) 24f else 34f,
-                    inlineCrumb = useRail && compactRail,
+                    titleSize = 28f,
+                    inlineCrumb = false,
                 ) {
                     // More draws no cluster, nor does About; the other More pages keep only
                     // the avatar.
@@ -628,15 +593,13 @@ fun MobileShell(
                             programmeStopMs = if (live != null) nowNext?.now?.stopMs else null,
                         )
                     }
-                    if (!useRail) {
-                        StageNavBar(
-                            destinations = destinations,
-                            current = current,
-                            labels = navLabels,
-                            onClick = { navController.onNavClick(it, current, shellViewModel, sportsPlayback) },
-                            onLongClick = { shellViewModel.requestScrollToTop(it.route) },
-                        )
-                    }
+                    StageNavBar(
+                        destinations = destinations,
+                        current = current,
+                        labels = navLabels,
+                        onClick = { navController.onNavClick(it, current, shellViewModel, sportsPlayback) },
+                        onLongClick = { shellViewModel.requestScrollToTop(it.route) },
+                    )
                 }
             },
         ) {
@@ -688,14 +651,6 @@ fun MobileShell(
                         )
                     }
                 }
-            }
-        }
-        if (useRail && !fullscreen) {
-            if (drawer) {
-                RailDrawer(drawerOpen, { drawerOpen = it }) { drawRail(Modifier) }
-            } else {
-                val side = if (right) androidx.compose.ui.AbsoluteAlignment.CenterRight else androidx.compose.ui.AbsoluteAlignment.CenterLeft
-                drawRail(Modifier.align(side).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)))
             }
         }
         }
@@ -779,8 +734,6 @@ fun MobileShell(
 private fun ShellLayout(
     chrome: ShellChromeState,
     fullscreen: Boolean,
-    startInset: Dp,
-    rightRail: Boolean,
     header: @Composable () -> Unit,
     bottom: @Composable () -> Unit,
     content: @Composable () -> Unit,
@@ -820,9 +773,7 @@ private fun ShellLayout(
             val contentP = contentM.first().measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight))
             return@Layout layout(constraints.maxWidth, constraints.maxHeight) { contentP.place(0, 0) }
         }
-        val inset = startInset.roundToPx()
-        val origin = if (rightRail) 0 else inset
-        val width = (constraints.maxWidth - inset).coerceAtLeast(0)
+        val width = constraints.maxWidth
         val loose = constraints.copy(minWidth = 0, minHeight = 0, maxWidth = width)
         val top = topInset.roundToPx()
         val headerP = headerM.first().measure(loose)
@@ -832,9 +783,9 @@ private fun ShellLayout(
         val contentH = (constraints.maxHeight - contentTop - shown).coerceAtLeast(0)
         val contentP = contentM.first().measure(Constraints.fixed(width, contentH))
         layout(constraints.maxWidth, constraints.maxHeight) {
-            contentP.place(origin, contentTop)
-            headerP.place(origin, top)
-            bottomP.place(origin, constraints.maxHeight - shown)
+            contentP.place(0, contentTop)
+            headerP.place(0, top)
+            bottomP.place(0, constraints.maxHeight - shown)
         }
     }
 }

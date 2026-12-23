@@ -17,7 +17,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material3.Text
+import tv.own.owntv.mobile.ui.components.MobileIcons
+import tv.own.owntv.mobile.ui.stage.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +40,7 @@ import tv.own.owntv.mobile.R
 private enum class ActivityType(val title: Int) {
     SCROLL(R.string.navdiag_scroll), TRANSITION(R.string.navdiag_move), OTHER(R.string.navdiag_rest)
 }
-private data class SampleKey(val section: String?, val display: DisplayKind, val mode: RenderMode, val type: ActivityType)
+private data class SampleKey(val section: String?, val mode: RenderMode, val type: ActivityType)
 
 internal class FrameBucket {
     val histogram = IntArray(1002)
@@ -76,7 +78,6 @@ private class NavSession {
     var running by mutableStateOf(true)
     private var screen: String? = null
     private var changed = 0L
-    private var display = DisplayKind.OUTER
     private var mode = RenderMode.BALANCED
     private var transitionUntil = 0L
     private var scrollUntil = 0L
@@ -90,8 +91,7 @@ private class NavSession {
 
     @Synchronized fun rate(value: Float) { if (value > 0) hz = value }
 
-    @Synchronized fun enter(name: String?, rate: Float, kind: DisplayKind, preset: RenderMode) {
-        display = kind
+    @Synchronized fun enter(name: String?, rate: Float, preset: RenderMode) {
         mode = preset
         if (screen != name) {
             changed = SystemClock.elapsedRealtime()
@@ -110,7 +110,7 @@ private class NavSession {
             now < transitionUntil -> ActivityType.TRANSITION
             else -> ActivityType.OTHER
         }
-        val b = buckets.getOrPut(SampleKey(screen, display, mode, type)) { FrameBucket() }
+        val b = buckets.getOrPut(SampleKey(screen, mode, type)) { FrameBucket() }
         b.histogram[((ns + 999_999L) / 1_000_000L).coerceIn(0L, 1001L).toInt()]++
         if (gpu >= 0) { b.gpuNs += gpu; b.gpuCount++ }
         if (ui >= 0) { b.uiNs += ui; b.uiCount++ }
@@ -157,7 +157,6 @@ private class NavSession {
         for ((key, b) in buckets) {
             appendLine()
             line(R.string.navdiag_screen, key.section ?: resources.getString(R.string.navdiag_other))
-            line(R.string.nav_active, resources.getString(key.display.title))
             line(R.string.nav_preset, resources.getString(key.mode.title))
             line(R.string.navdiag_group, resources.getString(key.type.title))
             line(R.string.navdiag_rates, listOf(b.minHz, b.maxHz).joinToString(resources.getString(R.string.navdiag_range_sep)))
@@ -220,10 +219,9 @@ internal fun BoxScope.NavigationMonitor(section: String?, fullscreen: Boolean) {
             worker.quitSafely()
         }
     }
-    val kind = displayKind()
     val mode = LocalRenderMode.current
-    DisposableEffect(section, s, view, kind, mode) {
-        s.enter(section, view.display?.refreshRate ?: 60f, kind, mode)
+    DisposableEffect(section, s, view, mode) {
+        s.enter(section, view.display?.refreshRate ?: 60f, mode)
         onDispose { }
     }
     var reading by remember(s) { mutableStateOf(Triple(0L, 0L, 0L)) }
@@ -268,25 +266,39 @@ internal fun PerformanceControls() {
         }
     }
     var expanded by remember { mutableStateOf(s != null) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        OutlinedButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.navdiag_title))
+    Column(Modifier.fillMaxWidth()) {
+        StageSettingRow(
+            title = stringResource(R.string.navdiag_title),
+            icon = MobileIcons.Info,
+            current = expanded,
+            onClick = { expanded = !expanded },
+        ) {
+            StageIcon(if (expanded) MobileIcons.KeyboardArrowDown else MobileIcons.KeyboardArrowRight, 16.dp, LocalStagePalette.current.muted)
         }
         if (expanded) {
-            Text(stringResource(R.string.navdiag_info), style = MaterialTheme.typography.bodySmall)
+            Text(
+                stringResource(R.string.navdiag_info),
+                style = stageText(12f, 500, lineHeight = 1.3f),
+                color = LocalStagePalette.current.muted,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            )
+            val action = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
             if (s == null) {
-                Button(onClick = { session = NavSession() }) { Text(stringResource(R.string.navdiag_start)) }
+                StageButton(onClick = { session = NavSession() }, modifier = action,
+                    text = stringResource(R.string.navdiag_start), style = StageButtonStyle.PRIMARY)
             } else if (s.running) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.navdiag_overlay), modifier = Modifier.weight(1f))
-                    Switch(checked = s.overlay, onCheckedChange = { s.overlay = it })
-                }
-                Button(onClick = { s.stop() }) { Text(stringResource(R.string.navdiag_stop)) }
+                StageSettingRow(
+                    title = stringResource(R.string.navdiag_overlay),
+                    role = androidx.compose.ui.semantics.Role.Switch,
+                    onClick = { s.overlay = !s.overlay },
+                ) { StageSwitch(s.overlay) }
+                StageButton(onClick = { s.stop() }, modifier = action,
+                    text = stringResource(R.string.navdiag_stop), style = StageButtonStyle.PRIMARY)
             } else {
-                Button(onClick = { export.launch(fileName) }) {
-                    Text(stringResource(R.string.navdiag_export))
-                }
-                TextButton(onClick = { session = null }) { Text(stringResource(R.string.navdiag_clear)) }
+                StageButton(onClick = { export.launch(fileName) }, modifier = action,
+                    text = stringResource(R.string.navdiag_export), style = StageButtonStyle.PRIMARY)
+                StageButton(onClick = { session = null }, modifier = action,
+                    text = stringResource(R.string.navdiag_clear), style = StageButtonStyle.SECONDARY)
             }
         }
     }
