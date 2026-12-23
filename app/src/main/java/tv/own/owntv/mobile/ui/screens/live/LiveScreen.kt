@@ -593,7 +593,7 @@ internal fun LiveChannelRow(
                     )
                     Text(
                         left,
-                        style = stageText(11f, 600).copy(fontFeatureSettings = "tnum"),
+                        style = stageText(11f, 600),
                         color = if (current) accent else palette.body,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
