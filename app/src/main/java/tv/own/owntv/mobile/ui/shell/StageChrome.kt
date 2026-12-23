@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -73,6 +75,7 @@ import tv.own.owntv.mobile.ui.stage.StageIcon
 import tv.own.owntv.mobile.ui.stage.StagePill
 import tv.own.owntv.mobile.ui.stage.stageAccent
 import tv.own.owntv.mobile.ui.stage.stageClickable
+import tv.own.owntv.mobile.ui.stage.stageGlass
 import tv.own.owntv.mobile.ui.stage.stageText
 
 /**
@@ -328,6 +331,82 @@ fun StageNavBar(
         }
     }
 }
+
+/**
+ * The rail: a 76 dp icon rail on compact landscape screens; on an unfolded/tablet layout it widens to
+ * 184 dp and shows readable labels beside larger icons, closer to the TV navigation hierarchy.
+ */
+@Composable
+fun StageRail(
+    destinations: List<MobileDestination>,
+    current: MobileDestination?,
+    compact: Boolean,
+    labels: Boolean = true,
+    profile: ProfileEntity?,
+    onClick: (MobileDestination) -> Unit,
+    onSearch: () -> Unit,
+    onAvatar: () -> Unit,
+    modifier: Modifier = Modifier,
+    onAvatarSwipe: (() -> Unit)? = null,
+) {
+    val palette = LocalStagePalette.current
+    val accent = stageAccent.accent
+    val iconsOnly = compact || !labels
+    val itemHeight = if (compact) 44.dp else 52.dp
+    @Composable
+    fun Item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, onTap: () -> Unit) {
+        val interaction = remember { MutableInteractionSource() }
+        Row(
+            Modifier
+                .then(if (iconsOnly) Modifier.size(48.dp, itemHeight) else Modifier.fillMaxWidth().height(itemHeight))
+                .clip(RoundedCornerShape(16.dp))
+                .then(if (on) Modifier.background(accent.copy(alpha = 0.14f)) else Modifier)
+                .stageClickable(interaction, onTap, null, Role.Tab)
+                .semantics {
+                    selected = on
+                    contentDescription = label
+                }
+                .padding(horizontal = if (iconsOnly) 0.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (iconsOnly) Arrangement.Center else Arrangement.spacedBy(12.dp),
+        ) {
+            StageIcon(icon, if (compact) 24.dp else 25.dp, if (on) accent else palette.navText)
+            if (!iconsOnly) {
+                Text(
+                    label,
+                    style = stageText(14.5f, 650, lineHeight = 1.1f),
+                    color = if (on) accent else palette.navText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+    Column(
+        modifier
+            .padding(start = 12.dp, top = if (compact) 24.dp else 0.dp)
+            .width(if (iconsOnly) 76.dp else 184.dp)
+            .stageGlass(RoundedCornerShape(29.dp))
+            // A big display size can make even the compact rail taller than a sideways phone: it scrolls then.
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        if (!compact) {
+            tv.own.owntv.mobile.ui.components.BrandMark(tv.own.owntv.mobile.ui.components.rememberAppliedIcon(), 36.dp, Modifier.padding(bottom = 6.dp))
+            Item(MobileIcons.Search, stringResource(R.string.common_nav_search), false, onSearch)
+        }
+        destinations.forEach { destination ->
+            Item(destination.railIcon, stringResource(destination.labelRes), destination == current) { onClick(destination) }
+        }
+        if (!compact) Box(Modifier.padding(top = 6.dp)) { ShellAvatar(profile, onAvatar, diameter = 40.dp, onSwipeDown = onAvatarSwipe) }
+    }
+}
+
+/** More is the four tiles on the rail (`more`); everything else keeps its own icon. */
+private val MobileDestination.railIcon
+    get() = if (this == MobileDestination.MORE) MobileIcons.Tiles else icon
 
 /**
  * The page header (`.hdr`): the page's own title (28 / 800) with the top-right [cluster] beside it, and

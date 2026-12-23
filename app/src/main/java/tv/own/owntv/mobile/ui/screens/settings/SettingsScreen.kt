@@ -93,8 +93,6 @@ fun SettingsScreen(
             }
             return@SettingsStagePage
         }
-        item { tv.own.owntv.mobile.ui.shell.NavigationOptions() }
-        item { tv.own.owntv.mobile.ui.shell.PerformanceControls() }
         SettingsGroup.entries.chunked(2).forEachIndexed { r, pair ->
             item(key = "cards-$r") {
                 Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

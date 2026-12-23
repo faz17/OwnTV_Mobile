@@ -18,7 +18,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import tv.own.owntv.mobile.ui.components.MobileIcons
+import tv.own.owntv.mobile.ui.components.MobileBottomSheet
+import tv.own.owntv.mobile.ui.screens.settings.SheetText
+import tv.own.owntv.mobile.ui.components.SheetScroll
 import tv.own.owntv.mobile.ui.stage.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -248,7 +250,7 @@ internal fun BoxScope.NavigationMonitor(section: String?, fullscreen: Boolean) {
 }
 
 @Composable
-internal fun PerformanceControls() {
+internal fun PerformanceControls(dismiss: () -> Unit) {
     val s = session
     val ctx = LocalContext.current
     val resources = LocalResources.current
@@ -265,40 +267,30 @@ internal fun PerformanceControls() {
             Toast.makeText(ctx, if (ok) R.string.navdiag_saved else R.string.navdiag_failed, Toast.LENGTH_SHORT).show()
         }
     }
-    var expanded by remember { mutableStateOf(s != null) }
-    Column(Modifier.fillMaxWidth()) {
-        StageSettingRow(
-            title = stringResource(R.string.navdiag_title),
-            icon = MobileIcons.Info,
-            current = expanded,
-            onClick = { expanded = !expanded },
-        ) {
-            StageIcon(if (expanded) MobileIcons.KeyboardArrowDown else MobileIcons.KeyboardArrowRight, 16.dp, LocalStagePalette.current.muted)
-        }
-        if (expanded) {
-            Text(
-                stringResource(R.string.navdiag_info),
-                style = stageText(12f, 500, lineHeight = 1.3f),
-                color = LocalStagePalette.current.muted,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-            )
-            val action = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
-            if (s == null) {
-                StageButton(onClick = { session = NavSession() }, modifier = action,
-                    text = stringResource(R.string.navdiag_start), style = StageButtonStyle.PRIMARY)
-            } else if (s.running) {
+    var showMonitor by remember { mutableStateOf(false) }
+    MobileBottomSheet(onDismissRequest = dismiss) {
+        StageSheetHeader(stringResource(R.string.navdiag_title), eyebrow = stringResource(R.string.settings_app_group))
+        SheetScroll {
+            SheetText(stringResource(R.string.navdiag_info))
+            val action = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
+            if (s == null || s.running) {
                 StageSettingRow(
                     title = stringResource(R.string.navdiag_overlay),
                     role = androidx.compose.ui.semantics.Role.Switch,
-                    onClick = { s.overlay = !s.overlay },
-                ) { StageSwitch(s.overlay) }
+                    onClick = { if (s == null) showMonitor = !showMonitor else s.overlay = !s.overlay },
+                ) { StageSwitch(s?.overlay ?: showMonitor) }
+            }
+            if (s == null) {
+                StageButton(onClick = { session = NavSession().apply { overlay = showMonitor }; dismiss() }, modifier = action,
+                    text = stringResource(R.string.navdiag_start), style = StageButtonStyle.PRIMARY)
+            } else if (s.running) {
                 StageButton(onClick = { s.stop() }, modifier = action,
                     text = stringResource(R.string.navdiag_stop), style = StageButtonStyle.PRIMARY)
             } else {
                 StageButton(onClick = { export.launch(fileName) }, modifier = action,
                     text = stringResource(R.string.navdiag_export), style = StageButtonStyle.PRIMARY)
                 StageButton(onClick = { session = null }, modifier = action,
-                    text = stringResource(R.string.navdiag_clear), style = StageButtonStyle.SECONDARY)
+                    text = stringResource(R.string.navdiag_clear))
             }
         }
     }

@@ -2,6 +2,7 @@ package tv.own.owntv.mobile.ui.shell
 
 import tv.own.owntv.mobile.R
 
+import tv.own.owntv.mobile.ui.nav.windowHeightDp
 import tv.own.owntv.mobile.ui.screens.MoreLeaf
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Dialog
@@ -66,6 +67,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import androidx.compose.ui.unit.Dp
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import org.koin.androidx.compose.koinViewModel
@@ -107,7 +109,8 @@ import tv.own.owntv.mobile.ui.screens.sports.SportsTab
  * The frame every screen sits in (Stage): the Stage page background, the page header with the
  * top-right cluster, the content, and the floating bottom bar — no title bar and no page panel.
  *
- * Use the phone bottom bar at every width, keeping the playlist visibility rules.
+ * Keep bottom navigation on narrow displays in either orientation.
+ * Full tablet layouts use the rail, with the same playlist visibility rules.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -243,15 +246,17 @@ fun MobileShell(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
+    val heightDp = windowHeightDp()
+    val useRail = showNavigationRail(tv.own.owntv.mobile.ui.nav.windowWidthDp(), heightDp)
     // DYNAMIC retains the developer's original automatic ordering and visibility.
     // Only STATIC applies the manually saved ordering.
-    val destinations = remember(sections, navMode, navOrder) {
-        MobileDestination.bottomBar
+    val destinations = remember(useRail, sections, navMode, navOrder) {
+        (if (useRail) MobileDestination.rail else MobileDestination.bottomBar)
             .visible(sections)
             .let { items ->
                 if (navMode == SettingsRepository.NavMenuMode.STATIC) items.ordered(navOrder) else items
             }
-            .take(5)
+            .let { if (useRail) it else it.take(5) }
     }
     // A detail route ("live/42/false") keeps its tab selected and its tab's title: on a phone the
     // channel you opened is still Live TV, and the bottom bar must not go blank while you watch it.
@@ -376,7 +381,7 @@ fun MobileShell(
     val homeChrome = remember { HomeChrome() }
     val titleChrome = remember { HomeChrome() }
     val pageCrumb = remember { mutableStateOf<PageCrumb?>(null) }
-    // The header, backdrop and content use the same navigation entry.
+    // The header, backdrop, rail and content use the same navigation entry.
     // Do not let a disposed or retained destination publish a second header state.
     val headerEntry = backStackEntry
     val headerRoute = currentRoute
@@ -384,9 +389,9 @@ fun MobileShell(
     val onTitlePage = isTitleRoute(headerRoute)
     val navLabels by settings.phoneNavLabels.collectAsStateWithLifecycle(true)
     val hideOnScroll by settings.phoneNavHideOnScroll.collectAsStateWithLifecycle(true)
-    chrome.hideBottomOnScroll = hideOnScroll
+    chrome.hideBottomOnScroll = hideOnScroll && !useRail
     // Each arrival starts with the header and the bar shown.
-    LaunchedEffect(currentRoute) { chrome.reset() }
+    LaunchedEffect(currentRoute, useRail) { chrome.reset() }
 
     // Say once per launch that the day's share of the shared metadata service is gone, rather than
     // letting posters and plots quietly stop appearing. It can happen on any screen, so it belongs
@@ -519,9 +524,25 @@ fun MobileShell(
         Box(
             if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         ) {
+        val railRoom = if (useRail && !fullscreen) (if (!navLabels) 88.dp else 196.dp) else 0.dp
+        if (useRail && !fullscreen) {
+            StageRail(
+                destinations = destinations,
+                current = current,
+                compact = false,
+                labels = navLabels,
+                profile = loadedProfiles.firstOrNull { it.id == activeId },
+                onClick = { navController.onNavClick(it, current, shellViewModel, sportsPlayback) },
+                onSearch = { navController.navigate(SEARCH_ROUTE) { launchSingleTop = true } },
+                onAvatar = { navController.navigate(MobileDestination.MORE.route) { launchSingleTop = true } },
+                onAvatarSwipe = swipeToNextProfile,
+                modifier = Modifier.align(Alignment.CenterStart),
+            )
+        }
         ShellLayout(
             chrome = chrome,
             fullscreen = fullscreen,
+            startInset = railRoom,
             header = {
                 StagePageHeader(
                     title = titleRes?.let { stringResource(it) },
@@ -531,7 +552,7 @@ fun MobileShell(
                     crumb = pageCrumb.value.takeIf { showCrumb && it?.entryId == headerEntry?.id },
                     backPill = onTitlePage,
                     // Sideways the title is 24 with its crumb beside it; a tablet's is 34.
-                    titleSize = 28f,
+                    titleSize = if (useRail) 34f else 28f,
                     inlineCrumb = false,
                 ) {
                     // More draws no cluster, nor does About; the other More pages keep only
@@ -593,13 +614,15 @@ fun MobileShell(
                             programmeStopMs = if (live != null) nowNext?.now?.stopMs else null,
                         )
                     }
-                    StageNavBar(
-                        destinations = destinations,
-                        current = current,
-                        labels = navLabels,
-                        onClick = { navController.onNavClick(it, current, shellViewModel, sportsPlayback) },
-                        onLongClick = { shellViewModel.requestScrollToTop(it.route) },
-                    )
+                    if (!useRail) {
+                        StageNavBar(
+                            destinations = destinations,
+                            current = current,
+                            labels = navLabels,
+                            onClick = { navController.onNavClick(it, current, shellViewModel, sportsPlayback) },
+                            onLongClick = { shellViewModel.requestScrollToTop(it.route) },
+                        )
+                    }
                 }
             },
         ) {
@@ -734,6 +757,7 @@ fun MobileShell(
 private fun ShellLayout(
     chrome: ShellChromeState,
     fullscreen: Boolean,
+    startInset: Dp,
     header: @Composable () -> Unit,
     bottom: @Composable () -> Unit,
     content: @Composable () -> Unit,
@@ -773,7 +797,8 @@ private fun ShellLayout(
             val contentP = contentM.first().measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight))
             return@Layout layout(constraints.maxWidth, constraints.maxHeight) { contentP.place(0, 0) }
         }
-        val width = constraints.maxWidth
+        val inset = startInset.roundToPx()
+        val width = (constraints.maxWidth - inset).coerceAtLeast(0)
         val loose = constraints.copy(minWidth = 0, minHeight = 0, maxWidth = width)
         val top = topInset.roundToPx()
         val headerP = headerM.first().measure(loose)
@@ -783,9 +808,11 @@ private fun ShellLayout(
         val contentH = (constraints.maxHeight - contentTop - shown).coerceAtLeast(0)
         val contentP = contentM.first().measure(Constraints.fixed(width, contentH))
         layout(constraints.maxWidth, constraints.maxHeight) {
-            contentP.place(0, contentTop)
-            headerP.place(0, top)
-            bottomP.place(0, constraints.maxHeight - shown)
+            // Relative: in a right-to-left language the rail is on the right, and the page must clear it
+            // there — placed from the left it lay over the rail and took its taps.
+            contentP.placeRelative(inset, contentTop)
+            headerP.placeRelative(inset, top)
+            bottomP.placeRelative(inset, constraints.maxHeight - shown)
         }
     }
 }
@@ -879,3 +906,5 @@ fun NavHostController.navigateToTab(destination: MobileDestination) {
         restoreState = true
     }
 }
+
+internal fun showNavigationRail(widthDp: Int, heightDp: Int): Boolean = minOf(widthDp, heightDp) >= 600

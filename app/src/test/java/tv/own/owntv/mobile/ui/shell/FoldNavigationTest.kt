@@ -3,7 +3,18 @@ package tv.own.owntv.mobile.ui.shell
 import org.junit.Assert.*
 import org.junit.Test
 
-class FrameHistogramTest {
+class FoldNavigationTest {
+    @Test fun narrowWindowUsesBottomBarInBothOrientations() {
+        assertFalse(showNavigationRail(360, 840))
+        assertFalse(showNavigationRail(840, 360))
+        assertFalse(showNavigationRail(599, 760))
+    }
+
+    @Test fun tabletWindowUsesRailInBothOrientations() {
+        assertTrue(showNavigationRail(600, 760))
+        assertTrue(showNavigationRail(760, 600))
+    }
+
     @Test fun percentilesUseNearestRankIncludingOverflow() {
         val b = FrameBucket()
         b.count = 100L

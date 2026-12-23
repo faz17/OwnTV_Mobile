@@ -598,6 +598,7 @@ private fun contentSections(vm: SettingsViewModel): List<SettingSection> {
 @Composable
 private fun appSections(vm: SettingsViewModel): List<SettingSection> {
     val g = SettingsGroup.APP
+    val rendering = tv.own.owntv.mobile.ui.shell.LocalNavigationPrefs.current
     val s = vm.settings
     val localeStore: LocaleStore = koinInject()
     val tag = localeStore.currentTag.pref("")
@@ -633,6 +634,7 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
         SettingSection(
             stringResource(R.string.settings_app_group),
             listOf(
+                *performanceRows(rendering).toTypedArray(),
                 pageItem(
                     "tab_SPORTS", MobileIcons.Sports, stringResource(R.string.sports_title), stringResource(R.string.sports_leagues),
                     null, SettingsLeaf.SPORTS.route,
@@ -830,3 +832,28 @@ private fun StartupMode.startupLabel() = when (this) {
 @Composable
 internal fun overrideCountLabel(count: Int): String =
     if (count == 0) stringResource(R.string.common_off) else pluralStringResource(R.plurals.settings_live_preroll_overrides, count, count)
+
+private enum class PerformanceKey { RENDER_MODE, NAV_DIAGNOSTICS }
+
+@Composable
+private fun performanceRows(prefs: tv.own.owntv.mobile.ui.shell.NavigationPrefs?): List<SettingItem> {
+    val group = SettingsGroup.APP
+    val title = stringResource(R.string.navdiag_title)
+    return listOfNotNull(
+        prefs?.let {
+            choiceItem(
+                PerformanceKey.RENDER_MODE.name, MobileIcons.Tune, group,
+                stringResource(R.string.nav_preset), null, null,
+                tv.own.owntv.mobile.ui.shell.RenderMode.entries.map { mode ->
+                    SettingsChoice(mode, stringResource(mode.title), stringResource(mode.hint))
+                },
+                it.mode, tv.own.owntv.mobile.ui.shell.RenderMode.BALANCED, it::render,
+            )
+        },
+        SettingItem(
+            PerformanceKey.NAV_DIAGNOSTICS.name, MobileIcons.Info, title,
+            value = SettingValue.Opens(null),
+            sheet = { dismiss -> tv.own.owntv.mobile.ui.shell.PerformanceControls(dismiss) },
+        ),
+    )
+}
