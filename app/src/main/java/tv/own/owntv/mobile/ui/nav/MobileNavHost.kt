@@ -1,6 +1,9 @@
 package tv.own.owntv.mobile.ui.nav
 
 import android.net.Uri
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import tv.own.owntv.mobile.ui.theme.LocalMobileMotion
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
@@ -97,13 +100,24 @@ fun MobileNavHost(
             navController.navigate(sportsMatchRoute(key)) { launchSingleTop = true }
         }
     }
+    val motion = LocalMobileMotion.current
+    val arrive = fadeIn(motion.fast(), initialAlpha = 0.68f) +
+        slideInVertically(motion.spatial()) { height -> height / 55 }
     NavHost(
         navController = navController,
         startDestination = MobileDestination.HOME.route,
         modifier = modifier,
-        enterTransition = { EnterTransition.None },
+        enterTransition = {
+            if (initialState.destination.route in browsingTabs && targetState.destination.route in browsingTabs) {
+                arrive
+            } else EnterTransition.None
+        },
         exitTransition = { ExitTransition.None },
-        popEnterTransition = { EnterTransition.None },
+        popEnterTransition = {
+            if (initialState.destination.route in browsingTabs && targetState.destination.route in browsingTabs) {
+                arrive
+            } else EnterTransition.None
+        },
         popExitTransition = { ExitTransition.None },
         sizeTransform = null,
     ) {
@@ -381,6 +395,13 @@ private fun isPinGuardedRoute(route: String?): Boolean =
         route == MobileDestination.SETTINGS.route || route.startsWith("${MobileDestination.SETTINGS.route}/") ||
             PIN_GUARDED_MORE.any { it.route == route }
         )
+
+private val browsingTabs: Set<String?> = setOf(
+    MobileDestination.HOME.route, MobileDestination.LIVE.route, MobileDestination.GUIDE.route,
+    MobileDestination.LIBRARY.route, MobileDestination.MOVIES.route, MobileDestination.SERIES.route,
+    MobileDestination.SPORTS.route, MobileDestination.MORE.route, MobileDestination.FILES.route,
+    MobileDestination.DOWNLOADS.route, MobileDestination.RECORDINGS.route,
+)
 
 private val LIBRARY_PARENTS = listOf(
     MobileDestination.MOVIES,

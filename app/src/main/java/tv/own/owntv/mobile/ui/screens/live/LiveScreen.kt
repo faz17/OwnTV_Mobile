@@ -4,6 +4,14 @@ import tv.own.owntv.mobile.ui.nav.windowHeightDp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import tv.own.owntv.mobile.ui.stage.stageClickable
 import tv.own.owntv.mobile.ui.screens.home.formatYear
 import tv.own.owntv.mobile.ui.player.CatchupOptions
 import tv.own.owntv.mobile.ui.player.CatchupSheet as JumpBackSheet
@@ -68,7 +76,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.paging.compose.LazyPagingItems
@@ -184,14 +191,16 @@ fun LiveScreen(
 
     // The header's crumb: "‹ Sky Cinema · 9 channels", a tap opens the categories. A locked
     // list (Favourites, History) is one folder already and its page names it.
-    val categoryLabel = categories.firstOrNull { it.key == selected }?.label().orEmpty()
+    val activeIndex = remember(categories, selected) { categories.indexOfFirst { it.key == selected } }
+    val activeGroup = categories.getOrNull(activeIndex)
+    val categoryLabel = activeGroup?.label().orEmpty()
     val liveView by vm.liveView.collectAsStateWithLifecycle()
     // "Live TV opens in: Guide" draws the guide grid in place of the list.
     val guideView = liveView == SettingsRepository.LiveView.GUIDE
     // A category the PIN has not opened names no count: how many channels it holds is the lock's business.
     val countText = when {
         guideView -> stringResource(R.string.content_live_guide_view)
-        categories.firstOrNull { it.key == selected }?.sealed == true -> null
+        activeGroup?.sealed == true -> null
         else -> groupedCountText(R.plurals.content_live_channel_count, count)
     }
     ProvidePageCrumb { owner -> PageCrumb(categoryLabel, countText, owner = owner) { categoryPicker = true } }
@@ -199,11 +208,12 @@ fun LiveScreen(
     // The guide is read for what is actually on screen. Watching the visible range rather than each
     // row means one batched query per scroll settle instead of one per row appearing.
     LaunchedEffect(listState, channels) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.index } }
-            .distinctUntilChanged()
-            .collect { indices ->
-                vm.loadNowPlaying(indices.mapNotNull { channels.peek(it) })
-            }
+        snapshotFlow {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            if (visible.isEmpty()) IntRange.EMPTY else visible.first().index..visible.last().index
+        }.collect { range ->
+            vm.loadNowPlaying(range.mapNotNull { if (it < channels.itemCount) channels.peek(it) else null })
+        }
     }
 
     val nowMs by rememberClockTick()
@@ -281,6 +291,9 @@ fun LiveScreen(
                 )
             }
         }
+        if (!guideView && categories.isNotEmpty() && (twoPane || !showPreview || current == null)) {
+            LiveShortcuts(categories, activeIndex, vm::select) { categoryMenuFor = it }
+        }
         if (categoryPicker) {
             val counts by vm.categoryCounts.collectAsStateWithLifecycle()
             val showCounts by vm.sheetCounts.collectAsStateWithLifecycle()
@@ -300,7 +313,7 @@ fun LiveScreen(
             onRefresh = vm::refresh,
             modifier = Modifier.fillMaxSize(),
         ) {
-            if (categories.firstOrNull { it.key == selected }?.sealed == true) {
+            if (activeGroup?.sealed == true) {
                 tv.own.owntv.mobile.ui.categorylock.LockedCategoryState(onEnterPin = { lock.enterPin(selected) })
             } else if (guideView) {
                 LiveGuideGrid(
@@ -315,42 +328,49 @@ fun LiveScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     items(count = channels.itemCount, key = channels.itemKey { it.id }) { index ->
                         val channel = channels[index]
                         if (channel != null) {
-                            LiveChannelRow(
-                                channel = channel,
-                                showNumber = showNumbers,
-                                now = nowPlaying[channel.id]?.takeIf { it.stopMs > nowMs },
-                                nowMs = nowMs,
-                                mark = marks[channel.sourceId],
-                                isFavorite = channel.id in favorites,
-                                current = showPreview && channel.id == playing?.id,
-                                // Beside the list the channel opens in the pane; on a phone it is
-                                // a screen of its own, which is the same screen either way.
-                                onClick = {
-                                    when {
-                                        // Channels are waiting to become a Multiview grid, so the
-                                        // tap that says "now" must actually start playing. Sent to
-                                        // the channel page instead, it took two taps to open the
-                                        // grid and the first one looked like it had done nothing.
-                                        multiviewPending -> {
-                                            // Selected, not started: the grid is about to open and
-                                            // would only have to stop it again — and losing that
-                                            // race is what played a second channel under the tiles.
-                                            tuner.selectWithoutPlaying(channel)
-                                            onOpenPlayer()
+                            val card = RoundedCornerShape(16.dp)
+                            val bg = if (showPreview && channel.id == playing?.id) {
+                                stageAccent.accent.copy(alpha = 0.14f)
+                            } else LocalStagePalette.current.cardSolid
+                            Box(Modifier.fillMaxWidth().background(bg, card)) {
+                                LiveChannelRow(
+                                    channel = channel,
+                                    showNumber = showNumbers,
+                                    now = nowPlaying[channel.id]?.takeIf { it.stopMs > nowMs },
+                                    nowMs = nowMs,
+                                    mark = marks[channel.sourceId],
+                                    isFavorite = channel.id in favorites,
+                                    current = showPreview && channel.id == playing?.id,
+                                    // Beside the list the channel opens in the pane; on a phone it is
+                                    // a screen of its own, which is the same screen either way.
+                                    onClick = {
+                                        when {
+                                            // Channels are waiting to become a Multiview grid, so the
+                                            // tap that says "now" must actually start playing. Sent to
+                                            // the channel page instead, it took two taps to open the
+                                            // grid and the first one looked like it had done nothing.
+                                            multiviewPending -> {
+                                                // Selected, not started: the grid is about to open and
+                                                // would only have to stop it again — and losing that
+                                                // race is what played a second channel under the tiles.
+                                                tuner.selectWithoutPlaying(channel)
+                                                onOpenPlayer()
+                                            }
+                                            // The second tap on the playing channel is full screen.
+                                            channel.id == playing?.id -> openFullscreen()
+                                            !previewOn -> { tuner.tune(channel.id); openFullscreen() }
+                                            else -> tuner.preview(channel.id)
                                         }
-                                        // The second tap on the playing channel is full screen.
-                                        channel.id == playing?.id -> openFullscreen()
-                                        !previewOn -> { tuner.tune(channel.id); openFullscreen() }
-                                        else -> tuner.preview(channel.id)
-                                    }
-                                },
-                                onLongClick = { menuFor = channel },
-                            )
+                                    },
+                                    onLongClick = { menuFor = channel },
+                                )
+                            }
                         }
                     }
                 }
@@ -394,7 +414,7 @@ fun LiveScreen(
             channel = channel,
             selected = selected,
             isFavorite = channel.id in favorites,
-            originName = categories.firstOrNull { it.key == selected }?.label().orEmpty(),
+            originName = categoryLabel,
             providerName = providers[channel.sourceId],
             vm = vm,
             // On a phone the archive opens here, over the preview, as the channel page used to open it.
@@ -485,6 +505,57 @@ fun LiveScreen(
 }
 
 /** The chip's text: a translated label for the four built-in lists, the stored name otherwise. */
+@Composable
+private fun LiveShortcuts(
+    categories: List<LiveCategory>,
+    activeIndex: Int,
+    onSelect: (LiveKey) -> Unit,
+    onHold: (LiveCategory) -> Unit,
+) {
+    val strip = rememberLazyListState()
+    val palette = LocalStagePalette.current
+    val accent = stageAccent.accent
+    LaunchedEffect(activeIndex, categories.size) {
+        if (activeIndex >= 0) {
+            val layout = strip.layoutInfo
+            val visible = layout.visibleItemsInfo.any {
+                it.index == activeIndex && it.offset >= 0 && it.offset + it.size <= layout.viewportEndOffset
+            }
+            if (!visible) strip.scrollToItem(activeIndex)
+        }
+    }
+    LazyRow(
+        state = strip,
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+    ) {
+        items(categories, key = { it.key.toString() }) { group ->
+            val active = group.key == categories.getOrNull(activeIndex)?.key
+            val interaction = remember { MutableInteractionSource() }
+            val shape = RoundedCornerShape(24.dp)
+            val hold: (() -> Unit)? = if (group.builtIn == null) ({ onHold(group) }) else null
+            Row(
+                Modifier.height(48.dp).clip(shape)
+                    .background(if (active) accent.copy(alpha = 0.18f) else palette.cardSolid)
+                    .then(if (active) Modifier.border(1.dp, accent, shape) else Modifier)
+                    .stageClickable(interaction, { onSelect(group.key) }, hold, Role.Tab)
+                    .semantics { selected = active }
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (group.locked) StageIcon(MobileIcons.Lock, 14.dp, palette.body)
+                Text(
+                    group.label(), style = stageText(13f, if (active) 800 else 600),
+                    color = if (active) palette.text else palette.body,
+                    modifier = Modifier.widthIn(max = 200.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 internal fun LiveCategory.label(): String = when (builtIn) {
     LiveCategory.BuiltIn.ALL -> stringResource(R.string.content_category_all_channels)
@@ -619,7 +690,7 @@ internal fun LiveChannelRow(
 }
 
 /** The room between the crumb and the tools (`.tools` at 128 under a 102 dp header). */
-private val TOOLS_TOP = 26.dp
+private val TOOLS_TOP = 12.dp
 
 /** The room between the crumb and the preview (`.video` at 122). */
 private val PREVIEW_TOP = 20.dp

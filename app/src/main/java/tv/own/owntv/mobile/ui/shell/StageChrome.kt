@@ -8,6 +8,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.border
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
+import tv.own.owntv.mobile.ui.theme.LocalMobileMotion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,11 +73,9 @@ import tv.own.owntv.mobile.ui.profiles.ProfileAvatar
 import tv.own.owntv.mobile.ui.stage.LocalStagePalette
 import tv.own.owntv.mobile.ui.stage.StageIcon
 import tv.own.owntv.mobile.ui.stage.StagePill
-import tv.own.owntv.mobile.ui.stage.StageRadii
 import tv.own.owntv.mobile.ui.stage.stageAccent
 import tv.own.owntv.mobile.ui.stage.stageClickable
 import tv.own.owntv.mobile.ui.stage.stageGlass
-import tv.own.owntv.mobile.ui.stage.stageShadow
 import tv.own.owntv.mobile.ui.stage.stageText
 
 /**
@@ -242,8 +246,7 @@ private fun HomeHeadingText(heading: HomeHeading) {
 }
 
 /**
- * The bottom bar (`.ph .nav`): a floating glass capsule, 64 dp (56 icons only), its items 64 × 52 on an
- * 18 dp radius. The current place is the accent with a 14% tile and a glowing 5 dp dot under it. A tap on
+ * Floating navigation with one sliding selection surface. A tap on
  * the current place sends its list to the top, as does a long press on any place.
  */
 @Composable
@@ -257,13 +260,35 @@ fun StageNavBar(
 ) {
     val palette = LocalStagePalette.current
     val accent = stageAccent.accent
-    val shape = RoundedCornerShape(StageRadii.BottomBar)
+    val shape = RoundedCornerShape(32.dp)
+    val index = destinations.indexOfFirst { it == current }
+    val motion = LocalMobileMotion.current
+    val position = animateFloatAsState(targetValue = index.coerceAtLeast(0).toFloat(), animationSpec = motion.spatial<Float>())
     Row(
         modifier
             .fillMaxWidth()
             .height(if (labels) 72.dp else 64.dp)
-            .stageGlass(shape)
-            .padding(horizontal = 6.dp),
+            .clip(shape)
+            .background(palette.cardSolid)
+            .border(1.dp, palette.ink.copy(alpha = 0.13f), shape)
+            .padding(horizontal = 6.dp)
+            .drawBehind {
+                if (index >= 0) {
+                    val cell = size.width / destinations.size
+                    val logical = position.value
+                    val start = if (layoutDirection == LayoutDirection.Rtl) destinations.lastIndex - logical else logical
+                    val x = start * cell
+                    val inset = 6.dp.toPx()
+                    drawRoundRect(
+                        accent.copy(alpha = 0.19f), Offset(x, inset),
+                        Size(cell, size.height - 2 * inset), CornerRadius(26.dp.toPx()),
+                    )
+                    drawRoundRect(
+                        accent, Offset(x + cell * 0.33f, inset),
+                        Size(cell * 0.34f, 3.dp.toPx()), CornerRadius(2.dp.toPx()),
+                    )
+                }
+            },
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -279,7 +304,6 @@ fun StageNavBar(
                         .fillMaxWidth()
                         .height(58.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .then(if (on) Modifier.background(accent.copy(alpha = 0.14f)) else Modifier)
                         .stageClickable(interaction, { onClick(destination) }, { onLongClick(destination) }, Role.Tab)
                         .semantics {
                             selected = on
@@ -302,17 +326,6 @@ fun StageNavBar(
                             modifier = Modifier.padding(horizontal = 1.dp),
                         )
                     }
-                }
-                // `.it.on::after`: 5 dp, 6 dp below the item, glowing.
-                if (on) {
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(top = 58.dp + 1.dp)
-                            .stageShadow(accent, 8.dp, shape = CircleShape)
-                            .size(5.dp)
-                            .background(accent, CircleShape),
-                    )
                 }
             }
         }
