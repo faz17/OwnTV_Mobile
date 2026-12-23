@@ -101,7 +101,7 @@ fun MobileNavHost(
         }
     }
     val motion = LocalMobileMotion.current
-    val arrive = fadeIn(motion.fast(), initialAlpha = 0.68f) +
+    val arrive = if (tv.own.owntv.mobile.ui.shell.LocalRenderMode.current == tv.own.owntv.mobile.ui.shell.RenderMode.FAST) EnterTransition.None else fadeIn(motion.fast(), initialAlpha = 0.68f) +
         slideInVertically(motion.spatial()) { height -> height / 55 }
     NavHost(
         navController = navController,

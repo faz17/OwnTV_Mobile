@@ -250,18 +250,25 @@ fun MobileShell(
     val currentRoute = backStackEntry?.destination?.route
 
     // 600dp is Material's compact/medium boundary: below it a rail would eat the content.
-    val useRail = windowWidthDp >= 600
+    val kind = displayKind()
+    val bar = LocalNavigationPrefs.current?.bar(kind) ?: BarMode.AUTO
+    val drawer = bar == BarMode.DRAWER
+    val useRail = bar.usesRail(windowWidthDp)
+    val right = bar == BarMode.RIGHT || (bar == BarMode.AUTO &&
+        androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl)
+    var drawerOpen by remember(kind, bar, currentRoute) { mutableStateOf(false) }
     // A phone held sideways (409 dp tall) gets the compact rail and the one-line header.
-    val compactRail = windowHeightDp() < 600
+    val compactRail = windowHeightDp() < 600 || (!drawer && windowWidthDp < 600)
     // DYNAMIC retains the developer's original automatic ordering and visibility.
     // Only STATIC applies the manually saved ordering.
-    val destinations =
+    val destinations = remember(useRail, sections, navMode, navOrder) {
         (if (useRail) MobileDestination.rail else MobileDestination.bottomBar)
             .visible(sections)
             .let { items ->
                 if (navMode == SettingsRepository.NavMenuMode.STATIC) items.ordered(navOrder) else items
             }
             .let { if (useRail) it else it.take(5) }
+    }
     // A detail route ("live/42/false") keeps its tab selected and its tab's title: on a phone the
     // channel you opened is still Live TV, and the bottom bar must not go blank while you watch it.
     val current = destinations.firstOrNull { it.route == currentRoute }
@@ -395,7 +402,7 @@ fun MobileShell(
     val hideOnScroll by settings.phoneNavHideOnScroll.collectAsStateWithLifecycle(true)
     chrome.hideBottomOnScroll = hideOnScroll && !useRail
     // Each arrival starts with the header and the bar shown.
-    LaunchedEffect(currentRoute) { chrome.reset() }
+    LaunchedEffect(currentRoute, bar, kind) { chrome.reset() }
 
     // Say once per launch that the day's share of the shared metadata service is gone, rather than
     // letting posters and plots quietly stop appearing. It can happen on any screen, so it belongs
@@ -517,7 +524,7 @@ fun MobileShell(
     Box(
         modifier
             .fillMaxSize()
-            .stageBackground(),
+            .stageBackground().nestedScroll(NavigationScroll),
     ) {
         // Home's and a title page's picture run under the camera strip to the screen's edge (held
         // sideways the strip is on a side); everything else keeps clear of it.
@@ -528,27 +535,28 @@ fun MobileShell(
         Box(
             if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         ) {
-        // ≥ 600 dp wide: the floating glass rail on the left, full height, with the header and the page
-        // beside it — compact on a phone held sideways, with the mark, Search and the avatar on a tablet.
-        val railRoom = if (useRail && !fullscreen) (if (compactRail || !navLabels) 88.dp else 196.dp) else 0.dp
-        if (useRail && !fullscreen) {
+        val railRoom = if (useRail && !fullscreen && !drawer) {
+            if (compactRail || !navLabels) 88.dp else 196.dp
+        } else 0.dp
+        val drawRail: @Composable (Modifier) -> Unit = { railModifier ->
             StageRail(
                 destinations = destinations,
                 current = current,
                 compact = compactRail,
                 labels = navLabels,
                 profile = loadedProfiles.firstOrNull { it.id == activeId },
-                onClick = { navController.onNavClick(it, current, shellViewModel, sportsPlayback) },
-                onSearch = { navController.navigate(SEARCH_ROUTE) { launchSingleTop = true } },
-                onAvatar = { navController.navigate(MobileDestination.MORE.route) { launchSingleTop = true } },
+                onClick = { drawerOpen = false; navController.onNavClick(it, current, shellViewModel, sportsPlayback) },
+                onSearch = { drawerOpen = false; navController.navigate(SEARCH_ROUTE) { launchSingleTop = true } },
+                onAvatar = { drawerOpen = false; navController.navigate(MobileDestination.MORE.route) { launchSingleTop = true } },
                         onAvatarSwipe = swipeToNextProfile,
-                modifier = Modifier.align(Alignment.CenterStart),
+                modifier = railModifier,
             )
         }
         ShellLayout(
             chrome = chrome,
             fullscreen = fullscreen,
             startInset = railRoom,
+            rightRail = right,
             header = {
                 StagePageHeader(
                     title = titleRes?.let { stringResource(it) },
@@ -682,6 +690,14 @@ fun MobileShell(
                 }
             }
         }
+        if (useRail && !fullscreen) {
+            if (drawer) {
+                RailDrawer(drawerOpen, { drawerOpen = it }) { drawRail(Modifier) }
+            } else {
+                val side = if (right) androidx.compose.ui.AbsoluteAlignment.CenterRight else androidx.compose.ui.AbsoluteAlignment.CenterLeft
+                drawRail(Modifier.align(side).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)))
+            }
+        }
         }
         NavigationMonitor(currentRoute?.let { route ->
             MobileDestination.entries.firstOrNull { it.route == route }?.name
@@ -764,6 +780,7 @@ private fun ShellLayout(
     chrome: ShellChromeState,
     fullscreen: Boolean,
     startInset: Dp,
+    rightRail: Boolean,
     header: @Composable () -> Unit,
     bottom: @Composable () -> Unit,
     content: @Composable () -> Unit,
@@ -804,6 +821,7 @@ private fun ShellLayout(
             return@Layout layout(constraints.maxWidth, constraints.maxHeight) { contentP.place(0, 0) }
         }
         val inset = startInset.roundToPx()
+        val origin = if (rightRail) 0 else inset
         val width = (constraints.maxWidth - inset).coerceAtLeast(0)
         val loose = constraints.copy(minWidth = 0, minHeight = 0, maxWidth = width)
         val top = topInset.roundToPx()
@@ -814,11 +832,9 @@ private fun ShellLayout(
         val contentH = (constraints.maxHeight - contentTop - shown).coerceAtLeast(0)
         val contentP = contentM.first().measure(Constraints.fixed(width, contentH))
         layout(constraints.maxWidth, constraints.maxHeight) {
-            // Relative: in a right-to-left language the rail is on the right, and the page must clear it
-            // there — placed from the left it lay over the rail and took its taps.
-            contentP.placeRelative(inset, contentTop)
-            headerP.placeRelative(inset, top)
-            bottomP.placeRelative(inset, constraints.maxHeight - shown)
+            contentP.place(origin, contentTop)
+            headerP.place(origin, top)
+            bottomP.place(origin, constraints.maxHeight - shown)
         }
     }
 }

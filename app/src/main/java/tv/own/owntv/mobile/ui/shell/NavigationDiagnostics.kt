@@ -35,7 +35,29 @@ import kotlinx.coroutines.withContext
 import tv.own.owntv.mobile.BuildConfig
 import tv.own.owntv.mobile.R
 
-private class FrameBucket {
+private enum class ActivityType(val title: Int) {
+    SCROLL(R.string.navdiag_scroll), TRANSITION(R.string.navdiag_move), OTHER(R.string.navdiag_rest)
+}
+private data class SampleKey(val section: String?, val display: DisplayKind, val mode: RenderMode, val type: ActivityType)
+
+internal class FrameBucket {
+    val histogram = IntArray(1002)
+    var gpuNs = 0L
+    var gpuCount = 0L
+    var uiNs = 0L
+    var uiCount = 0L
+    var minHz = Float.MAX_VALUE
+    var maxHz = 0f
+
+    fun percentile(p: Int): Int {
+        val rank = (count * p + 99) / 100
+        var accumulated = 0L
+        histogram.forEachIndexed { index, amount ->
+            accumulated += amount
+            if (accumulated >= rank) return index
+        }
+        return histogram.lastIndex
+    }
     var count = 0L
     var total = 0L
     var peak = 0L
@@ -54,19 +76,46 @@ private class NavSession {
     var running by mutableStateOf(true)
     private var screen: String? = null
     private var changed = 0L
-    private val buckets = linkedMapOf<String?, FrameBucket>()
+    private var display = DisplayKind.OUTER
+    private var mode = RenderMode.BALANCED
+    private var transitionUntil = 0L
+    private var scrollUntil = 0L
+    private val cpuStart = android.os.Process.getElapsedCpuTime()
+    private var cpuElapsed = 0L
+    private val buckets = linkedMapOf<SampleKey, FrameBucket>()
     private var intervalCount = 0
     private var intervalPeak = 0L
 
-    @Synchronized fun enter(name: String?, rate: Float) {
-        if (screen != name) changed = SystemClock.elapsedRealtime()
+    @Synchronized fun scroll() { scrollUntil = SystemClock.elapsedRealtime() + 100L }
+
+    @Synchronized fun rate(value: Float) { if (value > 0) hz = value }
+
+    @Synchronized fun enter(name: String?, rate: Float, kind: DisplayKind, preset: RenderMode) {
+        display = kind
+        mode = preset
+        if (screen != name) {
+            changed = SystemClock.elapsedRealtime()
+            transitionUntil = changed + 200L
+            scrollUntil = 0L
+        }
         screen = name
         if (rate > 0) hz = rate
     }
 
-    @Synchronized fun record(ns: Long, dropped: Int, deadline: Long) {
+    @Synchronized fun record(ns: Long, dropped: Int, deadline: Long, gpu: Long, ui: Long) {
         if (end != 0L || ns < 0) return
-        val b = buckets.getOrPut(screen) { FrameBucket() }
+        val now = SystemClock.elapsedRealtime()
+        val type = when {
+            now < scrollUntil -> ActivityType.SCROLL
+            now < transitionUntil -> ActivityType.TRANSITION
+            else -> ActivityType.OTHER
+        }
+        val b = buckets.getOrPut(SampleKey(screen, display, mode, type)) { FrameBucket() }
+        b.histogram[((ns + 999_999L) / 1_000_000L).coerceIn(0L, 1001L).toInt()]++
+        if (gpu >= 0) { b.gpuNs += gpu; b.gpuCount++ }
+        if (ui >= 0) { b.uiNs += ui; b.uiCount++ }
+        b.minHz = minOf(b.minHz, hz)
+        b.maxHz = maxOf(b.maxHz, hz)
         if (changed > 0) {
             b.firstMs = maxOf(b.firstMs, SystemClock.elapsedRealtime() - changed)
             changed = 0L
@@ -93,6 +142,7 @@ private class NavSession {
     }
 
     @Synchronized fun stop() {
+        cpuElapsed = android.os.Process.getElapsedCpuTime() - cpuStart
         end = SystemClock.elapsedRealtime()
         running = false
     }
@@ -103,9 +153,21 @@ private class NavSession {
         line(R.string.navdiag_duration, (if (end == 0L) SystemClock.elapsedRealtime() else end) - started)
         line(R.string.navdiag_rate, hz)
         line(R.string.navdiag_mem, peakHeap)
+        line(R.string.navdiag_cpu, cpuElapsed)
         for ((key, b) in buckets) {
             appendLine()
-            line(R.string.navdiag_screen, key ?: resources.getString(R.string.navdiag_other))
+            line(R.string.navdiag_screen, key.section ?: resources.getString(R.string.navdiag_other))
+            line(R.string.nav_active, resources.getString(key.display.title))
+            line(R.string.nav_preset, resources.getString(key.mode.title))
+            line(R.string.navdiag_group, resources.getString(key.type.title))
+            line(R.string.navdiag_rates, listOf(b.minHz, b.maxHz).joinToString("–"))
+            line(R.string.navdiag_pct, listOf(90, 95, 99).joinToString(" / ") {
+                val ms = b.percentile(it)
+                if (ms > 1000) ">1000" else ms.toString()
+            })
+            val missing = resources.getString(R.string.navdiag_absent)
+            line(R.string.navdiag_ui, if (b.uiCount > 0) b.uiNs / b.uiCount / 1_000_000.0 else missing)
+            line(R.string.navdiag_gpu, if (b.gpuCount > 0) b.gpuNs / b.gpuCount / 1_000_000.0 else missing)
             line(R.string.navdiag_frames, b.count)
             line(R.string.navdiag_slow, b.slow)
             line(R.string.navdiag_frozen, b.frozen)
@@ -118,6 +180,16 @@ private class NavSession {
 }
 
 private var session by mutableStateOf<NavSession?>(null)
+
+internal object NavigationScroll : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+    override fun onPreScroll(
+        available: androidx.compose.ui.geometry.Offset,
+        source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+    ): androidx.compose.ui.geometry.Offset {
+        if (available != androidx.compose.ui.geometry.Offset.Zero) session?.takeIf { it.running }?.scroll()
+        return androidx.compose.ui.geometry.Offset.Zero
+    }
+}
 
 private tailrec fun Context.hostWindow(): Window? = when (this) {
     is Activity -> window
@@ -135,7 +207,12 @@ internal fun BoxScope.NavigationMonitor(section: String?, fullscreen: Boolean) {
         val worker = HandlerThread(NavSession::class.java.simpleName).apply { start() }
         val listener = Window.OnFrameMetricsAvailableListener { _, metrics, lost ->
             val budget = if (android.os.Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.DEADLINE) else 0L
-            s.record(metrics.getMetric(FrameMetrics.TOTAL_DURATION), lost, budget)
+            val gpu = if (android.os.Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.GPU_DURATION) else -1L
+            val ui = metrics.getMetric(FrameMetrics.INPUT_HANDLING_DURATION) +
+                metrics.getMetric(FrameMetrics.ANIMATION_DURATION) +
+                metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION) +
+                metrics.getMetric(FrameMetrics.DRAW_DURATION)
+            s.record(metrics.getMetric(FrameMetrics.TOTAL_DURATION), lost, budget, gpu, ui)
         }
         window.addOnFrameMetricsAvailableListener(listener, Handler(worker.looper))
         onDispose {
@@ -143,8 +220,10 @@ internal fun BoxScope.NavigationMonitor(section: String?, fullscreen: Boolean) {
             worker.quitSafely()
         }
     }
-    DisposableEffect(section, s, view) {
-        s.enter(section, view.display?.refreshRate ?: 60f)
+    val kind = displayKind()
+    val mode = LocalRenderMode.current
+    DisposableEffect(section, s, view, kind, mode) {
+        s.enter(section, view.display?.refreshRate ?: 60f, kind, mode)
         onDispose { }
     }
     var reading by remember(s) { mutableStateOf(Triple(0L, 0L, 0L)) }
@@ -153,6 +232,7 @@ internal fun BoxScope.NavigationMonitor(section: String?, fullscreen: Boolean) {
         while (s.running) {
             delay(1000)
             val now = SystemClock.elapsedRealtime()
+            view.display?.refreshRate?.let { s.rate(it) }
             val sample = s.sample(now - last)
             if (s.overlay) reading = sample
             last = now
@@ -161,7 +241,7 @@ internal fun BoxScope.NavigationMonitor(section: String?, fullscreen: Boolean) {
     }
     if (s.overlay && !fullscreen) {
         Text(
-            stringResource(R.string.navdiag_live, reading.first, reading.second, reading.third),
+            stringResource(R.string.navdiag_live2, reading.first, reading.second, reading.third, (view.display?.refreshRate ?: 0f).toInt()),
             color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp)
                 .background(Color.Black.copy(alpha = 0.84f), RoundedCornerShape(10.dp)).padding(8.dp),

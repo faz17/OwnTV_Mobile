@@ -27,17 +27,19 @@ import tv.own.owntv.core.theme.AnimationLevel
  * has been corrected. Material's own components therefore keep Material's own motion until the day
  * that interface opens up; this scheme is what *this app's* animations use.
  */
-class MobileMotion(level: AnimationLevel) {
+class MobileMotion(level: AnimationLevel, private val mode: tv.own.owntv.mobile.ui.shell.RenderMode = tv.own.owntv.mobile.ui.shell.RenderMode.QUALITY) {
+    private val fastMode = mode == tv.own.owntv.mobile.ui.shell.RenderMode.FAST
+    private val balanced = mode == tv.own.owntv.mobile.ui.shell.RenderMode.BALANCED
 
     private val off = level == AnimationLevel.OFF
 
     /** A pane arriving, a sheet settling, an element travelling from one screen to the next. */
     fun <T> spatial(): FiniteAnimationSpec<T> =
-        if (off) snap() else tween(durationMillis = 130, easing = FastOutSlowInEasing)
+        if (off || fastMode) snap() else tween(durationMillis = if (balanced) 96 else 130, easing = FastOutSlowInEasing)
 
     /** Something small and quick, and never bouncy: a press, a chip, a colour. */
     fun <T> fast(): FiniteAnimationSpec<T> =
-        if (off) snap() else tween(durationMillis = 80, easing = LinearOutSlowInEasing)
+        if (off || fastMode) snap() else tween(durationMillis = if (balanced) 64 else 80, easing = LinearOutSlowInEasing)
 }
 
 /** The app's motion, read once at the theme rather than by every control that animates. */

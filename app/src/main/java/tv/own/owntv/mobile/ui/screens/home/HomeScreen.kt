@@ -631,7 +631,11 @@ private fun PosterRow(
 ) {
     Column {
         RowHeading(title, count = posters.size)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 18.dp)) {
+        val shelf = rememberLazyListState()
+        tv.own.owntv.mobile.ui.components.WarmArtwork(shelf, PosterWidth + 12.dp, (PosterWidth + 12.dp) * 1.5f) {
+            posters.getOrNull(it)?.posterUrl
+        }
+        LazyRow(state = shelf, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 18.dp)) {
             items(posters, key = { it.target.id }) { poster ->
                 val watched = (poster.progress ?: 0f) >= WATCHED_FRACTION
                 StagePoster(
@@ -660,7 +664,11 @@ private fun ContinueRow(
 ) {
     Column {
         RowHeading(title, count = items.size)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 18.dp)) {
+        val shelf = rememberLazyListState()
+        tv.own.owntv.mobile.ui.components.WarmArtwork(shelf, PosterWidth + 12.dp, (PosterWidth + 12.dp) * 1.5f) {
+            items.getOrNull(it)?.posterUrl
+        }
+        LazyRow(state = shelf, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 18.dp)) {
             items(items, key = { it.stableKey }) { item ->
                 StagePoster(
                     imageUrl = item.posterUrl,
@@ -697,7 +705,11 @@ private fun LiveRow(
             mode = stringResource(if (mode == HomeLiveRowMode.ON_NOW) R.string.home_row_on_now else R.string.home_row_cards),
             onMode = onToggleMode,
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 18.dp)) {
+        val shelf = rememberLazyListState()
+        tv.own.owntv.mobile.ui.components.WarmArtwork(shelf, 76.dp, 44.dp) {
+            channels.getOrNull(it)?.displayLogoUrl
+        }
+        LazyRow(state = shelf, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 18.dp)) {
             items(channels, key = { it.id }, contentType = { mode }) { channel ->
                 val menu = { onMenu(ContentTarget(MediaType.LIVE, channel.id, channel.name, channel.displayLogoUrl)) }
                 if (mode == HomeLiveRowMode.ON_NOW) {

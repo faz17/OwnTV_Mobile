@@ -1,5 +1,6 @@
 package tv.own.owntv.mobile.ui.theme
 
+import tv.own.owntv.mobile.ui.shell.*
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +49,9 @@ fun MobileTheme(content: @Composable () -> Unit) {
     val focusHighlight by settings.focusHighlight.collectAsStateWithLifecycle("")
     val background by settings.backgroundConfig.collectAsStateWithLifecycle(BackgroundConfig())
 
+    val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val prefs = remember(ctx) { NavigationPrefs(ctx) }
+    CompositionLocalProvider(LocalNavigationPrefs provides prefs, LocalRenderMode provides prefs.mode) {
     MobileTheme(
         themeMode = themeMode,
         accent = accent,
@@ -60,6 +64,7 @@ fun MobileTheme(content: @Composable () -> Unit) {
         background = background,
         content = content,
     )
+    }
 }
 
 /** The same theme with its inputs supplied directly. */
@@ -82,6 +87,7 @@ fun MobileTheme(
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
     val base = LocalDensity.current
+    val mode = LocalRenderMode.current
 
     CompositionLocalProvider(
         // UI Zoom scales every dp and the font setting scales every sp, so a layout keeps its
@@ -93,7 +99,7 @@ fun MobileTheme(
         LocalGlass provides glass,
         LocalAnimations provides animations,
         LocalAccentOnVideo provides accentOnVideo(accent, customAccent),
-        LocalMobileMotion provides remember(animations) { MobileMotion(animations) },
+        LocalMobileMotion provides remember(animations, mode) { MobileMotion(animations, mode) },
         // Stage: its palette follows the same resolved theme; the focus highlight and
         // Glass & background are core's, so a TV backup brings them across unchanged.
         LocalStagePalette provides if (isDark) StagePalette.Dark else StagePalette.Light,

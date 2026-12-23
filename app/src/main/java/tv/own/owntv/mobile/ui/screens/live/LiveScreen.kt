@@ -130,7 +130,7 @@ fun LiveScreen(
     val categories by vm.categories.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val channels = vm.channels.collectAsLazyPagingItems()
-    val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
+    val nowPlayingState = vm.nowPlaying.collectAsStateWithLifecycle()
     val favorites by vm.favoriteIds.collectAsStateWithLifecycle()
     val marks by vm.playlistMarks.collectAsStateWithLifecycle()
     val showNumbers by vm.showChannelNumbers.collectAsStateWithLifecycle()
@@ -325,6 +325,9 @@ fun LiveScreen(
             } else if (channels.itemCount == 0) {
                 EmptyChannels(query)
             } else {
+                tv.own.owntv.mobile.ui.components.WarmArtwork(listState, 52.dp, 40.dp, logo = true) { index ->
+                    if (index < channels.itemCount) channels.peek(index)?.displayLogoUrl else null
+                }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -342,7 +345,7 @@ fun LiveScreen(
                                 LiveChannelRow(
                                     channel = channel,
                                     showNumber = showNumbers,
-                                    now = nowPlaying[channel.id]?.takeIf { it.stopMs > nowMs },
+                                    now = nowPlayingState.value[channel.id]?.takeIf { it.stopMs > nowMs },
                                     nowMs = nowMs,
                                     mark = marks[channel.sourceId],
                                     isFavorite = channel.id in favorites,
