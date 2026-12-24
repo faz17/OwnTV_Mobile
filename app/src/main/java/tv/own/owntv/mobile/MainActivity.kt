@@ -340,6 +340,11 @@ open class MainActivity : FragmentActivity() {
     private val askPermission: () -> Unit = { askForNotifications() }
 
     /** The permission hook holds this activity; let it go unless a newer activity has already set its own. */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        tv.own.owntv.mobile.ui.shell.navTouch(ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onDestroy() {
         if (tv.own.owntv.core.sports.MatchAlertHost.requestNotificationPermission === askPermission) {
             tv.own.owntv.core.sports.MatchAlertHost.requestNotificationPermission = null

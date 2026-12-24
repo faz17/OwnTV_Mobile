@@ -45,4 +45,16 @@
     <string name="navdiag_range_sep">–</string>
     <string name="navdiag_pct_sep">" / "</string>
     <string name="navdiag_pct_over">&gt;1000</string>
+    <string name="nd_visit">Destinazione</string>
+    <string name="nd_release">Ultimo rilascio del tocco → destinazione (ms, stima)</string>
+    <string name="nd_commit">Destinazione → conferma invio primo frame (ms)</string>
+    <string name="nd_total">Rilascio → invio frame (ms, stima)</string>
+    <string name="nd_pin">Stato blocco impostazioni disponibile (ms)</string>
+    <string name="nd_sources">Prime playlist disponibili (ms)</string>
+    <string name="nd_feeds">Prime sorgenti EPG disponibili (ms)</string>
+    <string name="nd_root">Ricomposizioni radice pagina</string>
+    <string name="nd_group">Ricomposizioni gruppo impostazioni</string>
+    <string name="nd_peaks">Picchi durante la visita, ritardo / animazione / layout / disegno (ms)</string>
+    <string name="nd_spans">Composizione, chiamate / ms totali / ms massimi (tempi annidati sovrapposti)</string>
+    <string name="nd_stack">Campione del thread principale dopo almeno 80 ms senza risposta</string>
 </resources>

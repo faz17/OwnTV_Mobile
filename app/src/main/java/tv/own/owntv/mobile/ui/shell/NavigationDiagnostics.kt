@@ -72,6 +72,8 @@ internal class FrameBucket {
 }
 
 private class NavSession {
+    val visits = mutableListOf<NavVisit>()
+    var release: Long? = null
     val started = SystemClock.elapsedRealtime()
     private var end = 0L
     private var hz = 60f
@@ -146,6 +148,7 @@ private class NavSession {
     @Synchronized fun stop() {
         cpuElapsed = android.os.Process.getElapsedCpuTime() - cpuStart
         end = SystemClock.elapsedRealtime()
+        currentVisit = null
         running = false
     }
 
@@ -156,6 +159,7 @@ private class NavSession {
         line(R.string.navdiag_rate, hz)
         line(R.string.navdiag_mem, peakHeap)
         line(R.string.navdiag_cpu, cpuElapsed)
+        visits.forEach { it.export(this, resources) }
         for ((key, b) in buckets) {
             appendLine()
             line(R.string.navdiag_screen, key.section ?: resources.getString(R.string.navdiag_other))
@@ -213,11 +217,40 @@ internal fun BoxScope.NavigationMonitor(section: String?, fullscreen: Boolean) {
                 metrics.getMetric(FrameMetrics.ANIMATION_DURATION) +
                 metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION) +
                 metrics.getMetric(FrameMetrics.DRAW_DURATION)
+            currentVisit?.let { visit ->
+                visit.peakLayout = maxOf(visit.peakLayout, metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION))
+                visit.peakDraw = maxOf(visit.peakDraw, metrics.getMetric(FrameMetrics.DRAW_DURATION))
+                visit.peakDelay = maxOf(visit.peakDelay, metrics.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION))
+                visit.peakAnimation = maxOf(visit.peakAnimation, metrics.getMetric(FrameMetrics.ANIMATION_DURATION))
+            }
             s.record(metrics.getMetric(FrameMetrics.TOTAL_DURATION), lost, budget, gpu, ui)
         }
-        window.addOnFrameMetricsAvailableListener(listener, Handler(worker.looper))
+        val monitor = Handler(worker.looper)
+        val main = Handler(android.os.Looper.getMainLooper())
+        val pending = java.util.concurrent.atomic.AtomicLong()
+        val ack = Runnable { pending.set(0L) }
+        val probe = object : Runnable {
+            override fun run() {
+                val now = SystemClock.uptimeMillis()
+                if (pending.compareAndSet(0L, now)) {
+                    main.post(ack)
+                } else if (now - pending.get() >= 80L && pending.get() > 0) {
+                    currentVisit?.let { visit ->
+                        if (visit.stack == null) {
+                            val frames = main.looper.thread.stackTrace.take(14)
+                            if (pending.get() > 0 && currentVisit === visit) visit.stack = frames
+                        }
+                    }
+                }
+                monitor.postDelayed(this, 50L)
+            }
+        }
+        monitor.post(probe)
+        window.addOnFrameMetricsAvailableListener(listener, monitor)
         onDispose {
             window.removeOnFrameMetricsAvailableListener(listener)
+            monitor.removeCallbacks(probe)
+            main.removeCallbacks(ack)
             worker.quitSafely()
         }
     }
@@ -292,6 +325,113 @@ internal fun PerformanceControls(dismiss: () -> Unit) {
                 StageButton(onClick = { session = null }, modifier = action,
                     text = stringResource(R.string.navdiag_clear))
             }
+        }
+    }
+}
+
+/** Bounded, per-visit observations. Only registered route patterns and enum names leave the device. */
+internal class NavVisit(val route: String, val owner: Int, val released: Long?) {
+    val start = SystemClock.uptimeMillis()
+    var waiting = false
+    var submitted = false
+    var commit: Long? = null
+    var pinReady: Long? = null
+    var sources: Long? = null
+    var feeds: Long? = null
+    var rootPasses = 0
+    var groupPasses = 0
+    @Volatile var stack: List<StackTraceElement>? = null
+    var peakLayout = 0L
+    var peakDraw = 0L
+    var peakDelay = 0L
+    var peakAnimation = 0L
+    val times = linkedMapOf<String, MutableList<Long>>()
+
+    fun elapsed() = SystemClock.uptimeMillis() - start
+
+    fun startSpan(name: String): Long {
+        android.os.Trace.beginSection(name.take(120))
+        return System.nanoTime()
+    }
+
+    fun finishSpan(name: String, since: Long) {
+        val duration = System.nanoTime() - since
+        android.os.Trace.endSection()
+        val values = times.getOrPut(name) { mutableListOf(0L, 0L, 0L) }
+        values[0]++
+        values[1] += duration
+        values[2] = maxOf(values[2], duration)
+    }
+
+    fun submit(view: android.view.View) {
+        if (waiting || submitted || currentVisit !== this) return
+        submitted = true
+        if (android.os.Build.VERSION.SDK_INT >= 29 && view.isHardwareAccelerated && view.viewTreeObserver.isAlive) {
+            view.viewTreeObserver.registerFrameCommitCallback {
+                if (currentVisit === this) commit = elapsed()
+            }
+        }
+    }
+
+    fun export(out: StringBuilder, res: Resources) = with(out) {
+        fun field(id: Int, value: Any?) {
+            if (value != null) append(res.getString(id)).append(' ').appendLine(value)
+        }
+        appendLine()
+        field(R.string.nd_visit, route)
+        field(R.string.nd_release, released?.let { start - it })
+        field(R.string.nd_commit, commit)
+        field(R.string.nd_total, released?.let { up -> commit?.let { start - up + it } })
+        field(R.string.nd_pin, pinReady)
+        stack?.let { frames ->
+            appendLine(res.getString(R.string.nd_stack))
+            frames.forEach { append(it.className).append('.').append(it.methodName).append(' ').appendLine(it.lineNumber) }
+        }
+        field(R.string.nd_sources, sources)
+        field(R.string.nd_feeds, feeds)
+        field(R.string.nd_root, (rootPasses - 1).coerceAtLeast(0))
+        if (groupPasses > 0) field(R.string.nd_group, groupPasses - 1)
+        val sep = res.getString(R.string.navdiag_pct_sep)
+        field(R.string.nd_peaks, listOf(peakDelay, peakAnimation, peakLayout, peakDraw).joinToString(sep) { (it / 100_000L / 10.0).toString() })
+        if (times.isNotEmpty()) appendLine(res.getString(R.string.nd_spans))
+        times.forEach { (name, data) ->
+            append(name).append(' ').append(data[0]).append(sep)
+                .append(data[1] / 100_000L / 10.0).append(sep).appendLine(data[2] / 100_000L / 10.0)
+        }
+    }
+}
+
+@Volatile private var currentVisit: NavVisit? = null
+
+internal fun visitFor(owner: Any): NavVisit? =
+    currentVisit?.takeIf { it.owner == System.identityHashCode(owner) }
+
+internal fun navTouch(event: android.view.MotionEvent) {
+    val recording = session?.takeIf { it.running } ?: return
+    recording.release = if (event.actionMasked == android.view.MotionEvent.ACTION_UP) event.eventTime else null
+}
+
+@Composable
+internal fun ObserveNavigation(controller: androidx.navigation.NavHostController) {
+    val recording = session ?: return
+    if (!recording.running) return
+    DisposableEffect(controller, recording) {
+        val listener = androidx.navigation.NavController.OnDestinationChangedListener { nav, destination, _ ->
+            val owner = nav.currentBackStackEntry
+            val pattern = destination.route
+            if (owner != null && pattern != null && recording.running) {
+                val up = recording.release?.takeIf { SystemClock.uptimeMillis() - it in 0L..800L }
+                recording.release = null
+                val visit = NavVisit(pattern, System.identityHashCode(owner), up)
+                if (recording.visits.size >= 160) recording.visits.removeAt(0)
+                recording.visits.add(visit)
+                currentVisit = visit
+            }
+        }
+        controller.addOnDestinationChangedListener(listener)
+        onDispose {
+            controller.removeOnDestinationChangedListener(listener)
+            currentVisit = null
         }
     }
 }

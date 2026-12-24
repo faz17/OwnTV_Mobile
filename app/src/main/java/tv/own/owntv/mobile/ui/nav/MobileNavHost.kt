@@ -71,6 +71,7 @@ fun MobileNavHost(
     onSwitchProfile: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    tv.own.owntv.mobile.ui.shell.ObserveNavigation(navController)
     val tuner: LiveTuner = koinInject()
     tv.own.owntv.mobile.ui.screens.downloads.DownloadDestinationDialogs()
     // A channel opened from Home, Favourites or History plays full screen, as on the television.
@@ -387,7 +388,17 @@ private fun NavGraphBuilder.page(
     arguments: List<NamedNavArgument> = emptyList(),
     content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
 ) = composable(route = route, arguments = arguments) { entry ->
+    val visit = tv.own.owntv.mobile.ui.shell.visitFor(entry)
+    val began = visit?.startSpan(route)
     content(entry)
+    if (visit != null && began != null) {
+        visit.finishSpan(route, began)
+        val view = androidx.compose.ui.platform.LocalView.current
+        androidx.compose.runtime.SideEffect {
+            visit.rootPasses++
+            visit.submit(view)
+        }
+    }
 }
 
 /** The tabs a film or a show can be opened from, and therefore returned to. */

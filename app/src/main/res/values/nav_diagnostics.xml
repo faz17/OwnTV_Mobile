@@ -45,4 +45,16 @@
     <string name="navdiag_range_sep">–</string>
     <string name="navdiag_pct_sep">" / "</string>
     <string name="navdiag_pct_over">&gt;1000</string>
+    <string name="nd_visit">Navigation target</string>
+    <string name="nd_release">Last touch release to route (ms, estimate)</string>
+    <string name="nd_commit">Route to first frame commit callback (ms)</string>
+    <string name="nd_total">Release to frame commit (ms, estimate)</string>
+    <string name="nd_pin">Settings lock state ready (ms)</string>
+    <string name="nd_sources">First nonempty playlist list (ms)</string>
+    <string name="nd_feeds">First nonempty EPG list (ms)</string>
+    <string name="nd_root">Page root recompositions</string>
+    <string name="nd_group">Settings group recompositions</string>
+    <string name="nd_peaks">Peaks during visit, delay / animation / layout / draw (ms)</string>
+    <string name="nd_spans">Composition scopes, calls / total ms / max ms (nested times overlap)</string>
+    <string name="nd_stack">Main thread sample after at least 80 ms without response</string>
 </resources>

@@ -51,7 +51,10 @@ fun SettingsPinGate(onDismiss: () -> Unit, enabled: Boolean = true, content: @Co
     val vm = koinViewModel<SettingsPinViewModel>()
     val session = koinInject<SettingsPinSession>()
     val lock by vm.lock.collectAsStateWithLifecycle()
+    val visit = tv.own.owntv.mobile.ui.shell.visitFor(androidx.lifecycle.compose.LocalLifecycleOwner.current)
+    if (visit != null) visit.waiting = true
     if (!lock.loaded) return
+    if (visit != null && visit.pinReady == null) visit.pinReady = visit.elapsed()
     val pin = lock.pin
     if (pin != null && lock.requiresPin(session.isOpen(lock))) {
         PinDoorSheet(
@@ -62,6 +65,13 @@ fun SettingsPinGate(onDismiss: () -> Unit, enabled: Boolean = true, content: @Co
             description = stringResource(R.string.settings_customize_pin_locked),
         )
         return
+    }
+    if (visit != null) {
+        val view = androidx.compose.ui.platform.LocalView.current
+        androidx.compose.runtime.SideEffect {
+            visit.waiting = false
+            visit.submit(view)
+        }
     }
     content()
 }

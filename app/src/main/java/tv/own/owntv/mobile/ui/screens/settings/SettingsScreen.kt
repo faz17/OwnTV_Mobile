@@ -262,12 +262,18 @@ private val QUICK_WORDS: Map<String, Pair<Int, Int>> = mapOf(
  */
 @Composable
 fun SettingsGroupScreen(group: SettingsGroup, modifier: Modifier = Modifier, vm: SettingsViewModel = koinViewModel()) {
+    val visit = tv.own.owntv.mobile.ui.shell.visitFor(androidx.lifecycle.compose.LocalLifecycleOwner.current)
+    val began = visit?.startSpan(group.name)
     val pins = rememberQuickPins(vm)
     val sections = if (group == SettingsGroup.QUICK) {
         val rows = quickRows(allGroupSections(vm), pins)
         if (rows.isEmpty()) emptyList() else listOf(SettingSection(null, rows))
     } else {
         groupSections(group, vm)
+    }
+    if (visit != null && began != null) {
+        visit.finishSpan(group.name, began)
+        androidx.compose.runtime.SideEffect { visit.groupPasses++ }
     }
     // Show counts on demand. The profile action is not an existing profile.
     val count = sections.sumOf { section ->

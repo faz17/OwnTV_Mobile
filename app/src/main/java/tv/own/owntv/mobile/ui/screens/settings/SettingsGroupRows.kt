@@ -94,7 +94,15 @@ fun groupSections(group: SettingsGroup, vm: SettingsViewModel): List<SettingSect
 /** Every group's rows at once: the root's counts, Quick and the search read them all. */
 @Composable
 fun allGroupSections(vm: SettingsViewModel): Map<SettingsGroup, List<SettingSection>> =
-    SettingsGroup.entries.associateWith { androidx.compose.runtime.key(it) { groupSections(it, vm) } }
+    SettingsGroup.entries.associateWith { group ->
+        androidx.compose.runtime.key(group) {
+            val visit = tv.own.owntv.mobile.ui.shell.visitFor(androidx.lifecycle.compose.LocalLifecycleOwner.current)
+            val began = visit?.startSpan(group.route)
+            val rows = groupSections(group, vm)
+            if (visit != null && began != null) visit.finishSpan(group.route, began)
+            rows
+        }
+    }
 
 /** A choice row: its value with ▾, a tap opens [StageChoiceSheet] with the group as the eyebrow. */
 @Composable
@@ -154,6 +162,11 @@ private fun sourcesSections(vm: SettingsViewModel): List<SettingSection> {
     val sources by vm.sources.collectAsStateWithLifecycle()
     val epgVm: EpgSourcesViewModel = koinViewModel()
     val feeds by epgVm.sources.collectAsStateWithLifecycle()
+    val visit = tv.own.owntv.mobile.ui.shell.visitFor(androidx.lifecycle.compose.LocalLifecycleOwner.current)
+    if (visit != null) {
+        if (sources.isNotEmpty() && visit.sources == null) visit.sources = visit.elapsed()
+        if (feeds.isNotEmpty() && visit.feeds == null) visit.feeds = visit.elapsed()
+    }
 
     val offset = s.epgOffsetMinutes.pref(0)
     val reminderMode = s.reminderMode.pref(SettingsRepository.ReminderMode.ASK)
