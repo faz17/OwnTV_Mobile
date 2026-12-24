@@ -120,15 +120,16 @@ fun GlassBackdropRoot(content: @Composable () -> Unit) {
     val bgImagePath = bg.imagePath
     val hasImage = bg.showsPicture
     // The ladder serves the picture's own Blur as well as the glass that samples it.
-    val frosted = hasImage && supportsBackdropBlur
+    val mode = tv.own.owntv.mobile.ui.shell.LocalRenderMode.current
+    val frosted = hasImage && supportsBackdropBlur && mode != tv.own.owntv.mobile.ui.shell.RenderMode.FAST
 
     // Ten full-screen textures is real memory even though only the rungs actually drawn are ever
     // rasterized, so a low-RAM phone gets half the rungs — a coarser ladder over the same range,
     // which costs a little cross-fade accuracy rather than the deep frost the top rung provides.
     val context = LocalContext.current
-    val levelCount = remember(context) {
+    val levelCount = remember(context, mode) {
         val manager = context.getSystemService(ActivityManager::class.java)
-        if (manager?.isLowRamDevice == true) LOW_RAM_FROST_LEVELS else FROST_LEVELS
+        if (mode != tv.own.owntv.mobile.ui.shell.RenderMode.QUALITY || manager?.isLowRamDevice == true) LOW_RAM_FROST_LEVELS else FROST_LEVELS
     }
 
     // Recorded sharp, drawn sharp behind the content; each rung replays it through its own blur, so

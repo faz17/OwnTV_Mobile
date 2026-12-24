@@ -1,6 +1,9 @@
 package tv.own.owntv.mobile.ui.stage
 
 import android.os.Build
+import tv.own.owntv.mobile.ui.shell.LocalRenderMode
+import tv.own.owntv.mobile.ui.shell.RenderMode
+import androidx.compose.ui.composed
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.draw.drawWithContent
@@ -113,10 +116,11 @@ private fun CacheDrawScope.outlinePath(shape: Shape): Path =
 @Composable
 fun Modifier.stageGlass(shape: Shape): Modifier {
     val config = LocalGlass.current
-    val on = config.enabled
+    val mode = LocalRenderMode.current
+    val on = config.enabled && mode != RenderMode.FAST
     val palette = LocalStagePalette.current
     val light = palette.isLight
-    val fill = if (on) palette.glassTint.copy(alpha = 0.55f + 0.45f * config.alpha.coerceIn(0f, 1f)) else palette.glassOff
+    val fill = if (on) palette.glassTint.copy(alpha = (0.55f + 0.45f * config.alpha.coerceIn(0f, 1f)).coerceAtLeast(if (mode == RenderMode.BALANCED) 0.82f else 0f)) else if (mode == RenderMode.FAST) palette.cardSolid.copy(alpha = 1f) else palette.glassOff
     val highlight = Color.White.copy(alpha = if (light) 0.9f else 0.10f)
     val rim = palette.ink.copy(alpha = if (light) (if (on) 0.07f else 0.08f) else (if (on) 0.07f else 0.05f))
     // Dark: 0 16 40 black 45% (50% off). Light: 0 14 34 at 14% (0 10 28 at 12% off).
@@ -124,7 +128,7 @@ fun Modifier.stageGlass(shape: Shape): Modifier {
     val shadowBlur = if (light) (if (on) 34.dp else 28.dp) else 40.dp
     val shadowDy = if (light) (if (on) 14.dp else 10.dp) else 16.dp
     val backdrop = if (on) LocalGlassBackdrop.current else null
-    val frost = backdrop?.frostFor(22f / 44f)
+    val frost = backdrop?.frostFor(if (mode == RenderMode.BALANCED) 0.24f else 0.5f)
     val page = if (on) LocalStageBackdrop.current else null
     var position by remember { mutableStateOf(Offset.Zero) }
     return this
@@ -134,7 +138,7 @@ fun Modifier.stageGlass(shape: Shape): Modifier {
             val shifted = Path().apply { addPath(outline, Offset(0f, 1.dp.toPx())) }
             val px = 1.dp.toPx()
             onDrawBehind {
-                drawBoxShadow(outline, shadow, shadowBlur.toPx(), shadowDy.toPx())
+                if (mode != RenderMode.FAST) drawBoxShadow(outline, shadow, shadowBlur.toPx() * if (mode == RenderMode.BALANCED) 0.5f else 1f, shadowDy.toPx())
                 clipPath(outline) {
                     if (frost != null) {
                         val slice = position - backdrop.rootOffset
@@ -176,7 +180,7 @@ val LocalStageBackdrop = staticCompositionLocalOf<StageBackdrop?> { null }
 fun rememberStageBackdrop(): StageBackdrop? {
     val sharp = rememberGraphicsLayer()
     val blurred = rememberGraphicsLayer()
-    val on = LocalGlass.current.enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val on = LocalRenderMode.current == RenderMode.QUALITY && LocalGlass.current.enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     return remember(on) { if (on) StageBackdrop(sharp, blurred) else null }
 }
 
@@ -275,6 +279,7 @@ private fun glow(color: Color, alpha: Float, center: Offset, rx: Float, ry: Floa
 fun Modifier.stageFx(radius: Dp): Modifier {
     val accent = stageAccent
     val light = LocalStagePalette.current.isLight
+    val glowOn = LocalRenderMode.current == RenderMode.QUALITY
     val sweep = Brush.horizontalGradient(
         listOf(accent.accent.copy(alpha = if (light) 0.16f else 0.30f), accent.accent.copy(alpha = if (light) 0.05f else 0.12f)),
     )
@@ -282,9 +287,9 @@ fun Modifier.stageFx(radius: Dp): Modifier {
         val r = radius.toPx()
         val outline = Path().apply { addRoundRect(RoundRect(size.toRect(), CornerRadius(r))) }
         onDrawBehind {
-            if (light) {
+            if (glowOn && light) {
                 drawBoxShadow(outline, accent.accent.copy(alpha = 0.16f), 18.dp.toPx(), 6.dp.toPx())
-            } else {
+            } else if (glowOn) {
                 drawBoxShadow(outline, accent.accent.copy(alpha = 0.22f), 24.dp.toPx())
             }
             drawRoundRect(sweep, cornerRadius = CornerRadius(r))
@@ -296,6 +301,7 @@ fun Modifier.stageFx(radius: Dp): Modifier {
 /** `.selbar`: the selected item's 3 dp accent bar at the left, 12 dp in from top and bottom, glowing. */
 @Composable
 fun Modifier.stageSelectedBar(): Modifier {
+    val glowOn = LocalRenderMode.current == RenderMode.QUALITY
     val accent = stageAccent.accent
     return drawBehind {
         val w = 3.dp.toPx()
@@ -303,14 +309,16 @@ fun Modifier.stageSelectedBar(): Modifier {
         val bar = Path().apply {
             addRoundRect(RoundRect(0f, inset, w, size.height - inset, CornerRadius(2.dp.toPx())))
         }
-        drawBoxShadow(bar, accent, 8.dp.toPx())
+        if (glowOn) drawBoxShadow(bar, accent, 8.dp.toPx())
         drawPath(bar, accent)
     }
 }
 
 /** A plain `box-shadow` behind an element of [shape] (poster and button glows). */
-fun Modifier.stageShadow(color: Color, blur: Dp, dy: Dp = 0.dp, shape: Shape = RectangleShape): Modifier =
-    drawWithCache {
+fun Modifier.stageShadow(color: Color, blur: Dp, dy: Dp = 0.dp, shape: Shape = RectangleShape): Modifier = composed {
+    val mode = LocalRenderMode.current
+    if (mode == RenderMode.FAST) this else drawWithCache {
         val outline = outlinePath(shape)
-        onDrawBehind { drawBoxShadow(outline, color, blur.toPx(), dy.toPx()) }
+        onDrawBehind { drawBoxShadow(outline, color, blur.toPx() * if (mode == RenderMode.BALANCED) 0.5f else 1f, dy.toPx()) }
     }
+}

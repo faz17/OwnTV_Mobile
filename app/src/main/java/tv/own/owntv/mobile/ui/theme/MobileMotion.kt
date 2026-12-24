@@ -1,9 +1,10 @@
 package tv.own.owntv.mobile.ui.theme
 
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.staticCompositionLocalOf
 import tv.own.owntv.core.theme.AnimationLevel
 
@@ -26,16 +27,20 @@ import tv.own.owntv.core.theme.AnimationLevel
  * has been corrected. Material's own components therefore keep Material's own motion until the day
  * that interface opens up; this scheme is what *this app's* animations use.
  */
-class MobileMotion(level: AnimationLevel) {
+class MobileMotion(level: AnimationLevel, private val mode: tv.own.owntv.mobile.ui.shell.RenderMode = tv.own.owntv.mobile.ui.shell.RenderMode.QUALITY) {
+    private val fastMode = mode == tv.own.owntv.mobile.ui.shell.RenderMode.FAST
+    private val balanced = mode == tv.own.owntv.mobile.ui.shell.RenderMode.BALANCED
 
     private val off = level == AnimationLevel.OFF
+    internal val instant: Boolean get() = off || fastMode
 
     /** A pane arriving, a sheet settling, an element travelling from one screen to the next. */
-    fun <T> spatial(): FiniteAnimationSpec<T> = if (off) snap() else spring(0.85f, 380f)
+    fun <T> spatial(): FiniteAnimationSpec<T> =
+        if (off || fastMode) snap() else tween(durationMillis = if (balanced) 96 else 130, easing = FastOutSlowInEasing)
 
     /** Something small and quick, and never bouncy: a press, a chip, a colour. */
     fun <T> fast(): FiniteAnimationSpec<T> =
-        if (off) snap() else spring(Spring.DampingRatioNoBouncy, 900f)
+        if (off || fastMode) snap() else tween(durationMillis = if (balanced) 64 else 80, easing = LinearOutSlowInEasing)
 }
 
 /** The app's motion, read once at the theme rather than by every control that animates. */

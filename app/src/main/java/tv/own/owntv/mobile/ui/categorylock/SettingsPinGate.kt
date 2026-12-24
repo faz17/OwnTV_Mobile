@@ -5,7 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import tv.own.owntv.core.settings.SettingsPinLock
 import tv.own.owntv.core.settings.requiresPin
@@ -46,12 +45,21 @@ class SettingsPinSession {
  * Cancel on the PIN sheet calls [onDismiss], which leaves the page. Not [enabled]: [content] as it is.
  */
 @Composable
-fun SettingsPinGate(onDismiss: () -> Unit, enabled: Boolean = true, content: @Composable () -> Unit) {
+fun SettingsPinGate(
+    onDismiss: () -> Unit,
+    vm: SettingsPinViewModel,
+    profile: kotlinx.coroutines.flow.StateFlow<Long?>,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     if (!enabled) return content()
-    val vm = koinViewModel<SettingsPinViewModel>()
+    val active by profile.collectAsStateWithLifecycle()
     val session = koinInject<SettingsPinSession>()
     val lock by vm.lock.collectAsStateWithLifecycle()
-    if (!lock.loaded) return
+    val visit = tv.own.owntv.mobile.ui.shell.visitFor(androidx.lifecycle.compose.LocalLifecycleOwner.current)
+    if (visit != null) visit.waiting = true
+    if (!lock.loaded || lock.profileId < 0L || lock.profileId != active) return
+    if (visit != null && visit.pinReady == null) visit.pinReady = visit.elapsed()
     val pin = lock.pin
     if (pin != null && lock.requiresPin(session.isOpen(lock))) {
         PinDoorSheet(
@@ -62,6 +70,13 @@ fun SettingsPinGate(onDismiss: () -> Unit, enabled: Boolean = true, content: @Co
             description = stringResource(R.string.settings_customize_pin_locked),
         )
         return
+    }
+    if (visit != null) {
+        val view = androidx.compose.ui.platform.LocalView.current
+        androidx.compose.runtime.SideEffect {
+            visit.waiting = false
+            visit.submit(view)
+        }
     }
     content()
 }

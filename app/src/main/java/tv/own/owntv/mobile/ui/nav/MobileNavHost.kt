@@ -1,11 +1,10 @@
 package tv.own.owntv.mobile.ui.nav
 
 import android.net.Uri
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.snap
+import tv.own.owntv.mobile.ui.theme.LocalMobileMotion
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -22,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import tv.own.owntv.core.settings.SettingsRepository
 import tv.own.owntv.mobile.ui.screens.live.LiveTuner
-import tv.own.owntv.mobile.ui.shell.ReportShownPage
 import androidx.navigation.navArgument
 import kotlinx.coroutines.flow.SharedFlow
 import tv.own.owntv.mobile.ui.screens.MoreLeaf
@@ -36,6 +34,7 @@ import tv.own.owntv.mobile.ui.screens.library.DetailScreen
 import tv.own.owntv.mobile.ui.screens.library.LibraryScreen
 import tv.own.owntv.mobile.ui.screens.library.LibraryTab
 import tv.own.owntv.mobile.ui.screens.live.LiveScreen
+import tv.own.owntv.mobile.ui.screens.recordings.DispatcharrRecordingsDestination
 import tv.own.owntv.mobile.ui.screens.search.SearchScreen
 import tv.own.owntv.mobile.ui.screens.sports.SportsMatchScreen
 import tv.own.owntv.mobile.ui.screens.sports.SportsPlayback
@@ -52,7 +51,6 @@ import tv.own.owntv.mobile.ui.setup.SetupEntry
 import tv.own.owntv.mobile.ui.setup.SetupFlow
 import tv.own.owntv.mobile.ui.shell.LocalMiniRequested
 import tv.own.owntv.mobile.ui.shell.navigateToTab
-import tv.own.owntv.mobile.ui.theme.LocalMobileMotion
 
 /**
  * Every route in the app.
@@ -64,16 +62,16 @@ import tv.own.owntv.mobile.ui.theme.LocalMobileMotion
  * destination added without a screen is then a compile error rather than a blank page at runtime.
  * Every destination has a real screen, so there is no placeholder.
  */
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun MobileNavHost(
     navController: NavHostController,
     scrollToTop: SharedFlow<String>,
+    shell: tv.own.owntv.mobile.ui.shell.ShellViewModel,
+    profiles: tv.own.owntv.mobile.ui.profiles.ProfilesViewModel,
     onSwitchProfile: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // One layout around the whole graph: it is what lets a poster tile on one screen and the header
-    // image on the next be understood as the same picture rather than two pictures crossfading.
+    tv.own.owntv.mobile.ui.shell.ObserveNavigation(navController)
     val tuner: LiveTuner = koinInject()
     tv.own.owntv.mobile.ui.screens.downloads.DownloadDestinationDialogs()
     // A channel opened from Home, Favourites or History plays full screen, as on the television.
@@ -89,6 +87,7 @@ fun MobileNavHost(
             if (navController.currentDestination?.route == PLAYER_ROUTE) navController.popBackStack()
         }
     }
+    val gateModel = org.koin.androidx.compose.koinViewModel<tv.own.owntv.mobile.ui.categorylock.SettingsPinViewModel>()
     val pinSession: tv.own.owntv.mobile.ui.categorylock.SettingsPinSession = koinInject()
     androidx.compose.runtime.LaunchedEffect(navController, pinSession) {
         navController.currentBackStackEntryFlow.collect { entry ->
@@ -104,24 +103,46 @@ fun MobileNavHost(
             navController.navigate(sportsMatchRoute(key)) { launchSingleTop = true }
         }
     }
-    SharedTransitionLayout(modifier = modifier) {
-        CompositionLocalProvider(LocalSharedTransition provides this) {
-    // Navigation's own default is a 700 ms crossfade that ignores the reduce-motion setting. The
-    // app's effects spring is quicker, and it is genuinely nothing at all when animations are off.
-    val fade = LocalMobileMotion.current.fast<Float>()
+    val motion = LocalMobileMotion.current
+    val staged = tv.own.owntv.mobile.ui.shell.LocalNavigationPrefs.current?.staged == true
+    val history = androidx.compose.runtime.remember(navController) { TabHistory() }
+    androidx.compose.runtime.DisposableEffect(navController, history) {
+        val listener = androidx.navigation.NavController.OnDestinationChangedListener { controller, destination, _ ->
+            history.enter(controller.currentBackStackEntry, destination.route)
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
+    }
+    // Keep page geometry fixed while the first lists are measured.
+    val arrive = androidx.compose.runtime.remember(motion, staged) {
+        if (motion.instant || staged) EnterTransition.None else fadeIn(motion.spatial(), initialAlpha = 0.78f)
+    }
     NavHost(
         navController = navController,
         startDestination = MobileDestination.HOME.route,
-        enterTransition = { fadeIn(fade) },
-        // The page leaving goes at once: the shell's header is already the next page's, and a page fading
-        // out under a header of another height was seen moving (More → Settings, and back).
-        exitTransition = { fadeOut(snap()) },
+        modifier = modifier,
+        enterTransition = {
+            if (initialState.destination.route in browsingTabs && targetState.destination.route in browsingTabs) {
+                arrive
+            } else EnterTransition.None
+        },
+        exitTransition = { ExitTransition.None },
+        popEnterTransition = {
+            if (initialState.destination.route in browsingTabs && targetState.destination.route in browsingTabs) {
+                arrive
+            } else EnterTransition.None
+        },
+        popExitTransition = { ExitTransition.None },
+        sizeTransform = null,
     ) {
         MobileDestination.entries.forEach { destination ->
-            page(destination.route) {
+            page(destination.route) { entry ->
+                StagedTab(history, entry) {
                 CompositionLocalProvider(LocalNavAnimatedScope provides this) {
                 when (destination) {
                     MobileDestination.MORE -> MoreScreen(
+                        shell = shell,
+                        profilesVm = profiles,
                         scrollToTop = scrollToTop,
                         // A plain push, NOT `navigateToTab`. Downloads and Settings are reached only
                         // from here, and switching to them as tabs popped More off the back stack —
@@ -156,6 +177,9 @@ fun MobileNavHost(
                         scrollToTop = scrollToTop,
                         onOpenPlayer = { navController.navigate(PLAYER_ROUTE) },
                     )
+                    MobileDestination.RECORDINGS -> DispatcharrRecordingsDestination(
+                        onPlayerOpened = { navController.navigate(PLAYER_ROUTE) },
+                    )
                     MobileDestination.DOWNLOADS -> DownloadsScreen(
                         onPlayerOpened = { navController.navigate(PLAYER_ROUTE) },
                         onOpenGuide = { navController.navigateToTab(MobileDestination.GUIDE) },
@@ -182,9 +206,10 @@ fun MobileNavHost(
                             },
                             onPlay = { navController.navigate(PLAYER_ROUTE) },
                         )
-                    MobileDestination.SETTINGS -> tv.own.owntv.mobile.ui.categorylock.SettingsPinGate(leaveGuarded) {
+                    MobileDestination.SETTINGS -> tv.own.owntv.mobile.ui.categorylock.SettingsPinGate(leaveGuarded, gateModel, profiles.activeProfileId) {
                         SettingsScreen(onOpenRoute = { navController.navigate(it) })
                     }
+                }
                 }
                 }
             }
@@ -295,14 +320,14 @@ fun MobileNavHost(
         val openRoute: (String) -> Unit = { navController.navigate(it) { launchSingleTop = true } }
         SettingsGroup.entries.forEach { group ->
             page(group.route) {
-                tv.own.owntv.mobile.ui.categorylock.SettingsPinGate(leaveGuarded) {
+                tv.own.owntv.mobile.ui.categorylock.SettingsPinGate(leaveGuarded, gateModel, profiles.activeProfileId) {
                     CompositionLocalProvider(LocalSettingsNav provides openRoute) { SettingsGroupScreen(group) }
                 }
             }
         }
         SettingsLeaf.entries.forEach { leaf ->
             page(leaf.route) {
-                tv.own.owntv.mobile.ui.categorylock.SettingsPinGate(leaveGuarded) {
+                tv.own.owntv.mobile.ui.categorylock.SettingsPinGate(leaveGuarded, gateModel, profiles.activeProfileId) {
                     CompositionLocalProvider(LocalSettingsNav provides openRoute) {
                         SettingsLeafPage(leaf, onSetup = { navController.navigate(setupRoute(it)) })
                     }
@@ -314,7 +339,7 @@ fun MobileNavHost(
         MoreLeaf.entries.forEach { leaf ->
             page(leaf.route) {
                 // Backup & Restore and Local sync can restore or copy settings: the Settings PIN guards them too.
-                tv.own.owntv.mobile.ui.categorylock.SettingsPinGate(leaveGuarded, enabled = leaf in PIN_GUARDED_MORE) {
+                tv.own.owntv.mobile.ui.categorylock.SettingsPinGate(leaveGuarded, gateModel, profiles.activeProfileId, enabled = leaf in PIN_GUARDED_MORE) {
                     CompositionLocalProvider(LocalNavAnimatedScope provides this) {
                         MoreLeafPage(
                             leaf = leaf,
@@ -367,18 +392,25 @@ fun MobileNavHost(
             )
         }
     }
-        }
-    }
 }
 
-/** Every route, reporting to the shell when its page is drawn (the header follows it). */
+/** Every route retains its navigation-owned saved state. */
 private fun NavGraphBuilder.page(
     route: String,
     arguments: List<NamedNavArgument> = emptyList(),
     content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
 ) = composable(route = route, arguments = arguments) { entry ->
-    ReportShownPage(entry)
+    val visit = tv.own.owntv.mobile.ui.shell.visitFor(entry)
+    val began = visit?.startSpan(route)
     content(entry)
+    if (visit != null && began != null) {
+        visit.finishSpan(route, began)
+        val view = androidx.compose.ui.platform.LocalView.current
+        androidx.compose.runtime.SideEffect {
+            visit.rootPasses++
+            visit.submit(view)
+        }
+    }
 }
 
 /** The tabs a film or a show can be opened from, and therefore returned to. */
@@ -391,6 +423,17 @@ private fun isPinGuardedRoute(route: String?): Boolean =
         route == MobileDestination.SETTINGS.route || route.startsWith("${MobileDestination.SETTINGS.route}/") ||
             PIN_GUARDED_MORE.any { it.route == route }
         )
+
+// Only navigation patterns registered in the graph, never actual argument values.
+internal fun diagnosticScreen(pattern: String): String =
+    MobileDestination.entries.firstOrNull { it.route == pattern }?.name ?: pattern
+
+internal val browsingTabs: Set<String?> = setOf(
+    MobileDestination.HOME.route, MobileDestination.LIVE.route, MobileDestination.GUIDE.route,
+    MobileDestination.LIBRARY.route, MobileDestination.MOVIES.route, MobileDestination.SERIES.route,
+    MobileDestination.SPORTS.route, MobileDestination.MORE.route, MobileDestination.FILES.route,
+    MobileDestination.DOWNLOADS.route, MobileDestination.RECORDINGS.route,
+)
 
 private val LIBRARY_PARENTS = listOf(
     MobileDestination.MOVIES,

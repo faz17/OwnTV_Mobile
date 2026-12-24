@@ -138,6 +138,13 @@ fun PlayerScreen(
     cast: CastController = koinInject(),
     downloadWatchGuard: tv.own.owntv.core.download.DownloadWatchGuard = koinInject(),
 ) {
+    val dispatcharrContext = LocalContext.current
+    val dispatcharrStore = remember(dispatcharrContext) {
+        tv.own.owntv.mobile.ui.screens.settings.DispatcharrConnectionStore.get(dispatcharrContext)
+    }
+    val dispatcharrConnection by dispatcharrStore.connection.collectAsStateWithLifecycle()
+    // Share LiveTuner's API client so the source picker and player HUD use the same cached catalogue.
+    val dispatcharrApi = remember(tuner, dispatcharrConnection) { tuner.dispatcharrDvrApi() }
     val player = tuner.player
     val downloadWatchPrompt by downloadWatchGuard.prompt.collectAsStateWithLifecycle()
 
@@ -467,10 +474,38 @@ fun PlayerScreen(
     val matchSession = sportsSession?.takeIf { s -> isLive && s.options.any { it.channel.id == channel?.id } }
     var otherChannels by remember { mutableStateOf(false) }
     var showSources by remember { mutableStateOf(false) }
+    val activeSourceName by produceState<String?>(null, channel?.streamUrl, dispatcharrApi, controlsVisible, showSources) {
+        value = null
+        val playing = channel ?: return@produceState
+        val api = dispatcharrApi ?: return@produceState
+        val origin = dispatcharrConnection?.origin ?: return@produceState
+        if (!controlsVisible || showSources || !isLive) return@produceState
+        val supported =
+            tv.own.owntv.core.dispatcharr.DispatcharrChannelUrls.parseForServer(playing.streamUrl, origin) != null ||
+            tv.own.owntv.core.dispatcharr.DispatcharrXtreamChannelUrls.parseForServer(playing.streamUrl, origin) != null
+        if (!supported) return@produceState
+        while (true) {
+            val result = try {
+                api.activeSourceNameFor(playing.streamUrl)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                value
+            }
+            value = result
+            // The Core client caches the channel/source catalogue; this loop now polls only the
+            // lightweight active-stream status endpoint instead of reloading every account/page.
+            delay(1800)
+        }
+    }
     // Closing the sheet forgets which category was open, so the next press starts at the categories.
     LaunchedEffect(sheet) { if (sheet != PlayerSheet.CHANNELS) playerCategory = null }
     val recordWatchingEnabled by settings.recordWhatImWatching.collectAsStateWithLifecycle(initialValue = false)
     val playerRecording by tuner.playerRecording.collectAsStateWithLifecycle()
+    val recordingChannelIds by tuner.recordingChannelIds.collectAsStateWithLifecycle()
+    LaunchedEffect(channel?.id, dispatcharrConnection) {
+        channel?.let(tuner::refreshServerRecording)
+    }
     var brightness by remember { mutableFloatStateOf(0.5f) }
     var hud by remember { mutableStateOf<GestureFeedback?>(null) }
     // Which *showing* this is, counted up on every one. Two forward double taps at the same seek step
@@ -957,12 +992,13 @@ fun PlayerScreen(
             } else {
                 null
             },
-            recordingThis = playerRecording != null,
+            recordingThis = playerRecording != null || channel?.id?.let { it in recordingChannelIds } == true,
             matchLine = matchSession?.takeIf { sportsConfig.scoreInInfoBar }?.let { session ->
                 { tv.own.owntv.mobile.ui.screens.sports.MatchScoreLine(sportsPlayback, session.match, sportsConfig.spoilerFree) }
             },
             onOtherChannels = matchSession?.takeIf { it.options.size > 1 }?.let { { otherChannels = true } },
             onSources = channel?.takeIf { isLive }?.let { { showSources = true } },
+            activeSourceName = activeSourceName,
             onLock = {
                 locked = true
                 sheet = null
@@ -974,12 +1010,30 @@ fun PlayerScreen(
             },
         )
         channel?.takeIf { showSources }?.let { playing ->
-            SourcesSheet(
-                load = { channelVersions.of(playing) },
-                playingId = playing.id,
-                onPick = { tuner.switchTo(it) },
-                onDismiss = { showSources = false },
-            )
+            // Recomposition used to create a fresh remote identity, restarting its
+            // loading coroutine repeatedly and making the Dispatcharr menu flicker.
+            val remote = remember(dispatcharrApi, dispatcharrConnection?.origin, playing.streamUrl) {
+                val api = dispatcharrApi
+                val origin = dispatcharrConnection?.origin
+                if (api == null || origin == null) null else {
+                    val supported =
+                        tv.own.owntv.core.dispatcharr.DispatcharrChannelUrls.parseForServer(playing.streamUrl, origin) != null ||
+                        tv.own.owntv.core.dispatcharr.DispatcharrXtreamChannelUrls.parseForServer(playing.streamUrl, origin) != null
+                    if (supported) MobileDispatcharrSources(
+                        load = { api.sourcesFor(playing.streamUrl) },
+                        onPick = { streamId -> tuner.switchDispatcharrSource(playing, streamId) },
+                    ) else MobileDispatcharrSources(unavailable = true)
+                }
+            }
+            androidx.compose.runtime.key(playing.id, playing.streamUrl) {
+                SourcesSheet(
+                    load = { channelVersions.of(playing) },
+                    playingId = playing.id,
+                    onPick = { tuner.switchTo(it) },
+                    onDismiss = { showSources = false },
+                    dispatcharr = remote,
+                )
+            }
         }
         if (otherChannels) {
             val session = matchSession

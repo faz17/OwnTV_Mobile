@@ -2,6 +2,13 @@ package tv.own.owntv.mobile.ui.screens.home
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -263,7 +270,10 @@ fun HomeScreen(
         is TrendingHomeItem.Movie -> MediaType.MOVIE to movie.id
         is TrendingHomeItem.Series -> MediaType.SERIES to series.id
     }
-    val now by rememberClockTick()
+    val scope = rememberCoroutineScope()
+    val jumpRows = remember(rows) { rows.filterNot { it == HomeRow.TRENDING } }
+    val accent = stageAccent.accent
+    val palette = LocalStagePalette.current
 
     LazyColumn(
         state = listState,
@@ -277,116 +287,168 @@ fun HomeScreen(
                 }
             },
         contentPadding = PaddingValues(top = if (trendingFirst) 0.dp else 8.dp, bottom = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         loadingNote?.let { note -> item("library-loading") { note() } }
         rows.forEach { row ->
-            item(row.name) {
-                when (row) {
-                    HomeRow.TRENDING -> when {
-                        fullBleed -> {
-                            val item = trending[activeIndex.coerceIn(0, trending.lastIndex)]
-                            TrendingHero(
+            if (jumpRows.size > 1 && row == jumpRows.first()) {
+                item {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(jumpRows, key = { it.name }) { target ->
+                            val interaction = remember { MutableInteractionSource() }
+                            val label = when (target) {
+                                HomeRow.HERO -> R.string.home_row_keep_watching
+                                HomeRow.RECENT_CHANNELS -> R.string.home_row_recent_channels
+                                HomeRow.FAVORITE_CHANNELS -> R.string.home_row_favorite_channels
+                                HomeRow.FAVORITE_MOVIES -> R.string.home_row_favorite_movies
+                                HomeRow.FAVORITE_SERIES -> R.string.home_row_favorite_series
+                                HomeRow.CONTINUE_MOVIES -> R.string.home_row_continue_movies
+                                HomeRow.CONTINUE_SERIES -> R.string.home_row_continue_series
+                                HomeRow.LIVE_SPORTS -> R.string.sports_title
+                                HomeRow.TRENDING -> return@items
+                            }
+                            val shape = RoundedCornerShape(24.dp)
+                            Box(
+                                Modifier.height(48.dp).clip(shape)
+                                    .background(accent.copy(alpha = 0.12f))
+                                    .border(1.dp, accent.copy(alpha = 0.34f), shape)
+                                    .stageClickable(interaction, {
+                                        val offset = if (loadingNote == null) 1 else 2
+                                        scope.launch { listState.scrollToItem(rows.indexOf(target) + offset) }
+                                    }, null)
+                                    .padding(horizontal = 16.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    stringResource(label),
+                                    style = stageText(13f, 700),
+                                    color = palette.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item(row.name, contentType = row) {
+                val section = if (row == HomeRow.TRENDING) Modifier else {
+                    val tint = if (row == HomeRow.HERO) accent else palette.ink
+                    val wash = remember(tint, row) {
+                        Brush.verticalGradient(listOf(tint.copy(alpha = if (row == HomeRow.HERO) 0.16f else 0.055f), Color.Transparent))
+                    }
+                    Modifier.fillMaxWidth().background(wash, RoundedCornerShape(24.dp)).padding(top = 16.dp)
+                }
+                Column(section) {
+                    when (row) {
+                        HomeRow.TRENDING -> when {
+                            fullBleed -> {
+                                val item = trending[activeIndex.coerceIn(0, trending.lastIndex)]
+                                TrendingHero(
+                                    items = trending,
+                                    activeIndex = activeIndex.coerceIn(0, trending.lastIndex),
+                                    onIndexChange = { activeIndex = it },
+                                    extras = trendingExtras[item.stableKey] ?: HomeViewModel.TrendingExtras(),
+                                    seasonCount = (item as? TrendingHomeItem.Series)?.let { state.trendingSeasonCounts[it.series.id] },
+                                    favourite = isFavourite(item),
+                                    unavailable = unavailable,
+                                    paused = trendingMenu != null || infoFor != null || menuFor != null,
+                                    topGap = topGap,
+                                    onPlay = { activate(item) },
+                                    onVersions = { onOpenSearch(item.snapshot.canonicalTitle) },
+                                    onInfo = { infoFor = item },
+                                    onFavourite = { item.typeAndId().let { (t, id) -> vm.toggleFavorite(t, id) } },
+                                    onMenu = { trendingMenu = item },
+                                )
+                            }
+                            else -> TrendingPosters(
                                 items = trending,
-                                activeIndex = activeIndex.coerceIn(0, trending.lastIndex),
-                                onIndexChange = { activeIndex = it },
-                                extras = trendingExtras[item.stableKey] ?: HomeViewModel.TrendingExtras(),
-                                seasonCount = (item as? TrendingHomeItem.Series)?.let { state.trendingSeasonCounts[it.series.id] },
-                                favourite = isFavourite(item),
-                                unavailable = unavailable,
-                                paused = trendingMenu != null || infoFor != null || menuFor != null,
-                                topGap = topGap,
-                                onPlay = { activate(item) },
-                                onVersions = { onOpenSearch(item.snapshot.canonicalTitle) },
-                                onInfo = { infoFor = item },
-                                onFavourite = { item.typeAndId().let { (t, id) -> vm.toggleFavorite(t, id) } },
-                                onMenu = { trendingMenu = item },
+                                topGap = if (posterHero) topGap else 0.dp,
+                                withTitle = posterHero,
+                                onShown = { posterShown = it },
+                                onActivate = activate,
+                                onMenu = { trendingMenu = it },
                             )
                         }
-                        else -> TrendingPosters(
-                            items = trending,
-                            topGap = if (posterHero) topGap else 0.dp,
-                            withTitle = posterHero,
-                            onShown = { posterShown = it },
-                            onActivate = activate,
-                            onMenu = { trendingMenu = it },
+                        HomeRow.HERO -> KeepWatchingRow(
+                            title = stringResource(R.string.home_row_keep_watching),
+                            items = state.heroItems,
+                            backdrops = heroBackdrops,
+                            nowMs = rememberClockTick().value,
+                            onPlay = { item ->
+                                when (item) {
+                                    is HeroItem.LiveHero -> onOpenChannel(item.channel.id)
+                                    is HeroItem.MovieHero -> resumeGate(item.seekToMs) { vm.playMovie(item.movie.id, it, onPlayerOpened) }
+                                    is HeroItem.SeriesHero -> resumeGate(item.seekToMs) { vm.playEpisode(item.episode.id, it, onPlayerOpened) }
+                                }
+                            },
+                            onMenu = { menuFor = it.menuTarget() },
                         )
-                    }
-                    HomeRow.HERO -> KeepWatchingRow(
-                        title = stringResource(R.string.home_row_keep_watching),
-                        items = state.heroItems,
-                        backdrops = heroBackdrops,
-                        nowMs = now,
-                        onPlay = { item ->
-                            when (item) {
-                                is HeroItem.LiveHero -> onOpenChannel(item.channel.id)
-                                is HeroItem.MovieHero -> resumeGate(item.seekToMs) { vm.playMovie(item.movie.id, it, onPlayerOpened) }
-                                is HeroItem.SeriesHero -> resumeGate(item.seekToMs) { vm.playEpisode(item.episode.id, it, onPlayerOpened) }
-                            }
-                        },
-                        onMenu = { menuFor = it.menuTarget() },
-                    )
-                    HomeRow.RECENT_CHANNELS -> LiveRow(
-                        title = stringResource(R.string.home_row_recent_channels),
-                        channels = state.recentLive,
-                        guide = state.recentGuide,
-                        mode = vm.modeOf(row, state),
-                        onToggleMode = { vm.toggleLiveMode(row) },
-                        onOpenChannel = onOpenChannel,
-                        onMenu = { menuFor = it },
-                    )
-                    HomeRow.FAVORITE_CHANNELS -> LiveRow(
-                        title = stringResource(R.string.home_row_favorite_channels),
-                        channels = state.favoriteLive,
-                        guide = state.favoriteGuide,
-                        mode = vm.modeOf(row, state),
-                        onToggleMode = { vm.toggleLiveMode(row) },
-                        onOpenChannel = onOpenChannel,
-                        onMenu = { menuFor = it },
-                    )
-                    HomeRow.FAVORITE_MOVIES -> PosterRow(
-                        title = stringResource(R.string.home_row_favorite_movies),
-                        posters = state.favoriteMovies.map { m ->
-                            HomePoster(ContentTarget(MediaType.MOVIE, m.id, m.name, m.posterUrl), m.posterUrl, m.rating, progress = movieProgress[m.id])
-                        },
-                        onOpen = { onOpenMovie(it.id) },
-                        onMenu = { menuFor = it },
-                    )
-                    HomeRow.FAVORITE_SERIES -> PosterRow(
-                        title = stringResource(R.string.home_row_favorite_series),
-                        posters = state.favoriteSeries.map { s ->
-                            HomePoster(ContentTarget(MediaType.SERIES, s.id, s.name, s.posterUrl), s.posterUrl, s.rating, progress = seriesProgress[s.id])
-                        },
-                        onOpen = { onOpenSeries(it.id) },
-                        onMenu = { menuFor = it },
-                    )
-                    HomeRow.CONTINUE_MOVIES -> ContinueRow(
-                        title = stringResource(R.string.home_row_continue_movies),
-                        items = state.continueMovies,
-                        type = MediaType.MOVIE,
-                        onPlay = { item -> resumeGate(item.positionMs) { vm.playMovie(item.sourceItemId, it, onPlayerOpened) } },
-                        onMenu = { menuFor = it },
-                    )
-                    HomeRow.CONTINUE_SERIES -> ContinueRow(
-                        title = stringResource(R.string.home_row_continue_series),
-                        items = state.continueSeries,
-                        type = MediaType.SERIES,
-                        onPlay = { item -> resumeGate(item.positionMs) { vm.playEpisode(item.targetItemId, it, onPlayerOpened) } },
-                        onMenu = { menuFor = it },
-                    )
-                    // Sports: followed matches live or within the hour, in the user's
-                    // order; a tap opens the match, where its channels are found.
-                    HomeRow.LIVE_SPORTS -> Column {
-                        Text(
-                            stringResource(R.string.sports_title), style = stageText(17f, 800), color = LocalStagePalette.current.text,
-                            modifier = Modifier.padding(start = 14.dp, bottom = 8.dp),
+                        HomeRow.RECENT_CHANNELS -> LiveRow(
+                            title = stringResource(R.string.home_row_recent_channels),
+                            channels = state.recentLive,
+                            guide = state.recentGuide,
+                            mode = vm.modeOf(row, state),
+                            onToggleMode = { vm.toggleLiveMode(row) },
+                            onOpenChannel = onOpenChannel,
+                            onMenu = { menuFor = it },
                         )
-                        LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(sportsCards, key = { it.key }) { m ->
-                                tv.own.owntv.mobile.ui.screens.sports.MatchCard(
-                                    m, featured = false, config = sportsConfig, reminded = false,
-                                    onClick = { onOpenMatch(m) }, onLongClick = { onOpenMatch(m) },
-                                )
+                        HomeRow.FAVORITE_CHANNELS -> LiveRow(
+                            title = stringResource(R.string.home_row_favorite_channels),
+                            channels = state.favoriteLive,
+                            guide = state.favoriteGuide,
+                            mode = vm.modeOf(row, state),
+                            onToggleMode = { vm.toggleLiveMode(row) },
+                            onOpenChannel = onOpenChannel,
+                            onMenu = { menuFor = it },
+                        )
+                        HomeRow.FAVORITE_MOVIES -> PosterRow(
+                            title = stringResource(R.string.home_row_favorite_movies),
+                            posters = remember(state.favoriteMovies, movieProgress) { state.favoriteMovies.map { m ->
+                                HomePoster(ContentTarget(MediaType.MOVIE, m.id, m.name, m.posterUrl), m.posterUrl, m.rating, progress = movieProgress[m.id])
+                            } },
+                            onOpen = { onOpenMovie(it.id) },
+                            onMenu = { menuFor = it },
+                        )
+                        HomeRow.FAVORITE_SERIES -> PosterRow(
+                            title = stringResource(R.string.home_row_favorite_series),
+                            posters = remember(state.favoriteSeries, seriesProgress) { state.favoriteSeries.map { s ->
+                                HomePoster(ContentTarget(MediaType.SERIES, s.id, s.name, s.posterUrl), s.posterUrl, s.rating, progress = seriesProgress[s.id])
+                            } },
+                            onOpen = { onOpenSeries(it.id) },
+                            onMenu = { menuFor = it },
+                        )
+                        HomeRow.CONTINUE_MOVIES -> ContinueRow(
+                            title = stringResource(R.string.home_row_continue_movies),
+                            items = state.continueMovies,
+                            type = MediaType.MOVIE,
+                            onPlay = { item -> resumeGate(item.positionMs) { vm.playMovie(item.sourceItemId, it, onPlayerOpened) } },
+                            onMenu = { menuFor = it },
+                        )
+                        HomeRow.CONTINUE_SERIES -> ContinueRow(
+                            title = stringResource(R.string.home_row_continue_series),
+                            items = state.continueSeries,
+                            type = MediaType.SERIES,
+                            onPlay = { item -> resumeGate(item.positionMs) { vm.playEpisode(item.targetItemId, it, onPlayerOpened) } },
+                            onMenu = { menuFor = it },
+                        )
+                        // Sports: followed matches live or within the hour, in the user's
+                        // order; a tap opens the match, where its channels are found.
+                        HomeRow.LIVE_SPORTS -> Column {
+                            Text(
+                                stringResource(R.string.sports_title), style = stageText(20f, 800), color = LocalStagePalette.current.text,
+                                modifier = Modifier.padding(start = 14.dp, bottom = 8.dp),
+                            )
+                            LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(sportsCards, key = { it.key }) { m ->
+                                    tv.own.owntv.mobile.ui.screens.sports.MatchCard(
+                                        m, featured = false, config = sportsConfig, reminded = false,
+                                        onClick = { onOpenMatch(m) }, onLongClick = { onOpenMatch(m) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -475,8 +537,14 @@ private fun RowHeading(title: String, count: Int? = null, mode: String? = null, 
     val palette = LocalStagePalette.current
     val interaction = remember { MutableInteractionSource() }
     Row(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Spacer(
+            Modifier.align(Alignment.CenterVertically).size(4.dp, 16.dp)
+                .background(stageAccent.accent, RoundedCornerShape(2.dp)),
+        )
         Text(title, style = stageText(17f, 800), color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.alignByBaseline().weight(1f, fill = false))
-        count?.let { Text(formatCount(it), style = stageText(13f, 800), color = palette.dim, modifier = Modifier.alignByBaseline()) }
+        count?.let { Text(formatCount(it), style = stageText(12f, 700), color = palette.body, modifier = Modifier.alignByBaseline()
+            .background(palette.ink.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 7.dp, vertical = 2.dp)) }
         mode?.let {
             Text(it, style = stageText(12f, 700), color = palette.dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.alignByBaseline().stageClickable(interaction, onMode, null))
         }
@@ -484,7 +552,7 @@ private fun RowHeading(title: String, count: Int? = null, mode: String? = null, 
 }
 
 /**
- * Keep watching: 190 dp 16:9 stills with the watch progress, the title (12.5 / 700) and its
+ * Keep watching: 248 dp 16:9 stills with the watch progress, the title (12.5 / 700) and its
  * line. The still is the best picture there is; a channel is its logo on the dark card, no white tile.
  */
 @Composable
@@ -502,7 +570,12 @@ private fun KeepWatchingRow(
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 18.dp)) {
             items(items, key = { it.homeKey }) { item ->
                 val interaction = remember { MutableInteractionSource() }
-                Column(Modifier.width(190.dp).stageClickable(interaction, { onPlay(item) }, { onMenu(item) })) {
+                Column(
+                    Modifier.width(248.dp).clip(RoundedCornerShape(18.dp))
+                        .background(palette.cardSolid)
+                        .stageClickable(interaction, { onPlay(item) }, { onMenu(item) })
+                        .padding(bottom = 12.dp),
+                ) {
                     val progress = item.durationMs.takeIf { it > 0 && item.positionMs > 0 }?.let { item.positionMs.toFloat() / it }
                     when (item) {
                         is HeroItem.LiveHero -> StageStill(imageUrl = null) {
@@ -531,10 +604,10 @@ private fun KeepWatchingRow(
                         color = palette.text,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 6.dp),
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp),
                     )
                     keepWatchingLine(item, nowMs)?.let {
-                        Text(it, style = stageText(11f, 500), color = palette.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(it, modifier = Modifier.padding(horizontal = 12.dp), style = stageText(12f, 500), color = palette.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -558,7 +631,11 @@ private fun PosterRow(
 ) {
     Column {
         RowHeading(title, count = posters.size)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 18.dp)) {
+        val shelf = rememberLazyListState()
+        tv.own.owntv.mobile.ui.components.WarmArtwork(shelf, PosterWidth + 12.dp, (PosterWidth + 12.dp) * 1.5f) {
+            posters.getOrNull(it)?.posterUrl
+        }
+        LazyRow(state = shelf, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 18.dp)) {
             items(posters, key = { it.target.id }) { poster ->
                 val watched = (poster.progress ?: 0f) >= WATCHED_FRACTION
                 StagePoster(
@@ -569,7 +646,7 @@ private fun PosterRow(
                     progress = poster.progress?.takeIf { it > 0f && !watched },
                     onClick = { onOpen(poster.target) },
                     onLongClick = { onMenu(poster.target) },
-                    modifier = Modifier.width(PosterWidth),
+                    modifier = Modifier.width(PosterWidth + 12.dp),
                 )
             }
         }
@@ -587,7 +664,11 @@ private fun ContinueRow(
 ) {
     Column {
         RowHeading(title, count = items.size)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 18.dp)) {
+        val shelf = rememberLazyListState()
+        tv.own.owntv.mobile.ui.components.WarmArtwork(shelf, PosterWidth + 12.dp, (PosterWidth + 12.dp) * 1.5f) {
+            items.getOrNull(it)?.posterUrl
+        }
+        LazyRow(state = shelf, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 18.dp)) {
             items(items, key = { it.stableKey }) { item ->
                 StagePoster(
                     imageUrl = item.posterUrl,
@@ -597,7 +678,7 @@ private fun ContinueRow(
                     onClick = { onPlay(item) },
                     // The menu is about the film or the show, so a half-watched episode names its series.
                     onLongClick = { onMenu(ContentTarget(type, item.sourceItemId, item.containerTitle ?: item.title, item.posterUrl)) },
-                    modifier = Modifier.width(PosterWidth),
+                    modifier = Modifier.width(PosterWidth + 12.dp),
                 )
             }
         }
@@ -624,7 +705,11 @@ private fun LiveRow(
             mode = stringResource(if (mode == HomeLiveRowMode.ON_NOW) R.string.home_row_on_now else R.string.home_row_cards),
             onMode = onToggleMode,
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 18.dp)) {
+        val shelf = rememberLazyListState()
+        tv.own.owntv.mobile.ui.components.WarmArtwork(shelf, 76.dp, 44.dp) {
+            channels.getOrNull(it)?.displayLogoUrl
+        }
+        LazyRow(state = shelf, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 18.dp)) {
             items(channels, key = { it.id }, contentType = { mode }) { channel ->
                 val menu = { onMenu(ContentTarget(MediaType.LIVE, channel.id, channel.name, channel.displayLogoUrl)) }
                 if (mode == HomeLiveRowMode.ON_NOW) {
@@ -646,11 +731,17 @@ private fun OnNowCard(channel: ChannelEntity, guide: GuideSliceState, onClick: (
     val nowMs = guide.now
     val now = remember(programmes, nowMs) { programmes?.firstOrNull { nowMs in it.startMs until it.stopMs } }
     val interaction = remember { MutableInteractionSource() }
+    val pressed = interaction.collectIsPressedAsState()
     Row(
         Modifier
-            .width(206.dp)
+            .width(222.dp)
+            .graphicsLayer {
+                scaleX = if (pressed.value) 0.975f else 1f
+                scaleY = scaleX
+            }
             .clip(RoundedCornerShape(StageRadii.Row))
-            .background(palette.ink.copy(alpha = 0.045f))
+            .background(palette.cardSolid)
+            .border(1.dp, palette.ink.copy(alpha = 0.09f), RoundedCornerShape(StageRadii.Row))
             .stageClickable(interaction, onClick, onLongClick)
             .padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -659,10 +750,10 @@ private fun OnNowCard(channel: ChannelEntity, guide: GuideSliceState, onClick: (
         ChannelLogoImage(
             url = channel.displayLogoUrl,
             fallback = { StageIcon(MobileIcons.LiveTv, 20.dp, palette.dim) },
-            modifier = Modifier.size(46.dp, 34.dp),
+            modifier = Modifier.size(52.dp, 38.dp),
         )
         Column(Modifier.weight(1f)) {
-            Text(channel.name, style = stageText(12.5f, 700), color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(channel.name, style = stageText(13.5f, 700), color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 now?.title ?: stringResource(R.string.content_no_epg),
                 style = stageText(11f, 500),
@@ -681,12 +772,18 @@ private fun OnNowCard(channel: ChannelEntity, guide: GuideSliceState, onClick: (
     }
 }
 
-/** Cards: the logo on a 96 dp dark card, the name under it. */
+/** Cards: the logo on a 104 dp card, the name under it. */
 @Composable
 private fun ChannelCard(channel: ChannelEntity, onClick: () -> Unit, onLongClick: () -> Unit) {
     val palette = LocalStagePalette.current
     val interaction = remember { MutableInteractionSource() }
-    Column(Modifier.width(96.dp).stageClickable(interaction, onClick, onLongClick)) {
+    val pressed = interaction.collectIsPressedAsState()
+    Column(
+        Modifier.width(104.dp).graphicsLayer {
+            scaleX = if (pressed.value) 0.975f else 1f
+            scaleY = scaleX
+        }.stageClickable(interaction, onClick, onLongClick),
+    ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(StageRadii.Still)).background(palette.cardSolid),
             contentAlignment = Alignment.Center,
@@ -694,13 +791,13 @@ private fun ChannelCard(channel: ChannelEntity, onClick: () -> Unit, onLongClick
             ChannelLogoImage(
                 url = channel.displayLogoUrl,
                 fallback = { StageIcon(MobileIcons.LiveTv, 20.dp, palette.dim) },
-                modifier = Modifier.fillMaxHeight(0.6f).fillMaxWidth(0.7f),
+                modifier = Modifier.fillMaxHeight(0.68f).fillMaxWidth(0.76f),
             )
         }
         Text(
             channel.name,
-            style = stageText(11.5f, 600),
-            color = palette.muted,
+            style = stageText(12f, 600),
+            color = palette.body,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

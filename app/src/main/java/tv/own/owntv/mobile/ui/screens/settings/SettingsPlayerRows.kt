@@ -268,6 +268,7 @@ internal fun soundSections(vm: SettingsViewModel): List<SettingSection> {
     val delay = s.audioDelayMs.pref(0)
     val output by tv.own.owntv.core.player.AudioOutputWatch.current(androidx.compose.ui.platform.LocalContext.current).collectAsStateWithLifecycle()
     val outputDelay = s.outputAudioDelays.pref(tv.own.owntv.core.player.OutputAudioDelays.NONE).offsetFor(output)
+    val languageOptions = languageOptions()
     val audioLang = s.preferredAudioLang.pref("")
     val subLang = s.preferredSubLang.pref("")
     val subStyle = s.subtitleStyleEnabled.pref(false)
@@ -345,12 +346,12 @@ internal fun soundSections(vm: SettingsViewModel): List<SettingSection> {
                 choiceItem(
                     "vp_audio_lang", MobileIcons.Translate, g, stringResource(R.string.settings_preferred_audio_language),
                     stringResource(R.string.settings_line_audio_lang), stringResource(R.string.settings_preferred_audio_language_description),
-                    trackLanguageChoices(withOriginal = true), audioLang, null, { c -> vm.edit { setPreferredAudioLang(c) } },
+                    trackLanguageChoices(languageOptions, withOriginal = true), audioLang, null, { c -> vm.edit { setPreferredAudioLang(c) } },
                 ),
                 choiceItem(
                     "vp_sub_lang", MobileIcons.Subtitles, g, stringResource(R.string.settings_preferred_subtitle_language),
                     stringResource(R.string.settings_line_sub_lang_mobile), stringResource(R.string.settings_help_sub_lang),
-                    trackLanguageChoices(withOriginal = false), subLang, null, { c -> vm.edit { setPreferredSubLang(c) } },
+                    trackLanguageChoices(languageOptions, withOriginal = false), subLang, null, { c -> vm.edit { setPreferredSubLang(c) } },
                 ),
                 pageItem(
                     "vp_sub_style", MobileIcons.Subtitles, stringResource(R.string.settings_subtitle_appearance),
@@ -532,6 +533,7 @@ internal fun watchingSections(vm: SettingsViewModel): List<SettingSection> {
     val preRoll = s.recordingPreRollMinutes.pref(RecordingSchedule.DEFAULT_PRE_ROLL_MINUTES)
     val postRoll = s.recordingPostRollMinutes.pref(RecordingSchedule.DEFAULT_POST_ROLL_MINUTES)
     val recordWatching = s.recordWhatImWatching.pref(false)
+    val recorderBackend = s.recordingBackend.pref(SettingsRepository.RecordingBackend.AUTO)
     val recordingsVm: RecordingsViewModel = koinViewModel()
 
     // The player's record button costs the one spare connection, so turning it on says so first.
@@ -663,6 +665,18 @@ internal fun watchingSections(vm: SettingsViewModel): List<SettingSection> {
             stringResource(R.string.recording_settings_group),
             note = stringResource(R.string.settings_recording_timers_inexact).takeUnless { recordingsVm.timersAreExact },
             items = listOf(
+                choiceItem(
+                    "rec_destination", MobileIcons.Record, g,
+                    stringResource(R.string.dispatcharr_rec_backend_title),
+                    stringResource(R.string.dispatcharr_rec_backend_description), null,
+                    listOf(
+                        SettingsChoice(SettingsRepository.RecordingBackend.AUTO, stringResource(R.string.dispatcharr_rec_backend_auto)),
+                        SettingsChoice(SettingsRepository.RecordingBackend.LOCAL, stringResource(R.string.dispatcharr_rec_backend_local)),
+                        SettingsChoice(SettingsRepository.RecordingBackend.DISPATCHARR, stringResource(R.string.dispatcharr_rec_backend_server)),
+                    ),
+                    recorderBackend, SettingsRepository.RecordingBackend.AUTO,
+                    { choice -> vm.edit { setRecordingBackend(choice) } },
+                ),
                 switchItem(
                     "rec_reserve", MobileIcons.Record, stringResource(R.string.settings_recording_reserve),
                     stringResource(R.string.settings_line_rec_reserve),
@@ -927,10 +941,37 @@ private fun trackLanguageName(code: String): String = when (code) {
 
 /** No preference first, then (audio only) the title's original language, then every language by name. */
 @Composable
-private fun trackLanguageChoices(withOriginal: Boolean): List<SettingsChoice<String>> {
+private fun trackLanguageChoices(languages: List<SettingsChoice<String>>, withOriginal: Boolean): List<SettingsChoice<String>> {
+    val codes = listOf("") + listOfNotNull(TrackLanguages.ORIGINAL.takeIf { withOriginal })
+    val special = codes.map { SettingsChoice(it, trackLanguageName(it)) }
+    return remember(special, languages) { special + languages }
+}
+
+private object LanguageLabels {
+    @Volatile private var last: Pair<java.util.Locale, List<SettingsChoice<String>>>? = null
+
+    fun cached(locale: java.util.Locale) = last?.takeIf { it.first == locale }?.second
+
+    @Synchronized fun load(locale: java.util.Locale): List<SettingsChoice<String>> {
+        cached(locale)?.let { return it }
+        val choices = TrackLanguages.CODES.map { code ->
+            SettingsChoice(code, TrackLanguages.displayName(code, locale))
+        }.sortedBy { it.label.lowercase(locale) }
+        last = locale to choices
+        return choices
+    }
+}
+
+@Composable
+private fun languageOptions(): List<SettingsChoice<String>> {
     val display = LocalConfiguration.current.locales[0]
-    val codes = listOf("") + listOfNotNull(TrackLanguages.ORIGINAL.takeIf { withOriginal }) + remember(display) { TrackLanguages.sortedFor(display) }
-    return codes.map { SettingsChoice(it, trackLanguageName(it)) }
+    return androidx.compose.runtime.key(display) {
+        androidx.compose.runtime.produceState(LanguageLabels.cached(display).orEmpty(), display) {
+            if (value.isEmpty()) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                LanguageLabels.load(display)
+            }
+        }.value
+    }
 }
 
 /** [noneRes] ("Auto" / "Off") for 0, else the picture height ("1080p"). */

@@ -24,6 +24,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
+import tv.own.owntv.player.StreamInfoLabel
+import tv.own.owntv.player.StreamInfoValue
+import tv.own.owntv.player.displayText
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -168,6 +174,7 @@ fun PlayerControls(
     onSources: (() -> Unit)? = null,
     /** Locks the screen against touches until the unlock pill is held. */
     onLock: () -> Unit,
+    activeSourceName: String? = null,
 ) {
     // Derived, so the ticking archive state above moves only its readers: the edge is crossed
     // rarely, and the clock's null-ness only on entering/leaving the archive.
@@ -175,6 +182,23 @@ fun PlayerControls(
     val showClock by remember { derivedStateOf { isLive || watchingWallMs.value != null } }
     // The app's own effects spring, not Material's default: with animations off it snaps, so the
     // chrome is simply there or not there.
+    DisposableEffect(engine) {
+        engine.setBitrateTrackingEnabled(true)
+        onDispose { engine.setBitrateTrackingEnabled(false) }
+    }
+    val bitrateResources = androidx.compose.ui.platform.LocalContext.current.resources
+    val bitrate by produceState<String?>(null, engine, title, bitrateResources) {
+        value = null
+        while (true) {
+            val sample = runCatching {
+                engine.streamInfo().firstOrNull { it.label == StreamInfoLabel.BITRATE }
+                    ?.value?.let { it as? StreamInfoValue.Bitrate }
+                    ?.takeIf { it.bitsPerSecond > 0 }?.displayText(bitrateResources)
+            }.getOrNull()
+            if (sample != null) value = sample
+            delay(1500)
+        }
+    }
     val fade = LocalMobileMotion.current.fast<Float>()
     AnimatedVisibility(
         visible = visible,
@@ -204,6 +228,8 @@ fun PlayerControls(
                         onBack = onBack,
                         onLock = onLock,
                         matchLine = matchLine,
+                        bitrate = bitrate,
+                        activeSourceName = activeSourceName,
                     )
                     // Under the identity rather than beside it: the guide line is the longest text on
                     // the dock, and a phone has no width to spare on the row the title is already in.
@@ -289,9 +315,13 @@ private fun TopRow(
     onBack: () -> Unit,
     onLock: () -> Unit,
     matchLine: (@Composable () -> Unit)? = null,
+    bitrate: String? = null,
+    activeSourceName: String? = null,
 ) {
     val engine by player.engineChip.collectAsStateWithLifecycle()
     val resolution by player.videoRes.collectAsStateWithLifecycle()
+    val streamChips by player.streamChips.collectAsStateWithLifecycle()
+    val fps = streamChips.firstOrNull { it.contains('F') && it.contains('P') && it.contains('S') }
     val meta by player.currentMeta.collectAsStateWithLifecycle()
     // Films and series: the title art in place of the name, once it has arrived and loaded. Drawn as it
     // is — this bar is always over the picture, so white lettering always shows.
@@ -323,8 +353,16 @@ private fun TopRow(
                 )
             }
             // 4K stands in its badge rather than in the line.
-            val detail = listOfNotNull(subtitle, engine, resolution.takeUnless { ultraHdBadge })
-                .joinToString(stringResource(R.string.player_metadata_separator))
+            // Keep engine, resolution, bitrate and the selected Dispatcharr source in one
+            // metadata line. A second source row appeared later and made the HUD jump vertically.
+            val detail = listOfNotNull(
+                engine,
+                resolution.takeUnless { ultraHdBadge },
+                fps,
+                bitrate,
+                activeSourceName?.takeIf { it.isNotBlank() },
+                subtitle,
+            ).joinToString(stringResource(R.string.player_metadata_separator))
             if (detail.isNotEmpty() || ultraHdBadge) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (ultraHdBadge) resolution?.let { UltraHdBadge(it) }

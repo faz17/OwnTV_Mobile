@@ -1,5 +1,7 @@
 package tv.own.owntv.mobile.ui.shell
 
+import tv.own.owntv.mobile.R
+
 import tv.own.owntv.mobile.ui.nav.windowHeightDp
 import tv.own.owntv.mobile.ui.screens.MoreLeaf
 import androidx.compose.ui.window.DialogProperties
@@ -66,7 +68,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.compose.ui.unit.Dp
-import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import org.koin.androidx.compose.koinViewModel
@@ -77,6 +78,7 @@ import tv.own.owntv.core.settings.SettingsRepository
 import tv.own.owntv.mobile.ui.nav.MobileDestination
 import tv.own.owntv.mobile.ui.nav.MobileDestination.Companion.standingFor
 import tv.own.owntv.mobile.ui.nav.MobileDestination.Companion.visible
+import tv.own.owntv.mobile.ui.nav.MobileDestination.Companion.ordered
 import tv.own.owntv.mobile.ui.nav.MobileNavHost
 import tv.own.owntv.mobile.playback.PipController
 import tv.own.owntv.mobile.ui.nav.PLAYER_ROUTE
@@ -107,21 +109,20 @@ import tv.own.owntv.mobile.ui.screens.sports.SportsTab
  * The frame every screen sits in (Stage): the Stage page background, the page header with the
  * top-right cluster, the content, and the floating bottom bar — no title bar and no page panel.
  *
- * The navigation is the bottom bar on a phone and a rail on anything wider, chosen by width rather
- * than by device type — a phone in landscape and a foldable opened flat are both "wider", and a
- * tablet in split-screen is not. Which destinations appear is core's `NavVisibility` rule, the same
- * one the TV app's sidebar uses, so a channels-only playlist loses Movies and Series in both apps at once.
+ * Keep bottom navigation on narrow displays in either orientation.
+ * Full tablet layouts use the rail, with the same playlist visibility rules.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MobileShell(
-    windowWidthDp: Int,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
 ) {
     val shellViewModel: ShellViewModel = koinViewModel()
     val sportsPlayback: SportsPlayback = koinInject()
     val sections by shellViewModel.visibleSections.collectAsStateWithLifecycle()
+    val navOrder by koinInject<SettingsRepository>().navMenuOrder.collectAsStateWithLifecycle(tv.own.owntv.core.nav.MainSection.browseOrder)
+    val navMode by koinInject<SettingsRepository>().navMenuMode.collectAsStateWithLifecycle(SettingsRepository.NavMenuMode.STATIC)
 
     val profilesViewModel: ProfilesViewModel = koinViewModel()
     val gateSession: ProfileGateSession = koinViewModel()
@@ -161,7 +162,10 @@ fun MobileShell(
         )
         return
     }
-    val gateRequired = profileGateRequired(loadedProfiles)
+    val reuseLastProfile by koinInject<SettingsRepository>().tvReuseLastProfile.collectAsStateWithLifecycle(initialValue = null)
+    val reuseEnabled = reuseLastProfile ?: return
+    val reuseEligible = reuseEnabled && loadedProfiles.any { it.id == activeId && it.pinHash == null }
+    val gateRequired = profileGateRequired(loadedProfiles) && !reuseEligible
     // With no chooser needed (one profile, no PIN) the person using the app has entered as that profile;
     // so adding a second profile keeps them in rather than throwing them to "Who's watching?".
     LaunchedEffect(gateRequired, activeId) { if (!gateRequired) gateSession.unlock(activeId) }
@@ -183,6 +187,45 @@ fun MobileShell(
     // More › Switch: the same chooser, over the app rather than instead of it, so Back leaves
     // it and the page you were on is still there. Choosing someone unlocks them in this session.
     var choosingProfile by remember { mutableStateOf(false) }
+    val profileSwitchScope = androidx.compose.runtime.rememberCoroutineScope()
+    var profileSwitchPending by remember { mutableStateOf(false) }
+    var swipePinFor by remember { mutableStateOf<tv.own.owntv.core.database.entity.ProfileEntity?>(null) }
+    suspend fun enterNextProfile(next: tv.own.owntv.core.database.entity.ProfileEntity) {
+        try {
+            profilesViewModel.switchToAwait(next)
+            gateSession.unlock(next.id)
+        } finally {
+            profileSwitchPending = false
+        }
+    }
+    val swipeToNextProfile: () -> Unit = {
+        if (!profileSwitchPending && swipePinFor == null && loadedProfiles.size > 1) {
+            val next = loadedProfiles[(loadedProfiles.indexOfFirst { it.id == activeId } + 1) % loadedProfiles.size]
+            profileSwitchPending = true
+            profileSwitchScope.launch {
+                if (profilesViewModel.changeNeedsPin(next, activeId)) {
+                    swipePinFor = next
+                    profileSwitchPending = false
+                } else {
+                    enterNextProfile(next)
+                }
+            }
+        }
+    }
+    swipePinFor?.let { next ->
+        tv.own.owntv.mobile.ui.profiles.ProtectedProfilePinSheet(
+            profileName = next.name,
+            body = stringResource(R.string.profiles_gate_subtitle),
+            verify = { profilesViewModel.verifyProtected(next, it) },
+            onUnlocked = {
+                swipePinFor = null
+                profileSwitchPending = true
+                profileSwitchScope.launch { enterNextProfile(next) }
+            },
+            onDismiss = { swipePinFor = null },
+        )
+    }
+
     if (choosingProfile) {
         Dialog(
             onDismissRequest = { choosingProfile = false },
@@ -203,12 +246,18 @@ fun MobileShell(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    // 600dp is Material's compact/medium boundary: below it a rail would eat the content.
-    val useRail = windowWidthDp >= 600
-    // A phone held sideways (409 dp tall) gets the compact rail and the one-line header.
-    val compactRail = windowHeightDp() < 600
-    val destinations =
-        (if (useRail) MobileDestination.rail else MobileDestination.bottomBar).visible(sections)
+    val heightDp = windowHeightDp()
+    val useRail = showNavigationRail(tv.own.owntv.mobile.ui.nav.windowWidthDp(), heightDp)
+    // DYNAMIC retains the developer's original automatic ordering and visibility.
+    // Only STATIC applies the manually saved ordering.
+    val destinations = remember(useRail, sections, navMode, navOrder) {
+        (if (useRail) MobileDestination.rail else MobileDestination.bottomBar)
+            .visible(sections)
+            .let { items ->
+                if (navMode == SettingsRepository.NavMenuMode.STATIC) items.ordered(navOrder) else items
+            }
+            .let { if (useRail) it else it.take(5) }
+    }
     // A detail route ("live/42/false") keeps its tab selected and its tab's title: on a phone the
     // channel you opened is still Live TV, and the bottom bar must not go blank while you watch it.
     val current = destinations.firstOrNull { it.route == currentRoute }
@@ -332,28 +381,17 @@ fun MobileShell(
     val homeChrome = remember { HomeChrome() }
     val titleChrome = remember { HomeChrome() }
     val pageCrumb = remember { mutableStateOf<PageCrumb?>(null) }
-    // The header (and Home's picture) follows the page actually drawn, not the one just tapped: a page
-    // slow to compose the first time (Settings) left the previous page on screen under its header.
-    // The drawn page and the route under it (its crumb's "‹ where from"), taken when it reports in. A page
-    // leaving the screen while it still holds the header gives it back to the current one.
-    var shown by remember { mutableStateOf<Pair<NavBackStackEntry, String?>?>(null) }
-    val reportShown: (NavBackStackEntry, Boolean) -> Unit = { entry, arrived ->
-        if (arrived) {
-            shown = entry to navController.previousBackStackEntry?.destination?.route?.takeIf { entry == navController.currentBackStackEntry }
-        } else if (shown?.first == entry) {
-            shown = null
-        }
-    }
-    val shownPage = shown
-    val headerEntry = shownPage?.first ?: backStackEntry
-    val headerRoute = headerEntry?.destination?.route
+    // The header, backdrop, rail and content use the same navigation entry.
+    // Do not let a disposed or retained destination publish a second header state.
+    val headerEntry = backStackEntry
+    val headerRoute = currentRoute
     val onHome = headerRoute == MobileDestination.HOME.route
     val onTitlePage = isTitleRoute(headerRoute)
     val navLabels by settings.phoneNavLabels.collectAsStateWithLifecycle(true)
     val hideOnScroll by settings.phoneNavHideOnScroll.collectAsStateWithLifecycle(true)
     chrome.hideBottomOnScroll = hideOnScroll && !useRail
     // Each arrival starts with the header and the bar shown.
-    LaunchedEffect(currentRoute) { chrome.reset() }
+    LaunchedEffect(currentRoute, useRail) { chrome.reset() }
 
     // Say once per launch that the day's share of the shared metadata service is gone, rather than
     // letting posters and plots quietly stop appearing. It can happen on any screen, so it belongs
@@ -413,7 +451,7 @@ fun MobileShell(
         (MobileDestination.rail + MobileDestination.bottomBar).any { it.route == headerRoute }
     // About names itself with the wordmark: its header is the crumb alone.
     val titleRes = if (headerRoute == MobileDestination.HOME.route || headerRoute == MoreLeaf.ABOUT.route) null else pageTitleRes(headerRoute)
-    val previousRoute = if (shownPage != null) shownPage.second else navController.previousBackStackEntry?.destination?.route
+    val previousRoute = navController.previousBackStackEntry?.destination?.route
     // Downloads says where its files are instead of where it came from: its crumb is the storage line.
     // Search's crumb is the query and its count.
     val ownCrumb = topLevel || headerRoute == MobileDestination.DOWNLOADS.route || headerRoute == SEARCH_ROUTE_PATTERN
@@ -475,8 +513,7 @@ fun MobileShell(
     Box(
         modifier
             .fillMaxSize()
-            .stageBackground()
-            .nestedScroll(chrome.connection),
+            .stageBackground().nestedScroll(NavigationScroll),
     ) {
         // Home's and a title page's picture run under the camera strip to the screen's edge (held
         // sideways the strip is on a side); everything else keeps clear of it.
@@ -487,18 +524,18 @@ fun MobileShell(
         Box(
             if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         ) {
-        // ≥ 600 dp wide: the floating glass rail on the left, full height, with the header and the page
-        // beside it — compact on a phone held sideways, with the mark, Search and the avatar on a tablet.
-        val railRoom = if (useRail && !fullscreen) (if (compactRail) 70.dp else 84.dp) else 0.dp
+        val railRoom = if (useRail && !fullscreen) (if (!navLabels) 88.dp else 196.dp) else 0.dp
         if (useRail && !fullscreen) {
             StageRail(
                 destinations = destinations,
                 current = current,
-                compact = compactRail,
+                compact = false,
+                labels = navLabels,
                 profile = loadedProfiles.firstOrNull { it.id == activeId },
                 onClick = { navController.onNavClick(it, current, shellViewModel, sportsPlayback) },
                 onSearch = { navController.navigate(SEARCH_ROUTE) { launchSingleTop = true } },
                 onAvatar = { navController.navigate(MobileDestination.MORE.route) { launchSingleTop = true } },
+                onAvatarSwipe = swipeToNextProfile,
                 modifier = Modifier.align(Alignment.CenterStart),
             )
         }
@@ -515,8 +552,8 @@ fun MobileShell(
                     crumb = pageCrumb.value.takeIf { showCrumb && it?.entryId == headerEntry?.id },
                     backPill = onTitlePage,
                     // Sideways the title is 24 with its crumb beside it; a tablet's is 34.
-                    titleSize = if (!useRail) 28f else if (compactRail) 24f else 34f,
-                    inlineCrumb = useRail && compactRail,
+                    titleSize = if (useRail) 34f else 28f,
+                    inlineCrumb = false,
                 ) {
                     // More draws no cluster, nor does About; the other More pages keep only
                     // the avatar.
@@ -532,6 +569,7 @@ fun MobileShell(
                         onPlaylist = { if (playlists.size > 1) playlistSheet = true },
                         onSearch = { navController.navigate(SEARCH_ROUTE) { launchSingleTop = true } },
                         onAvatar = { navController.navigate(MobileDestination.MORE.route) { launchSingleTop = true } },
+                        onAvatarSwipe = swipeToNextProfile,
                         extra = {
                             // Home's Resume pill, while its hero is in view (the scrolled heading has
                             // no room beside it). It gives up width first, so at UI zoom 120 % the avatar
@@ -596,11 +634,12 @@ fun MobileShell(
                         LocalHomeChrome provides homeChrome,
                         LocalTitleChrome provides titleChrome,
                         LocalPageCrumb provides pageCrumb,
-                        LocalShownEntry provides reportShown,
                     ) {
                         MobileNavHost(
                             navController = navController,
                             scrollToTop = shellViewModel.scrollToTop,
+                            shell = shellViewModel,
+                            profiles = profilesViewModel,
                             onSwitchProfile = { choosingProfile = true },
                         )
                     }
@@ -640,6 +679,7 @@ fun MobileShell(
             }
         }
         }
+        NavigationMonitor(currentRoute?.let { tv.own.owntv.mobile.ui.nav.diagnosticScreen(it) }, fullscreen)
     }
 
     if (windowMenu) {
@@ -741,7 +781,7 @@ private fun ShellLayout(
                 ) { header() }
             },
             // Clipped, as the page panel used to clip it: a scrolled list must not draw up into the header.
-            { Box(Modifier.clipToBounds()) { content() } },
+            { Box(Modifier.clipToBounds().nestedScroll(chrome.connection)) { content() } },
             {
                 if (!fullscreen) Box(
                     Modifier.layout { measurable, constraints ->
@@ -817,6 +857,26 @@ private fun NavHostController.onNavClick(
     sportsPlayback: SportsPlayback,
 ) {
     when {
+        // Home is the graph's root: pop to the real root instead of restoring a
+        // saved tab stack (which can resurrect the More page over Home).
+        destination == MobileDestination.HOME -> {
+            if (currentDestination?.route == MobileDestination.HOME.route) {
+                shell.requestScrollToTop(destination.route)
+            } else if (!popBackStack(MobileDestination.HOME.route, inclusive = false)) {
+                navigate(MobileDestination.HOME.route) {
+                    popUpTo(graph.startDestinationId) { inclusive = false }
+                    launchSingleTop = true
+                }
+            }
+        }
+        // More is a hub, not a content tab. Return to the existing More entry when
+        // opening Recordings or Settings from it; otherwise open it afresh.
+        // Do not restore a saved tab stack, which can reopen the child page instead.
+        destination == MobileDestination.MORE -> {
+            if (!popBackStack(MobileDestination.MORE.route, inclusive = false)) {
+                navigate(MobileDestination.MORE.route) { launchSingleTop = true }
+            }
+        }
         // A film or a channel opened under this tab: back to the tab's own list first (only the list
         // itself scrolls to the top).
         // A film lit under Library but opened from Search is not on Library's stack: go to Library then.
@@ -846,3 +906,5 @@ fun NavHostController.navigateToTab(destination: MobileDestination) {
         restoreState = true
     }
 }
+
+internal fun showNavigationRail(widthDp: Int, heightDp: Int): Boolean = minOf(widthDp, heightDp) >= 600

@@ -1,5 +1,6 @@
 package tv.own.owntv.mobile.ui.screens.settings
 
+import tv.own.owntv.mobile.ui.components.MobileIcons
 import androidx.compose.runtime.setValue
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
@@ -47,23 +48,24 @@ import tv.own.owntv.mobile.ui.stage.stageText
 
 /**
  * Settings: the line "Hold a row to pin it to Quick" under the title, the search over every setting,
- * then the twelve groups as cards in two columns — icon, count, name and what the group holds. Searching
+ * then the twelve groups as cards in two columns — icon, name and what the group holds. Searching
  * lists every setting whose own name matches (names only), its path above it and its value beside.
  */
 @Composable
 fun SettingsScreen(
     onOpenRoute: (String) -> Unit,
     modifier: Modifier = Modifier,
-    vm: SettingsViewModel = koinViewModel(),
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val all = allGroupSections(vm)
-    val pins = rememberQuickPins(vm)
+    val groupPairs = remember { SettingsGroup.entries.chunked(2) }
     val hint = stringResource(R.string.settings_root_hint_mobile)
     ProvidePageCrumb { owner -> PageCrumb(accent = "", rest = null, chevron = false, owner = owner, styled = AnnotatedString(hint), onClick = {}) }
 
-    val results = settingsSearch(query, all)
-    val quickCount = quickRows(all, pins).size
+    // Opening the hub should never subscribe to every setting or build every sheet.
+    val results = if (query.isBlank()) emptyList() else {
+        val vm: SettingsViewModel = koinViewModel()
+        settingsSearch(query, allGroupSections(vm))
+    }
     SettingsStagePage(modifier) {
         item(key = "search") {
             StageSearchField(
@@ -93,30 +95,21 @@ fun SettingsScreen(
             }
             return@SettingsStagePage
         }
-        val counts = SettingsGroup.entries.associateWith { group ->
-            when (group) {
-                SettingsGroup.QUICK -> quickCount
-                // Profiles, not the Add row.
-                SettingsGroup.PROFILE -> all.getValue(group).sumOf { s -> s.items.count { it.key != "profile_add" } }
-                else -> all.getValue(group).sumOf { it.items.size }
-            }
-        }
-        SettingsGroup.entries.chunked(2).forEachIndexed { r, pair ->
+        groupPairs.forEachIndexed { r, pair ->
             item(key = "cards-$r") {
                 Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pair.forEach { group ->
-                        GroupCard(group, counts.getValue(group), Modifier.weight(1f)) { onOpenRoute(group.route) }
+                        GroupCard(group, Modifier.weight(1f)) { onOpenRoute(group.route) }
                     }
                 }
             }
         }
     }
-    QuickPinSheet(pins)
 }
 
-/** `.gcard`: 18 dp corners on ink 4.5%; the icon, the count at the top right, the name (13.5 / 800), what it holds. */
+/** `.gcard`: 18 dp corners on ink 4.5%; the icon, the chevron at the top right, the name (13.5 / 800), what it holds. */
 @Composable
-private fun GroupCard(group: SettingsGroup, count: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun GroupCard(group: SettingsGroup, modifier: Modifier, onClick: () -> Unit) {
     val palette = LocalStagePalette.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -138,7 +131,7 @@ private fun GroupCard(group: SettingsGroup, count: Int, modifier: Modifier, onCl
             Text(stringResource(group.titleRes), style = stageText(13.5f, 800), color = palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
             Text(stringResource(group.cardRes), style = stageText(10.5f, 500, lineHeight = 1.25f), color = palette.muted, modifier = Modifier.padding(top = 2.dp))
         }
-        Text(count.toString(), style = stageText(11f, 700), color = palette.dim, modifier = Modifier.align(Alignment.TopEnd))
+        StageIcon(tv.own.owntv.mobile.ui.components.MobileIcons.KeyboardArrowRight, 16.dp, palette.dim, Modifier.align(Alignment.TopEnd))
     }
 }
 
@@ -235,22 +228,51 @@ private val LEAF_ROWS: List<Pair<SettingsLeaf, Int>> = listOf(
 
 /** Quick: the pinned rows, in the pinned order, each drawn as it is on its own page. */
 @Composable
-private fun quickRows(all: Map<SettingsGroup, List<SettingSection>>, pins: QuickPins): List<SettingItem> {
+private fun quickRows(vm: SettingsViewModel, pins: QuickPins): List<SettingItem> {
+    val requested = remember(pins.keys) {
+        pins.keys.map { it to (QUICK_ALIASES[it] ?: it) }.distinctBy { it.second }
+    }
+    val groups = remember(requested) {
+        requested.filterNot { it.first in QUICK_WORDS }.map { quickGroup(it.second) }
+            .let { owners ->
+                // Keep compatibility with newly introduced keys until the index is updated.
+                if (null in owners) SettingsGroup.entries.filterNot { it == SettingsGroup.QUICK || it == SettingsGroup.PROFILE }
+                else owners.filterNotNull().distinct()
+            }
+    }
+    val all = allGroupSections(vm, groups)
     val home = all.entries.flatMap { (group, sections) -> sections.flatMap { it.items }.map { it.key to group } }.toMap()
     val byKey = all.values.flatten().flatMap { it.items }.associateBy { it.key }
-    val rows = pins.keys.map { stored -> stored to (QUICK_ALIASES[stored] ?: stored) }
-        .distinctBy { it.second }
-        .mapNotNull { (stored, key) ->
-            val row = byKey[key] ?: return@mapNotNull null
-            // The six Quick starts with keep Quick's own short words (the TV's); anything else pinned
-            // says where it lives, so a pin never loses its home.
+    val rows = requested.mapNotNull { (stored, key) ->
+        androidx.compose.runtime.key(key) {
             val words = QUICK_WORDS[stored]
             if (words != null) {
-                row.reworded(stringResource(words.first), stringResource(words.second))
+                val title = stringResource(words.first)
+                val line = stringResource(words.second)
+                val settings = vm.settings
+                when (stored) {
+                    "quick_live_preview" -> switchItem(key, MobileIcons.LiveTv, title, line, settings.livePreviewEnabled.pref(true)) {
+                        vm.edit { setLivePreviewEnabled(it) }
+                    }
+                    "quick_preview_sound" -> switchItem(key, MobileIcons.VolumeUp, title, line, settings.livePreviewAudio.pref(false)) {
+                        vm.edit { setLivePreviewAudio(it) }
+                    }
+                    "quick_check_update" -> switchItem(key, MobileIcons.Refresh, title, line, settings.updateCheckOnStart.pref(true)) {
+                        vm.edit { setUpdateCheckOnStart(it) }
+                    }
+                    else -> quickSwitch(vm, key, when (stored) {
+                        "quick_channel_numbers" -> MobileIcons.FormatListBulleted
+                        "quick_hdr" -> MobileIcons.WbSunny
+                        else -> MobileIcons.SkipNext
+                    }, words.first, words.second)
+                }
             } else {
-                row.reworded(row.title, home[key]?.let { stringResource(R.string.settings_pinned_from, stringResource(it.titleRes)) })
+                byKey[key]?.let { row ->
+                    row.reworded(row.title, home[key]?.let { stringResource(R.string.settings_pinned_from, stringResource(it.titleRes)) })
+                }
             }
         }
+    }
     pins.shown = rows.map { it.key }
     return rows
 }
@@ -271,15 +293,23 @@ private val QUICK_WORDS: Map<String, Pair<Int, Int>> = mapOf(
  */
 @Composable
 fun SettingsGroupScreen(group: SettingsGroup, modifier: Modifier = Modifier, vm: SettingsViewModel = koinViewModel()) {
+    val visit = tv.own.owntv.mobile.ui.shell.visitFor(androidx.lifecycle.compose.LocalLifecycleOwner.current)
+    val began = visit?.startSpan(group.name)
     val pins = rememberQuickPins(vm)
     val sections = if (group == SettingsGroup.QUICK) {
-        val rows = quickRows(allGroupSections(vm), pins)
+        val rows = quickRows(vm, pins)
         if (rows.isEmpty()) emptyList() else listOf(SettingSection(null, rows))
     } else {
         groupSections(group, vm)
     }
-    // Every row counts, Add a profile included ("Settings · 4 settings").
-    val count = sections.sumOf { it.items.size }
+    if (visit != null && began != null) {
+        visit.finishSpan(group.name, began)
+        androidx.compose.runtime.SideEffect { visit.groupPasses++ }
+    }
+    // Show counts on demand. The profile action is not an existing profile.
+    val count = sections.sumOf { section ->
+        if (group == SettingsGroup.PROFILE) section.items.count { it.key != "profile_add" } else section.items.size
+    }
     SettingsCrumb(pluralStringResource(R.plurals.settings_setting_count, count, count))
     val open = rememberOpenSheet()
     SettingsStagePage(modifier) {

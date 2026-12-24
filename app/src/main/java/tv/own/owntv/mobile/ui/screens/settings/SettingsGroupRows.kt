@@ -93,8 +93,16 @@ fun groupSections(group: SettingsGroup, vm: SettingsViewModel): List<SettingSect
 
 /** Every group's rows at once: the root's counts, Quick and the search read them all. */
 @Composable
-fun allGroupSections(vm: SettingsViewModel): Map<SettingsGroup, List<SettingSection>> =
-    SettingsGroup.entries.associateWith { androidx.compose.runtime.key(it) { groupSections(it, vm) } }
+fun allGroupSections(vm: SettingsViewModel, groups: Collection<SettingsGroup> = SettingsGroup.entries): Map<SettingsGroup, List<SettingSection>> =
+    groups.associateWith { group ->
+        androidx.compose.runtime.key(group) {
+            val visit = tv.own.owntv.mobile.ui.shell.visitFor(androidx.lifecycle.compose.LocalLifecycleOwner.current)
+            val began = visit?.startSpan(group.route)
+            val rows = groupSections(group, vm)
+            if (visit != null && began != null) visit.finishSpan(group.route, began)
+            rows
+        }
+    }
 
 /** A choice row: its value with ▾, a tap opens [StageChoiceSheet] with the group as the eyebrow. */
 @Composable
@@ -154,6 +162,11 @@ private fun sourcesSections(vm: SettingsViewModel): List<SettingSection> {
     val sources by vm.sources.collectAsStateWithLifecycle()
     val epgVm: EpgSourcesViewModel = koinViewModel()
     val feeds by epgVm.sources.collectAsStateWithLifecycle()
+    val visit = tv.own.owntv.mobile.ui.shell.visitFor(androidx.lifecycle.compose.LocalLifecycleOwner.current)
+    if (visit != null) {
+        if (sources.isNotEmpty() && visit.sources == null) visit.sources = visit.elapsed()
+        if (feeds.isNotEmpty() && visit.feeds == null) visit.feeds = visit.elapsed()
+    }
 
     val offset = s.epgOffsetMinutes.pref(0)
     val reminderMode = s.reminderMode.pref(SettingsRepository.ReminderMode.ASK)
@@ -598,14 +611,18 @@ private fun contentSections(vm: SettingsViewModel): List<SettingSection> {
 @Composable
 private fun appSections(vm: SettingsViewModel): List<SettingSection> {
     val g = SettingsGroup.APP
+    val rendering = tv.own.owntv.mobile.ui.shell.LocalNavigationPrefs.current
     val s = vm.settings
     val localeStore: LocaleStore = koinInject()
     val tag = localeStore.currentTag.pref("")
     val appIcon = s.appIcon.pref(tv.own.owntv.core.brand.AppIcon.DEFAULT)
     val brandAccent = s.brandAccentTriangle.pref(true)
+    val reuseLastProfile = s.tvReuseLastProfile.pref(false)
     val mode = vm.startupMode.pref(StartupMode.HOME)
     val channel = vm.startupChannel.pref(null)
     val updateOnStart = s.updateCheckOnStart.pref(true)
+    // Preview updates require explicit consent on this installation.
+    val includePrereleases = s.updateIncludePrereleases.pref(false)
     val proxy = s.proxyConfig.pref(tv.own.owntv.core.network.ProxyConfig())
     val verifyMpv = s.verifyMpvCertificates.pref(false)
     val dns = s.dnsConfig.pref(tv.own.owntv.core.network.DnsConfig())
@@ -630,6 +647,7 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
         SettingSection(
             stringResource(R.string.settings_app_group),
             listOf(
+                *performanceRows(rendering).toTypedArray(),
                 pageItem(
                     "tab_SPORTS", MobileIcons.Sports, stringResource(R.string.sports_title), stringResource(R.string.sports_leagues),
                     null, SettingsLeaf.SPORTS.route,
@@ -656,6 +674,10 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
                     { picked -> if (picked == StartupMode.SPECIFIC_CHANNEL) channelSheet = true else vm.setStartupMode(picked) },
                     valueText = if (mode == StartupMode.SPECIFIC_CHANNEL && channel != null) channel.name else stringResource(mode.startupLabel()),
                 ),
+                switchItem(
+                    "reuse_last_profile", MobileIcons.Home, stringResource(R.string.settings_reuse_last_profile),
+                    stringResource(R.string.settings_reuse_last_profile_description), reuseLastProfile,
+                ) { vm.edit { setTvReuseLastProfile(it) } },
                 SettingItem(
                     "settings_lock", MobileIcons.Lock, stringResource(R.string.settings_lock), stringResource(R.string.settings_line_settings_lock),
                     SettingValue.Opens(if (settingsLock.on) on else off),
@@ -676,6 +698,10 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
                     "update_startup", MobileIcons.Refresh, stringResource(R.string.settings_update_startup),
                     stringResource(R.string.settings_line_when_app_opens), updateOnStart,
                 ) { vm.edit { setUpdateCheckOnStart(it) } },
+                switchItem(
+                    "update_prereleases", MobileIcons.Refresh, stringResource(R.string.settings_update_prereleases),
+                    stringResource(R.string.settings_update_prereleases_description), includePrereleases,
+                ) { vm.edit { setUpdateIncludePrereleases(it) } },
             ),
         ),
         SettingSection(
@@ -688,6 +714,10 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
                 pageItem(
                     "tab_DNS", MobileIcons.Translate, stringResource(R.string.settings_dns), stringResource(R.string.settings_line_dns),
                     if (dns.enabled && dnsHost.isNotBlank()) dnsHost else if (dns.enabled) on else off, SettingsLeaf.DNS.route,
+                ),
+                pageItem(
+                    "tab_DISPATCHARR", MobileIcons.LiveTv, stringResource(R.string.dispatcharr_mobile_title),
+                    stringResource(R.string.dispatcharr_mobile_description), null, SettingsLeaf.DISPATCHARR.route,
                 ),
                 switchItem("verify_mpv_certificates", MobileIcons.Translate, stringResource(R.string.settings_verify_mpv_certificates), null, verifyMpv) {
                     vm.edit { setVerifyMpvCertificates(it) }
@@ -815,3 +845,35 @@ private fun StartupMode.startupLabel() = when (this) {
 @Composable
 internal fun overrideCountLabel(count: Int): String =
     if (count == 0) stringResource(R.string.common_off) else pluralStringResource(R.plurals.settings_live_preroll_overrides, count, count)
+
+private enum class PerformanceKey { RENDER_MODE, STAGED_TRANSITION, NAV_DIAGNOSTICS }
+
+@Composable
+private fun performanceRows(prefs: tv.own.owntv.mobile.ui.shell.NavigationPrefs?): List<SettingItem> {
+    val group = SettingsGroup.APP
+    val title = stringResource(R.string.navdiag_title)
+    return listOfNotNull(
+        prefs?.let {
+            choiceItem(
+                PerformanceKey.RENDER_MODE.name, MobileIcons.Tune, group,
+                stringResource(R.string.nav_preset), null, null,
+                tv.own.owntv.mobile.ui.shell.RenderMode.entries.map { mode ->
+                    SettingsChoice(mode, stringResource(mode.title), stringResource(mode.hint))
+                },
+                it.mode, tv.own.owntv.mobile.ui.shell.RenderMode.BALANCED, it::render,
+            )
+        },
+        prefs?.let { options ->
+            switchItem(
+                PerformanceKey.STAGED_TRANSITION.name, MobileIcons.Tune,
+                stringResource(R.string.nav_stage_tabs), stringResource(R.string.nav_stage_hint),
+                options.staged, options::stageTabs,
+            )
+        },
+        SettingItem(
+            PerformanceKey.NAV_DIAGNOSTICS.name, MobileIcons.Info, title,
+            value = SettingValue.Opens(null),
+            sheet = { dismiss -> tv.own.owntv.mobile.ui.shell.PerformanceControls(dismiss) },
+        ),
+    )
+}

@@ -1,6 +1,5 @@
 package tv.own.owntv.mobile
 
-import tv.own.owntv.mobile.ui.nav.windowWidthDp
 import android.Manifest
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
@@ -186,7 +185,7 @@ open class MainActivity : FragmentActivity() {
                         // Width, not device type: a phone in landscape and a tablet in split-screen
                         // are the same problem, and the configuration re-reads itself on every
                         // rotation and resize.
-                        MobileShell(windowWidthDp = windowWidthDp())
+                        MobileShell()
                         // The Settings PIN before a long-press change, when the Settings lock asks for it.
                         tv.own.owntv.mobile.ui.categorylock.MenuChangeGateHost()
                         // "Check TheIntroDB" from any long-press menu.
@@ -341,6 +340,11 @@ open class MainActivity : FragmentActivity() {
     private val askPermission: () -> Unit = { askForNotifications() }
 
     /** The permission hook holds this activity; let it go unless a newer activity has already set its own. */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        tv.own.owntv.mobile.ui.shell.navTouch(ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onDestroy() {
         if (tv.own.owntv.core.sports.MatchAlertHost.requestNotificationPermission === askPermission) {
             tv.own.owntv.core.sports.MatchAlertHost.requestNotificationPermission = null
