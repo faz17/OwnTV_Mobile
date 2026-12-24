@@ -124,6 +124,8 @@ fun SourcesSheet(
                                     account?.let { StageTag(it, modifier = Modifier.widthIn(max = 115.dp)) }
                                     quality?.resolution?.let { StageTag(it) }
                                     quality?.fps?.let { StageTag(stringResource(R.string.dispatcharr_source_fps, it)) }
+                                    quality?.codec?.let { StageTag(it) }
+                                    quality?.kbps?.let { StageTag(stringResource(R.string.dispatcharr_source_kbps, it)) }
                                 }
                             },
                             value = when {
