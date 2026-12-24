@@ -93,8 +93,8 @@ fun groupSections(group: SettingsGroup, vm: SettingsViewModel): List<SettingSect
 
 /** Every group's rows at once: the root's counts, Quick and the search read them all. */
 @Composable
-fun allGroupSections(vm: SettingsViewModel): Map<SettingsGroup, List<SettingSection>> =
-    SettingsGroup.entries.associateWith { group ->
+fun allGroupSections(vm: SettingsViewModel, groups: Collection<SettingsGroup> = SettingsGroup.entries): Map<SettingsGroup, List<SettingSection>> =
+    groups.associateWith { group ->
         androidx.compose.runtime.key(group) {
             val visit = tv.own.owntv.mobile.ui.shell.visitFor(androidx.lifecycle.compose.LocalLifecycleOwner.current)
             val began = visit?.startSpan(group.route)

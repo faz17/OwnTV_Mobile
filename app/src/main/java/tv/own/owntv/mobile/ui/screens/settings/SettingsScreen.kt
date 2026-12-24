@@ -1,5 +1,6 @@
 package tv.own.owntv.mobile.ui.screens.settings
 
+import tv.own.owntv.mobile.ui.components.MobileIcons
 import androidx.compose.runtime.setValue
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
@@ -56,6 +57,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    val groupPairs = remember { SettingsGroup.entries.chunked(2) }
     val hint = stringResource(R.string.settings_root_hint_mobile)
     ProvidePageCrumb { owner -> PageCrumb(accent = "", rest = null, chevron = false, owner = owner, styled = AnnotatedString(hint), onClick = {}) }
 
@@ -93,7 +95,7 @@ fun SettingsScreen(
             }
             return@SettingsStagePage
         }
-        SettingsGroup.entries.chunked(2).forEachIndexed { r, pair ->
+        groupPairs.forEachIndexed { r, pair ->
             item(key = "cards-$r") {
                 Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pair.forEach { group ->
@@ -226,22 +228,51 @@ private val LEAF_ROWS: List<Pair<SettingsLeaf, Int>> = listOf(
 
 /** Quick: the pinned rows, in the pinned order, each drawn as it is on its own page. */
 @Composable
-private fun quickRows(all: Map<SettingsGroup, List<SettingSection>>, pins: QuickPins): List<SettingItem> {
+private fun quickRows(vm: SettingsViewModel, pins: QuickPins): List<SettingItem> {
+    val requested = remember(pins.keys) {
+        pins.keys.map { it to (QUICK_ALIASES[it] ?: it) }.distinctBy { it.second }
+    }
+    val groups = remember(requested) {
+        requested.filterNot { it.first in QUICK_WORDS }.map { quickGroup(it.second) }
+            .let { owners ->
+                // Keep compatibility with newly introduced keys until the index is updated.
+                if (null in owners) SettingsGroup.entries.filterNot { it == SettingsGroup.QUICK || it == SettingsGroup.PROFILE }
+                else owners.filterNotNull().distinct()
+            }
+    }
+    val all = allGroupSections(vm, groups)
     val home = all.entries.flatMap { (group, sections) -> sections.flatMap { it.items }.map { it.key to group } }.toMap()
     val byKey = all.values.flatten().flatMap { it.items }.associateBy { it.key }
-    val rows = pins.keys.map { stored -> stored to (QUICK_ALIASES[stored] ?: stored) }
-        .distinctBy { it.second }
-        .mapNotNull { (stored, key) ->
-            val row = byKey[key] ?: return@mapNotNull null
-            // The six Quick starts with keep Quick's own short words (the TV's); anything else pinned
-            // says where it lives, so a pin never loses its home.
+    val rows = requested.mapNotNull { (stored, key) ->
+        androidx.compose.runtime.key(key) {
             val words = QUICK_WORDS[stored]
             if (words != null) {
-                row.reworded(stringResource(words.first), stringResource(words.second))
+                val title = stringResource(words.first)
+                val line = stringResource(words.second)
+                val settings = vm.settings
+                when (stored) {
+                    "quick_live_preview" -> switchItem(key, MobileIcons.LiveTv, title, line, settings.livePreviewEnabled.pref(true)) {
+                        vm.edit { setLivePreviewEnabled(it) }
+                    }
+                    "quick_preview_sound" -> switchItem(key, MobileIcons.VolumeUp, title, line, settings.livePreviewAudio.pref(false)) {
+                        vm.edit { setLivePreviewAudio(it) }
+                    }
+                    "quick_check_update" -> switchItem(key, MobileIcons.Refresh, title, line, settings.updateCheckOnStart.pref(true)) {
+                        vm.edit { setUpdateCheckOnStart(it) }
+                    }
+                    else -> quickSwitch(vm, key, when (stored) {
+                        "quick_channel_numbers" -> MobileIcons.FormatListBulleted
+                        "quick_hdr" -> MobileIcons.WbSunny
+                        else -> MobileIcons.SkipNext
+                    }, words.first, words.second)
+                }
             } else {
-                row.reworded(row.title, home[key]?.let { stringResource(R.string.settings_pinned_from, stringResource(it.titleRes)) })
+                byKey[key]?.let { row ->
+                    row.reworded(row.title, home[key]?.let { stringResource(R.string.settings_pinned_from, stringResource(it.titleRes)) })
+                }
             }
         }
+    }
     pins.shown = rows.map { it.key }
     return rows
 }
@@ -266,7 +297,7 @@ fun SettingsGroupScreen(group: SettingsGroup, modifier: Modifier = Modifier, vm:
     val began = visit?.startSpan(group.name)
     val pins = rememberQuickPins(vm)
     val sections = if (group == SettingsGroup.QUICK) {
-        val rows = quickRows(allGroupSections(vm), pins)
+        val rows = quickRows(vm, pins)
         if (rows.isEmpty()) emptyList() else listOf(SettingSection(null, rows))
     } else {
         groupSections(group, vm)

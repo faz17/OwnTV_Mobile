@@ -87,6 +87,7 @@ fun MobileNavHost(
             if (navController.currentDestination?.route == PLAYER_ROUTE) navController.popBackStack()
         }
     }
+    val gateModel = org.koin.androidx.compose.koinViewModel<tv.own.owntv.mobile.ui.categorylock.SettingsPinViewModel>()
     val pinSession: tv.own.owntv.mobile.ui.categorylock.SettingsPinSession = koinInject()
     androidx.compose.runtime.LaunchedEffect(navController, pinSession) {
         navController.currentBackStackEntryFlow.collect { entry ->
@@ -195,7 +196,7 @@ fun MobileNavHost(
                             },
                             onPlay = { navController.navigate(PLAYER_ROUTE) },
                         )
-                    MobileDestination.SETTINGS -> tv.own.owntv.mobile.ui.categorylock.SettingsPinGate(leaveGuarded) {
+                    MobileDestination.SETTINGS -> tv.own.owntv.mobile.ui.categorylock.SettingsPinGate(leaveGuarded, gateModel, profiles.activeProfileId) {
                         SettingsScreen(onOpenRoute = { navController.navigate(it) })
                     }
                 }
@@ -308,14 +309,14 @@ fun MobileNavHost(
         val openRoute: (String) -> Unit = { navController.navigate(it) { launchSingleTop = true } }
         SettingsGroup.entries.forEach { group ->
             page(group.route) {
-                tv.own.owntv.mobile.ui.categorylock.SettingsPinGate(leaveGuarded) {
+                tv.own.owntv.mobile.ui.categorylock.SettingsPinGate(leaveGuarded, gateModel, profiles.activeProfileId) {
                     CompositionLocalProvider(LocalSettingsNav provides openRoute) { SettingsGroupScreen(group) }
                 }
             }
         }
         SettingsLeaf.entries.forEach { leaf ->
             page(leaf.route) {
-                tv.own.owntv.mobile.ui.categorylock.SettingsPinGate(leaveGuarded) {
+                tv.own.owntv.mobile.ui.categorylock.SettingsPinGate(leaveGuarded, gateModel, profiles.activeProfileId) {
                     CompositionLocalProvider(LocalSettingsNav provides openRoute) {
                         SettingsLeafPage(leaf, onSetup = { navController.navigate(setupRoute(it)) })
                     }
@@ -327,7 +328,7 @@ fun MobileNavHost(
         MoreLeaf.entries.forEach { leaf ->
             page(leaf.route) {
                 // Backup & Restore and Local sync can restore or copy settings: the Settings PIN guards them too.
-                tv.own.owntv.mobile.ui.categorylock.SettingsPinGate(leaveGuarded, enabled = leaf in PIN_GUARDED_MORE) {
+                tv.own.owntv.mobile.ui.categorylock.SettingsPinGate(leaveGuarded, gateModel, profiles.activeProfileId, enabled = leaf in PIN_GUARDED_MORE) {
                     CompositionLocalProvider(LocalNavAnimatedScope provides this) {
                         MoreLeafPage(
                             leaf = leaf,
