@@ -2,7 +2,6 @@ package tv.own.owntv.mobile.ui.nav
 
 import android.net.Uri
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import tv.own.owntv.mobile.ui.theme.LocalMobileMotion
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -67,6 +66,8 @@ import tv.own.owntv.mobile.ui.shell.navigateToTab
 fun MobileNavHost(
     navController: NavHostController,
     scrollToTop: SharedFlow<String>,
+    shell: tv.own.owntv.mobile.ui.shell.ShellViewModel,
+    profiles: tv.own.owntv.mobile.ui.profiles.ProfilesViewModel,
     onSwitchProfile: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -101,8 +102,10 @@ fun MobileNavHost(
         }
     }
     val motion = LocalMobileMotion.current
-    val arrive = if (tv.own.owntv.mobile.ui.shell.LocalRenderMode.current == tv.own.owntv.mobile.ui.shell.RenderMode.FAST) EnterTransition.None else fadeIn(motion.fast(), initialAlpha = 0.68f) +
-        slideInVertically(motion.spatial()) { height -> height / 55 }
+    // Keep page geometry fixed while the first lists are measured.
+    val arrive = androidx.compose.runtime.remember(motion) {
+        if (motion.instant) EnterTransition.None else fadeIn(motion.spatial(), initialAlpha = 0.78f)
+    }
     NavHost(
         navController = navController,
         startDestination = MobileDestination.HOME.route,
@@ -126,6 +129,8 @@ fun MobileNavHost(
                 CompositionLocalProvider(LocalNavAnimatedScope provides this) {
                 when (destination) {
                     MobileDestination.MORE -> MoreScreen(
+                        shell = shell,
+                        profilesVm = profiles,
                         scrollToTop = scrollToTop,
                         // A plain push, NOT `navigateToTab`. Downloads and Settings are reached only
                         // from here, and switching to them as tabs popped More off the back stack —
@@ -395,6 +400,10 @@ private fun isPinGuardedRoute(route: String?): Boolean =
         route == MobileDestination.SETTINGS.route || route.startsWith("${MobileDestination.SETTINGS.route}/") ||
             PIN_GUARDED_MORE.any { it.route == route }
         )
+
+// Only navigation patterns registered in the graph, never actual argument values.
+internal fun diagnosticScreen(pattern: String): String =
+    MobileDestination.entries.firstOrNull { it.route == pattern }?.name ?: pattern
 
 private val browsingTabs: Set<String?> = setOf(
     MobileDestination.HOME.route, MobileDestination.LIVE.route, MobileDestination.GUIDE.route,

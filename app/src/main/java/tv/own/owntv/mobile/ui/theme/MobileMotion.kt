@@ -32,6 +32,7 @@ class MobileMotion(level: AnimationLevel, private val mode: tv.own.owntv.mobile.
     private val balanced = mode == tv.own.owntv.mobile.ui.shell.RenderMode.BALANCED
 
     private val off = level == AnimationLevel.OFF
+    internal val instant: Boolean get() = off || fastMode
 
     /** A pane arriving, a sheet settling, an element travelling from one screen to the next. */
     fun <T> spatial(): FiniteAnimationSpec<T> =

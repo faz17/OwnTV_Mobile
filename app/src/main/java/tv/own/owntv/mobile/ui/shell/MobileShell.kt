@@ -638,6 +638,8 @@ fun MobileShell(
                         MobileNavHost(
                             navController = navController,
                             scrollToTop = shellViewModel.scrollToTop,
+                            shell = shellViewModel,
+                            profiles = profilesViewModel,
                             onSwitchProfile = { choosingProfile = true },
                         )
                     }
@@ -677,9 +679,7 @@ fun MobileShell(
             }
         }
         }
-        NavigationMonitor(currentRoute?.let { route ->
-            MobileDestination.entries.firstOrNull { it.route == route }?.name
-        } ?: current?.name, fullscreen)
+        NavigationMonitor(currentRoute?.let { tv.own.owntv.mobile.ui.nav.diagnosticScreen(it) }, fullscreen)
     }
 
     if (windowMenu) {

@@ -82,12 +82,12 @@ fun MoreScreen(
     profilesVm: ProfilesViewModel = koinViewModel(),
     shell: ShellViewModel = koinViewModel(),
 ) {
-    val favorites by counts.favorites.collectAsStateWithLifecycle()
-    val history by counts.history.collectAsStateWithLifecycle()
-    val pinned by counts.pinnedCount.collectAsStateWithLifecycle()
-    val running by counts.runningDownloads.collectAsStateWithLifecycle()
-    val lastBackup by counts.lastBackup.collectAsStateWithLifecycle()
-    val syncOn by counts.syncOn.collectAsStateWithLifecycle()
+    val favorites by counts.favorites.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val history by counts.history.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val pinned by counts.pinnedCount.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val running by counts.runningDownloads.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val lastBackup by counts.lastBackup.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
+    val syncOn by counts.syncOn.collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.RESUMED)
     val profiles by profilesVm.profiles.collectAsStateWithLifecycle()
     val activeId by profilesVm.activeProfileId.collectAsStateWithLifecycle()
     val playlists by shell.playlists.collectAsStateWithLifecycle()
@@ -99,7 +99,9 @@ fun MoreScreen(
     val context = LocalContext.current
     var logVersion by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) { logVersion++; onPauseOrDispose { } }
-    val logCount by produceState(0, logVersion) { value = withContext(Dispatchers.IO) { PlaybackErrorLog.read(context).size } }
+    val logCount by produceState(0, logVersion) {
+        if (logVersion > 0) value = withContext(Dispatchers.IO) { PlaybackErrorLog.read(context).size }
+    }
 
     val listState = rememberLazyListState()
     listState.ObeyScrollToTop(route = MobileDestination.MORE.route, scrollToTop = scrollToTop)
