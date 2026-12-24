@@ -255,7 +255,9 @@ internal fun BoxScope.NavigationMonitor(section: String?, fullscreen: Boolean) {
         }
     }
     val mode = LocalRenderMode.current
-    DisposableEffect(section, s, view, mode) {
+    val staged = LocalNavigationPrefs.current?.staged == true
+    DisposableEffect(section, s, view, mode, staged) {
+        currentVisit?.staged = staged
         s.enter(section, view.display?.refreshRate ?: 60f, mode)
         onDispose { }
     }
@@ -332,6 +334,7 @@ internal fun PerformanceControls(dismiss: () -> Unit) {
 /** Bounded, per-visit observations. Only registered route patterns and enum names leave the device. */
 internal class NavVisit(val route: String, val owner: Int, val released: Long?) {
     val start = SystemClock.uptimeMillis()
+    var staged: Boolean? = null
     var waiting = false
     var submitted = false
     var commit: Long? = null
@@ -379,6 +382,7 @@ internal class NavVisit(val route: String, val owner: Int, val released: Long?) 
         }
         appendLine()
         field(R.string.nd_visit, route)
+        field(R.string.nav_stage_tabs, staged)
         field(R.string.nd_release, released?.let { start - it })
         field(R.string.nd_commit, commit)
         field(R.string.nd_total, released?.let { up -> commit?.let { start - up + it } })

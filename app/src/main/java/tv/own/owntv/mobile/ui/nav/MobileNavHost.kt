@@ -104,9 +104,18 @@ fun MobileNavHost(
         }
     }
     val motion = LocalMobileMotion.current
+    val staged = tv.own.owntv.mobile.ui.shell.LocalNavigationPrefs.current?.staged == true
+    val history = androidx.compose.runtime.remember(navController) { TabHistory() }
+    androidx.compose.runtime.DisposableEffect(navController, history) {
+        val listener = androidx.navigation.NavController.OnDestinationChangedListener { controller, destination, _ ->
+            history.enter(controller.currentBackStackEntry, destination.route)
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
+    }
     // Keep page geometry fixed while the first lists are measured.
-    val arrive = androidx.compose.runtime.remember(motion) {
-        if (motion.instant) EnterTransition.None else fadeIn(motion.spatial(), initialAlpha = 0.78f)
+    val arrive = androidx.compose.runtime.remember(motion, staged) {
+        if (motion.instant || staged) EnterTransition.None else fadeIn(motion.spatial(), initialAlpha = 0.78f)
     }
     NavHost(
         navController = navController,
@@ -127,7 +136,8 @@ fun MobileNavHost(
         sizeTransform = null,
     ) {
         MobileDestination.entries.forEach { destination ->
-            page(destination.route) {
+            page(destination.route) { entry ->
+                StagedTab(history, entry) {
                 CompositionLocalProvider(LocalNavAnimatedScope provides this) {
                 when (destination) {
                     MobileDestination.MORE -> MoreScreen(
@@ -199,6 +209,7 @@ fun MobileNavHost(
                     MobileDestination.SETTINGS -> tv.own.owntv.mobile.ui.categorylock.SettingsPinGate(leaveGuarded, gateModel, profiles.activeProfileId) {
                         SettingsScreen(onOpenRoute = { navController.navigate(it) })
                     }
+                }
                 }
                 }
             }
@@ -417,7 +428,7 @@ private fun isPinGuardedRoute(route: String?): Boolean =
 internal fun diagnosticScreen(pattern: String): String =
     MobileDestination.entries.firstOrNull { it.route == pattern }?.name ?: pattern
 
-private val browsingTabs: Set<String?> = setOf(
+internal val browsingTabs: Set<String?> = setOf(
     MobileDestination.HOME.route, MobileDestination.LIVE.route, MobileDestination.GUIDE.route,
     MobileDestination.LIBRARY.route, MobileDestination.MOVIES.route, MobileDestination.SERIES.route,
     MobileDestination.SPORTS.route, MobileDestination.MORE.route, MobileDestination.FILES.route,

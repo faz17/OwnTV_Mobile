@@ -9,12 +9,20 @@ enum class RenderMode(val title: Int, val hint: Int) {
     BALANCED(R.string.nav_balanced, R.string.nav_balanced_info),
     FAST(R.string.nav_fast, R.string.nav_fast_info)
 }
-private enum class PreferenceKey { NAVIGATION, RENDER }
+private enum class PreferenceKey { NAVIGATION, RENDER, STAGED }
 
 internal class NavigationPrefs(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PreferenceKey.NAVIGATION.name, Context.MODE_PRIVATE)
     var mode by mutableStateOf(RenderMode.entries.firstOrNull { it.name == prefs.getString(PreferenceKey.RENDER.name, null) } ?: RenderMode.BALANCED)
         private set
+
+    var staged by mutableStateOf(prefs.getBoolean(PreferenceKey.STAGED.name, true))
+        private set
+
+    fun stageTabs(value: Boolean) {
+        staged = value
+        prefs.edit().putBoolean(PreferenceKey.STAGED.name, value).apply()
+    }
 
     fun render(value: RenderMode) {
         mode = value

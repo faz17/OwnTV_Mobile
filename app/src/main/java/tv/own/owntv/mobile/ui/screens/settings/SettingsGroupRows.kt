@@ -846,7 +846,7 @@ private fun StartupMode.startupLabel() = when (this) {
 internal fun overrideCountLabel(count: Int): String =
     if (count == 0) stringResource(R.string.common_off) else pluralStringResource(R.plurals.settings_live_preroll_overrides, count, count)
 
-private enum class PerformanceKey { RENDER_MODE, NAV_DIAGNOSTICS }
+private enum class PerformanceKey { RENDER_MODE, STAGED_TRANSITION, NAV_DIAGNOSTICS }
 
 @Composable
 private fun performanceRows(prefs: tv.own.owntv.mobile.ui.shell.NavigationPrefs?): List<SettingItem> {
@@ -861,6 +861,13 @@ private fun performanceRows(prefs: tv.own.owntv.mobile.ui.shell.NavigationPrefs?
                     SettingsChoice(mode, stringResource(mode.title), stringResource(mode.hint))
                 },
                 it.mode, tv.own.owntv.mobile.ui.shell.RenderMode.BALANCED, it::render,
+            )
+        },
+        prefs?.let { options ->
+            switchItem(
+                PerformanceKey.STAGED_TRANSITION.name, MobileIcons.Tune,
+                stringResource(R.string.nav_stage_tabs), stringResource(R.string.nav_stage_hint),
+                options.staged, options::stageTabs,
             )
         },
         SettingItem(

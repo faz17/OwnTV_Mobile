@@ -57,4 +57,6 @@
     <string name="nd_peaks">Picchi durante la visita, ritardo / animazione / layout / disegno (ms)</string>
     <string name="nd_spans">Composizione, chiamate / ms totali / ms massimi (tempi annidati sovrapposti)</string>
     <string name="nd_stack">Campione del thread principale dopo almeno 80 ms senza risposta</string>
+    <string name="nav_stage_tabs">Transizione sperimentale</string>
+    <string name="nav_stage_hint">Avvia la dissolvenza dopo il primo disegno della scheda. Disattiva per la transizione classica. Richiede animazioni attive e modalità Bilanciata o Qualità.</string>
 </resources>

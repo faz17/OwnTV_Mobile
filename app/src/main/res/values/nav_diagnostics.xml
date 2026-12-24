@@ -57,4 +57,6 @@
     <string name="nd_peaks">Peaks during visit, delay / animation / layout / draw (ms)</string>
     <string name="nd_spans">Composition scopes, calls / total ms / max ms (nested times overlap)</string>
     <string name="nd_stack">Main thread sample after at least 80 ms without response</string>
+    <string name="nav_stage_tabs">Experimental transition</string>
+    <string name="nav_stage_hint">Start the fade after the first tab draw. Turn off for classic transitions. Requires animations and Balanced or Quality mode.</string>
 </resources>
