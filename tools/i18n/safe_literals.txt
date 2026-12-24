@@ -1101,3 +1101,5 @@
 1	technical	app/src/main/java/tv/own/owntv/mobile/ui/stage/StageRows.kt	•
 2	empty	app/src/main/java/tv/own/owntv/mobile/ui/theme/MobileColors.kt	\0
 4	empty	app/src/main/java/tv/own/owntv/mobile/ui/theme/MobileTheme.kt	\0
+1	technical	app/src/main/java/tv/own/owntv/mobile/ui/player/SourceQuality.kt	resolution
+1	technical	app/src/main/java/tv/own/owntv/mobile/ui/player/SourceQuality.kt	source_fps

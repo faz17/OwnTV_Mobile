@@ -100,6 +100,8 @@ fun SourcesSheet(
                 }
                 if (remoteStreams != null) {
                     items(remoteStreams.streams, key = { "dispatcharr_${it.id}" }) { source ->
+                        val quality = remember(source.streamStats) { sourceQuality(source.streamStats) }
+                        val account = source.providerAccountName?.takeIf { it.isNotBlank() }
                         val active = source.id == remoteStreams.activeStreamId
                         StageMenuItem(
                             source.name,
@@ -116,8 +118,13 @@ fun SourcesSheet(
                                 }
                             },
                             icon = MobileIcons.LiveTv,
-                            inlineTag = source.providerAccountName?.takeIf { it.isNotBlank() }?.let { accountName ->
-                                { StageTag(accountName, modifier = Modifier.widthIn(max = 115.dp)) }
+                            wrapInlineTag = quality != null,
+                            inlineTag = if (account == null && quality == null) null else {
+                                {
+                                    account?.let { StageTag(it, modifier = Modifier.widthIn(max = 115.dp)) }
+                                    quality?.resolution?.let { StageTag(it) }
+                                    quality?.fps?.let { StageTag(stringResource(R.string.dispatcharr_source_fps, it)) }
+                                }
                             },
                             value = when {
                                 switching == source.id -> stringResource(R.string.dispatcharr_mobile_switching)

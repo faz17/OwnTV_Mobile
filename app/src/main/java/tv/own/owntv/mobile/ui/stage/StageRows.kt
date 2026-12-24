@@ -269,6 +269,7 @@ fun StageSheetHeader(
  * sheet, with a 10 dp gap). [mark] ends a category row (`.pm` after the count).
  */
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 fun StageMenuItem(
     label: String,
     onClick: () -> Unit,
@@ -291,6 +292,7 @@ fun StageMenuItem(
     /** More's rows are 48 high and end in a dim 13 dp chevron. */
     height: Dp = 46.dp,
     chevron: Boolean = false,
+    wrapInlineTag: Boolean = false,
 ) {
     val palette = LocalStagePalette.current
     val accent = stageAccent
@@ -309,7 +311,7 @@ fun StageMenuItem(
     Row(
         modifier
             .fillMaxWidth()
-            .height(height)
+            .then(if (wrapInlineTag) Modifier.heightIn(min = height).padding(vertical = 5.dp) else Modifier.height(height))
             // Not available here (no trailer, not in history): the whole row at 45%.
             .then(if (enabled) Modifier else Modifier.alpha(0.45f))
             .clip(shape)
@@ -323,7 +325,22 @@ fun StageMenuItem(
             leading != null -> leading()
             icon != null -> StageIcon(icon, 18.dp, iconTint)
         }
-        if (inlineTag != null) {
+        if (inlineTag != null && wrapInlineTag) {
+            androidx.compose.foundation.layout.FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    label,
+                    style = stageText(14.5f, 600),
+                    color = fg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                inlineTag()
+            }
+        } else if (inlineTag != null) {
             // Keep name and badge together at the beginning; the trailing check remains at right.
             Row(
                 modifier = Modifier.weight(1f),
