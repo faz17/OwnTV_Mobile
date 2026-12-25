@@ -136,6 +136,8 @@ than growing.
   use it, because there is no picture for a window to hold.
 - **Sound only** — drops the video decoder and keeps the audio, with artwork and a sleep timer. It
   can arm itself when the screen goes off or on mobile data, and remembers the choice per channel.
+  A channel remembered that way plays in the docked bar, never on a black full screen, and it stays
+  sound only when the other engine has to take over.
 - **Background playback** — a `mediaPlayback` foreground service hung on core's `PlaybackSession`
   token, so the lock screen, the notification and the media buttons are the session's own rather than
   a second copy that can disagree with it. Rewind and fast-forward use the configured Seek step.

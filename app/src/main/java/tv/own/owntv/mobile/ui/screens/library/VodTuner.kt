@@ -606,16 +606,19 @@ class VodTuner(
     private suspend fun savedPositionMs(profileId: Long, mediaType: MediaType, itemId: Long): Long =
         withContext(Dispatchers.IO) { progressDao.get(profileId, mediaType, itemId)?.positionMs ?: 0L }
 
-    /** Stop playing altogether — the mini player's close button, and nothing else. */
+    /**
+     * Stop playing altogether. Everything has stopped when this returns and only the resume position is
+     * written afterwards: waiting for a busy database first would let the stop land on whatever was
+     * started in the meantime.
+     */
     fun stop() {
-        scope.launch {
-            saveProgress()
-            clearPlaying()
-            cast.release(this@VodTuner)
-            session.attach(null)
-            PlaybackService.stop(context)
-            player.stop()
-        }
+        val progress = currentProgress()
+        clearPlaying()
+        cast.release(this)
+        session.attach(null)
+        PlaybackService.stop(context)
+        player.stop()
+        if (progress != null) scope.launch { save(progress) }
     }
 
     override val castPositionMs: Long get() = player.position.value
@@ -640,10 +643,15 @@ class VodTuner(
         }
     }
 
-    /** Write the resume position now — on the timer, when another item starts, and when the user stops. */
-    suspend fun saveProgress() {
-        val current = _playing.value ?: return
-        if (current.itemId == LOCAL_FILE_ITEM_ID) return
+    /** Write the resume position now — on the timer and when another item starts. */
+    private suspend fun saveProgress() {
+        currentProgress()?.let { save(it) }
+    }
+
+    /** How far the item playing has got, or null when it has nothing worth resuming. */
+    private fun currentProgress(): PlaybackProgressEntity? {
+        val current = _playing.value ?: return null
+        if (current.itemId == LOCAL_FILE_ITEM_ID) return null
         // Whichever engine actually has the film. Casting for an hour and coming back to a resume
         // position of zero would be the same bug as never writing one at all.
         val remote = cast.engine.value
@@ -651,21 +659,19 @@ class VodTuner(
         // The end credits count as finished — on this phone's player only: a cast receiver's position
         // is not the one the skip times were matched to.
         val position = remote?.position?.value ?: skip.savedPosition(player.position.value, duration)
-        if (position <= 0 || duration <= 0) return
-        if (currentProfileId() != playingProfileId) return
-        runCatching {
-            withContext(Dispatchers.IO) {
-                progressDao.save(
-                    PlaybackProgressEntity(
-                        profileId = playingProfileId,
-                        mediaType = current.mediaType,
-                        itemId = current.itemId,
-                        positionMs = position,
-                        durationMs = duration,
-                    ),
-                )
-            }
-        }
+        if (position <= 0 || duration <= 0) return null
+        return PlaybackProgressEntity(
+            profileId = playingProfileId,
+            mediaType = current.mediaType,
+            itemId = current.itemId,
+            positionMs = position,
+            durationMs = duration,
+        )
+    }
+
+    private suspend fun save(progress: PlaybackProgressEntity) {
+        if (currentProfileId() != progress.profileId) return
+        runCatching { withContext(Dispatchers.IO) { progressDao.save(progress) } }
     }
 
     /** [onCast] = the receiver took it, so none of the local engine's housekeeping applies and the

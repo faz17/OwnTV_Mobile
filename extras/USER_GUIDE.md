@@ -323,6 +323,9 @@ channel's choice.
 **ExoPlayer, then mpv** (default) · **mpv, then ExoPlayer** · **ExoPlayer only** · **mpv only**, with
 a **per playlist** override below it.
 
+**RTSP, RTMP, UDP and RTP addresses always play on mpv**, whatever is chosen here: ExoPlayer cannot open
+them.
+
 > **A channel that won't play is worked through every combination** — each engine on each stream
 > format, up to four, each tried once. Then it stops and tells you.
 > **Give up on a channel after** (Settings → Live TV) bounds how long that may take, and
@@ -674,7 +677,8 @@ window, over other apps, with skip and play/pause buttons. Turn it off in
 **Where:** the headphones button in the player, or the floating window's menu
 Keeps the sound, drops the picture — the phone's biggest battery and data saving. It can switch
 itself on **when the screen goes off** or **on mobile data**, and it remembers your choice per
-channel. A **sleep timer** lives in the same menu — and on the full-screen player bar.
+channel. A channel that starts this way plays in the docked bar instead of full screen; open it from
+there to see the picture. A **sleep timer** lives in the same menu — and on the full-screen player bar.
 
 ---
 

@@ -846,8 +846,17 @@ class LiveTuner(
         // live channel: a channel the user had put into sound-only opened with its picture again,
         // and "Sound only on mobile data" quietly did nothing at all.
         val playing = currentEngine
-        if (remembered || onData) playing.enterAudioOnly() else playing.exitAudioOnly()
+        val soundOnly = remembered || onData
+        if (soundOnly) playing.enterAudioOnly() else playing.exitAudioOnly()
+        startsSoundOnly.value = soundOnly
     }
+
+    /**
+     * The channel just opened starts without its picture ([applyAudioOnlyDefault]). Full screen always
+     * shows a picture, so the player page answers this by leaving for the docked bar, as its own Sound
+     * only button does; it clears the flag when it has.
+     */
+    val startsSoundOnly = MutableStateFlow(false)
 
     /**
      * Turn the picture off or back on, and remember the choice for this channel when the user asked
@@ -1205,6 +1214,7 @@ class LiveTuner(
         _previewing.value = false
         previewChannel = null
         lastCatchup = null
+        startsSoundOnly.value = false
         _channel.value = null
         _nowNext.value = null
         _timelineProgrammes.value = emptyList()

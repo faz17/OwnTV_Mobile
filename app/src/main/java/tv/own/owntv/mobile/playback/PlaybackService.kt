@@ -127,6 +127,10 @@ class PlaybackService : Service() {
                 castingTo = remote?.let { cast.deviceName.value },
             )
             startForeground(build(shown))
+            if (stopGate.inForeground()) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
         }
         val step = engine.seekStepMs.value
         when (intent?.action) {
@@ -296,6 +300,8 @@ class PlaybackService : Service() {
     }
 
     companion object {
+        private val stopGate = ForegroundStopGate()
+
         private const val CHANNEL_ID = "owntv_playback"
         private const val NOTIFICATION_ID = 4301
 
@@ -311,10 +317,13 @@ class PlaybackService : Service() {
         fun start(context: Context) {
             runCatching {
                 context.startForegroundService(Intent(context, PlaybackService::class.java))
+                stopGate.startRequested()
             }
         }
 
+        /** Called when playback ends. A service still on its way to the foreground stops once it is there. */
         fun stop(context: Context) {
+            if (!stopGate.mayStopNow()) return
             runCatching { context.stopService(Intent(context, PlaybackService::class.java)) }
         }
     }

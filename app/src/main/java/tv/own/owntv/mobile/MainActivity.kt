@@ -134,7 +134,9 @@ open class MainActivity : FragmentActivity() {
         askForNotifications()
         // Turning Sports goal alerts on asks here (core calls it; only an activity can ask).
         tv.own.owntv.core.sports.MatchAlertHost.requestNotificationPermission = askPermission
-        readOpenPlayerRequest(intent)
+        // Only on a fresh start: a rebuilt activity is given the intent it was first opened with, whose
+        // request was answered long ago. A new tap arrives in onNewIntent.
+        if (savedInstanceState == null) readOpenPlayerRequest(intent)
         // The buttons say Play or Pause depending on what is happening, so they are rebuilt whenever
         // that changes — a PiP window whose button lies is worse than one with no buttons.
         lifecycleScope.launch {
@@ -282,6 +284,7 @@ open class MainActivity : FragmentActivity() {
 
     private fun readOpenPlayerRequest(intent: Intent?) {
         if (intent?.getBooleanExtra(EXTRA_OPEN_PLAYER, false) == true) {
+            intent.removeExtra(EXTRA_OPEN_PLAYER)
             pip.openPlayerRequested.value = true
         }
         // A Sports alert, reminder or live score card: the shell opens that match's page.

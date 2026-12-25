@@ -77,7 +77,7 @@ fun MobileNavHost(
     val tuner: LiveTuner = koinInject()
     tv.own.owntv.mobile.ui.screens.downloads.DownloadDestinationDialogs()
     // A channel opened from Home, Favourites or History plays full screen, as on the television.
-    val playChannel = { channelId: Long -> tuner.tune(channelId); navController.navigate(PLAYER_ROUTE) }
+    val playChannel = { channelId: Long -> tuner.tune(channelId); navController.openPlayer(tuner) }
     val previewOn by koinInject<SettingsRepository>().livePreviewEnabled.collectAsStateWithLifecycle(true)
     // A goal alert, reminder or live score card was tapped: open that match (MainActivity reads the extra).
     val sportsPlayback: SportsPlayback = koinInject()
@@ -86,7 +86,7 @@ fun MobileNavHost(
     val sealedHost: tv.own.owntv.mobile.ui.categorylock.SealedPlaybackHost = koinInject()
     androidx.compose.runtime.LaunchedEffect(navController, sealedHost) {
         sealedHost.stopped.collect {
-            if (navController.currentDestination?.route == PLAYER_ROUTE) navController.popBackStack()
+            navController.closePlayer()
         }
     }
     val pinSession: tv.own.owntv.mobile.ui.categorylock.SettingsPinSession = koinInject()
@@ -143,25 +143,25 @@ fun MobileNavHost(
                         onOpenSeries = { id ->
                             navController.navigate(detailRoute(destination.route, LibraryTab.SERIES, id))
                         },
-                        onPlayerOpened = { navController.navigate(PLAYER_ROUTE) },
+                        onPlayerOpened = { navController.openPlayer(tuner) },
                         onOpenSearch = { query -> navController.navigate(searchRoute(query)) },
                         onOpenMatch = { sportsPlayback.opening = it; navController.navigate(sportsMatchRoute(it.key)) },
                     )
                     MobileDestination.GUIDE -> GuideScreen(
                         scrollToTop = scrollToTop,
-                        onOpenPlayer = { navController.navigate(PLAYER_ROUTE) },
+                        onOpenPlayer = { navController.openPlayer(tuner) },
                         onAddEpg = { navController.navigate(SettingsLeaf.EPG_SOURCES.route) },
                     )
                     MobileDestination.LIVE -> LiveScreen(
                         scrollToTop = scrollToTop,
-                        onOpenPlayer = { navController.navigate(PLAYER_ROUTE) },
+                        onOpenPlayer = { navController.openPlayer(tuner) },
                     )
                     MobileDestination.DOWNLOADS -> DownloadsScreen(
-                        onPlayerOpened = { navController.navigate(PLAYER_ROUTE) },
+                        onPlayerOpened = { navController.openPlayer(tuner) },
                         onOpenGuide = { navController.navigateToTab(MobileDestination.GUIDE) },
                     )
                     MobileDestination.FILES -> tv.own.owntv.mobile.ui.screens.files.FilesScreen(
-                        onPlayerOpened = { navController.navigate(PLAYER_ROUTE) },
+                        onPlayerOpened = { navController.openPlayer(tuner) },
                         onAddPlaylist = { navController.navigate(SettingsLeaf.ADD_SOURCE.route) },
                     )
                     MobileDestination.SPORTS -> SportsScreen(
@@ -180,7 +180,7 @@ fun MobileNavHost(
                             onOpenItem = { tab, id ->
                                 navController.navigate(detailRoute(destination.route, tab, id))
                             },
-                            onPlay = { navController.navigate(PLAYER_ROUTE) },
+                            onPlay = { navController.openPlayer(tuner) },
                         )
                     MobileDestination.SETTINGS -> tv.own.owntv.mobile.ui.categorylock.SettingsPinGate(leaveGuarded) {
                         SettingsScreen(onOpenRoute = { navController.navigate(it) })
@@ -204,7 +204,7 @@ fun MobileNavHost(
                     DetailScreen(
                         tab = LibraryTab.valueOf(tab),
                         itemId = itemId,
-                        onPlay = { navController.navigate(PLAYER_ROUTE) },
+                        onPlay = { navController.openPlayer(tuner) },
                         // "More in …" opens the next title under the same place.
                         onOpenItem = { nextTab, id -> navController.navigate(detailRoute(parent.route, nextTab, id)) },
                         onOpenSearch = { query -> navController.navigate(searchRoute(query)) },
@@ -324,7 +324,7 @@ fun MobileNavHost(
                             onOpenItem = { tab, id ->
                                 navController.navigate(detailRoute(tab.parent.route, tab, id))
                             },
-                            onOpenPlayer = { navController.navigate(PLAYER_ROUTE) },
+                            onOpenPlayer = { navController.openPlayer(tuner) },
                             onOpenLanguage = { navController.navigate(tv.own.owntv.mobile.ui.screens.settings.SettingsLeaf.LANGUAGE.route) },
                         )
                     }
@@ -332,9 +332,9 @@ fun MobileNavHost(
             }
         }
         page(PLAYER_ROUTE) {
-            // `onExit` is only ever the mini-player button, the swipe down and Sound only — the three
-            // ways of saying "keep it playing". Back has its own path and stops the stream, so it
-            // never reaches here and never raises the flag.
+            // Minimizing is only ever the mini-player button, the swipe down and Sound only — the three
+            // ways of saying "keep it playing". Back stops the stream and closes the page without the
+            // mini player: raised here, it would take the picture's surface while the engine stops.
             val miniRequested = LocalMiniRequested.current
             val vod = koinInject<tv.own.owntv.mobile.ui.screens.library.VodTuner>()
             val audioMeta by vod.player.currentMeta.collectAsStateWithLifecycle()
@@ -342,18 +342,21 @@ fun MobileNavHost(
             val audioQueue by vod.player.audioQueue.collectAsStateWithLifecycle()
             val minimize = {
                 miniRequested.value = true
-                navController.popBackStack()
-                Unit
+                navController.closePlayer()
+            }
+            val close = {
+                miniRequested.value = false
+                navController.closePlayer()
             }
             if ((activeLocalAudio != null && audioMeta.kind == tv.own.owntv.player.MediaKind.AUDIO) ||
                 audioQueue.items.getOrNull(audioQueue.index)?.jellyfinTrack != null) {
                 tv.own.owntv.mobile.ui.player.AudioPlayerScreen(
                     player = vod.player,
                     onMinimize = minimize,
-                    onClose = { vod.stop(); navController.popBackStack() },
+                    onClose = { vod.stop(); close() },
                 )
             } else {
-                PlayerScreen(onExit = minimize)
+                PlayerScreen(onMinimize = minimize, onClose = close)
             }
         }
         page(
@@ -443,6 +446,21 @@ fun sportsTeamRoute(ref: TeamRef): String =
  * the user to whatever they were looking at.
  */
 const val PLAYER_ROUTE = "player"
+
+/**
+ * Open the full screen player. The one way in: asked for twice, there is still one player page.
+ * Asking for it asks for the picture, so a sound-only start nobody has acted on yet is dropped; the
+ * channel being opened decides again for itself.
+ */
+fun NavHostController.openPlayer(tuner: LiveTuner) {
+    tuner.startsSoundOnly.value = false
+    navigate(PLAYER_ROUTE) { launchSingleTop = true }
+}
+
+/** Close the player page. A second tap finds another page on top and leaves it where it is. */
+private fun NavHostController.closePlayer() {
+    if (currentDestination?.route == PLAYER_ROUTE) popBackStack()
+}
 
 /**
  * Adding a playlist, or restoring a backup. Like the player it hides the shell: the bars would offer

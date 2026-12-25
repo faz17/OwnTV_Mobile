@@ -80,6 +80,7 @@ import tv.own.owntv.mobile.ui.nav.MobileDestination.Companion.visible
 import tv.own.owntv.mobile.ui.nav.MobileNavHost
 import tv.own.owntv.mobile.playback.PipController
 import tv.own.owntv.mobile.ui.nav.PLAYER_ROUTE
+import tv.own.owntv.mobile.ui.nav.openPlayer
 import tv.own.owntv.mobile.ui.nav.isTitleRoute
 import tv.own.owntv.mobile.ui.nav.SEARCH_ROUTE
 import tv.own.owntv.mobile.ui.nav.SEARCH_ROUTE_PATTERN
@@ -277,7 +278,7 @@ fun MobileShell(
     LaunchedEffect(openPlayerRequested) {
         if (openPlayerRequested) {
             pip.openPlayerRequested.value = false
-            if (channel != null || film != null) navController.navigate(PLAYER_ROUTE)
+            if (channel != null || film != null) navController.openPlayer(tuner)
         }
     }
 
@@ -304,7 +305,7 @@ fun MobileShell(
             // Start on a channel: it plays full screen, as on the television.
             is StartupTarget.Channel -> {
                 tuner.tune(target.id)
-                navController.navigate(PLAYER_ROUTE)
+                navController.openPlayer(tuner)
             }
             is StartupTarget.ChannelIn -> {
                 startupLive.requestChannel(target)
@@ -568,7 +569,7 @@ fun MobileShell(
                             title = live?.name ?: filmTitle,
                             subtitle = if (live != null) nowNext?.now?.title else film?.subtitle,
                             artworkUrl = live?.displayLogoUrl ?: filmArtwork,
-                            onExpand = { navController.navigate(PLAYER_ROUTE) },
+                            onExpand = { navController.openPlayer(tuner) },
                             onStop = { if (live != null) tuner.stop() else vodTuner.stop() },
                             remote = castEngine,
                             isLive = live != null,
@@ -631,7 +632,7 @@ fun MobileShell(
                             title = live?.name ?: filmTitle,
                             isLive = live != null,
                             artworkUrl = live?.displayLogoUrl ?: filmArtwork,
-                            onExpand = { navController.navigate(PLAYER_ROUTE) },
+                            onExpand = { navController.openPlayer(tuner) },
                             onStop = { if (live != null) tuner.stop() else vodTuner.stop() },
                             onMenu = { windowMenu = true },
                         )
@@ -648,7 +649,7 @@ fun MobileShell(
             onToggleFavorite = tuner::toggleFavorite,
             onAudioOnly = { tuner.setAudioOnly(true) },
             onSleepTimer = { sleepSheet = true },
-            onExpand = { navController.navigate(PLAYER_ROUTE) },
+            onExpand = { navController.openPlayer(tuner) },
             onStop = { if (channel != null) tuner.stop() else vodTuner.stop() },
             onDismiss = { windowMenu = false },
         )
@@ -692,7 +693,7 @@ fun MobileShell(
         }
         if (watch) {
             tuner.tune(r.channelId)
-            navController.navigate(PLAYER_ROUTE) { launchSingleTop = true }
+            navController.openPlayer(tuner)
         }
     }
     LaunchedEffect(dueReminder?.id, reminderMode) {

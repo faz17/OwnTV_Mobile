@@ -202,6 +202,10 @@ fun VideoStage(
     }
 }
 
+// One per engine: each engine is a single instance shared by every stage in the app.
+private val exoSurfaces = SurfaceHandover<android.view.Surface>()
+private val mpvSurfaces = SurfaceHandover<android.view.Surface>()
+
 /**
  * A plain `SurfaceView` handed to the live ExoPlayer engine — the same thing a Multiview tile gives
  * its own engine, which is why it is this short: the engine does the rest.
@@ -210,9 +214,11 @@ private class ExoSurfaceView(context: Context, engine: LivePreviewEngine) :
     android.view.SurfaceView(context) {
     init {
         holder.addCallback(object : android.view.SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: android.view.SurfaceHolder) = engine.setSurface(holder.surface)
+            override fun surfaceCreated(holder: android.view.SurfaceHolder) =
+                exoSurfaces.created(holder.surface, engine::setSurface)
             override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) = Unit
-            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) = engine.detachSurface(holder.surface)
+            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) =
+                exoSurfaces.destroyed(holder.surface, engine::detachSurface, engine::setSurface)
         })
     }
 }
@@ -234,7 +240,7 @@ private class MpvSurfaceView(context: Context, private val player: OwnTVPlayer) 
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        player.attachSurface(holder.surface)
+        mpvSurfaces.created(holder.surface, player::attachSurface)
         if (pendingFps > 0f) applyVideoFrameRate(pendingFps)
     }
 
@@ -243,7 +249,8 @@ private class MpvSurfaceView(context: Context, private val player: OwnTVPlayer) 
 
     // This app has three views of one stream, and the outgoing one is destroyed AFTER the incoming
     // one has attached — so the detach names its own surface and does nothing once it is stale.
-    override fun surfaceDestroyed(holder: SurfaceHolder) = player.detachSurface(holder.surface)
+    override fun surfaceDestroyed(holder: SurfaceHolder) =
+        mpvSurfaces.destroyed(holder.surface, player::detachSurface, player::attachSurface)
 }
 
 private const val ZOOM_CROP_FACTOR = 1.2f

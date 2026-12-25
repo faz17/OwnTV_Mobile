@@ -8,6 +8,19 @@
 > issues and pull requests) and **Thanks:** (community contributors), each left out when empty. The
 > detail is in the commit itself. Sections before v1.1.2 keep their old form.
 
+## v1.1.4 — unreleased
+
+### 🐛 Fixes
+- **An empty category no longer closes the app** `4e6898bf`
+- **A channel remembered as sound only plays in the docked bar, not on a black full screen** `8e3f61e3`
+- **The picture no longer freezes when full screen opens or closes with rotation on** `b284dc89`
+- **Back stops playback without the mini player, and the app no longer closes by itself** `c617f775`
+- **A radio channel opened from the muted preview plays at once** `ahXN00/OwnTV_Core@64b7554c`
+- **Sound only stays on when a channel moves to the other engine by itself** `ahXN00/OwnTV_Core@f671e42d`
+- **mpv, films and engine switches: surface, speed, pause and place stay right; playlist links, RTSP and Dolby Vision 7 play** `ahXN00/OwnTV_Core@fba2f47d`
+
+**Closed:** issues #89
+
 ## v1.1.3 — 2026-12-18
 
 **Database v58**

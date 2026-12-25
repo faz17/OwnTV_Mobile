@@ -49,6 +49,7 @@ import tv.own.owntv.mobile.ui.components.ChannelLogoImage
 import tv.own.owntv.mobile.ui.components.MobileIcons
 import tv.own.owntv.mobile.ui.components.sheetOpen
 import tv.own.owntv.mobile.ui.player.VideoStage
+import tv.own.owntv.mobile.ui.player.Waveform
 import tv.own.owntv.mobile.ui.screens.home.timeLeftText
 import tv.own.owntv.mobile.ui.stage.LocalStagePalette
 import tv.own.owntv.mobile.ui.stage.StageIcon
@@ -85,6 +86,8 @@ internal fun LivePreview(
     val previewing by tuner.previewing.collectAsStateWithLifecycle()
     val chips by (if (previewing) tuner.exoEngine else engine).streamChips.collectAsStateWithLifecycle()
     val failure by (if (previewing) tuner.exoEngine else engine).error.collectAsStateWithLifecycle()
+    val soundOnly by engine.audioOnly.collectAsStateWithLifecycle()
+    val playing by engine.isPlaying.collectAsStateWithLifecycle()
     val name = remember(channel.name) { ProviderTags.parse(channel.name).name }
     val fullscreen = stringResource(R.string.multiview_tile_fullscreen)
     val shape = RoundedCornerShape(StageRadii.Video)
@@ -107,6 +110,12 @@ internal fun LivePreview(
             // is covered with black rather than taken away: a new surface waits 2–5 s for the next keyframe.
             VideoStage(player = tuner.player, modifier = Modifier.fillMaxSize())
             if (sheetOpen()) Box(Modifier.fillMaxSize().background(Color.Black))
+            // Sound only has no picture to show: the docked bar's moving bars, not the frame it stopped on.
+            if (soundOnly && !previewing) {
+                Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                    Waveform(active = playing, modifier = Modifier.size(72.dp, 48.dp))
+                }
+            }
             // A channel that failed says so. Without this the last frame stayed up under the LIVE badge,
             // looking like a picture that had merely frozen.
             failure?.let { f ->
