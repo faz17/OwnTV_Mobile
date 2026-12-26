@@ -17,11 +17,8 @@ on:
 permissions:
   contents: write   # required so tag builds can create a Release
 
-# Core (tv.own.owntv:core, :player-core) and the mpv engine (tv.own.owntv:libmpv) resolve from OwnTV's
-# public Maven repository, https://ahxn00.github.io/OwnTV_Core/maven — no token, so fork pull requests
-# build exactly like the maintainer's. There is no owntv.corePath here: CI deliberately builds against
-# the PINNED artifact, which is what a release actually ships. Local builds use the composite.
-
+# Development builds use a fixed Core source revision until the matching Maven release.
+# Tag builds continue to use the published artifact.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -91,6 +88,26 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Check for the older Maven pin
+        id: core_compat
+        run: |
+          if grep -Eq '^owntvCore[[:space:]]*=[[:space:]]*"1\.0\.73"' gradle/libs.versions.toml; then
+            echo "use_source=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Resolve matching Core source for development builds
+        if: ${{ steps.core_compat.outputs.use_source == 'true' && !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/checkout@v7
+        with:
+          repository: faz17/OwnTV_Core
+          ref: cf78cf36259399eece612d99d17821e3ffd7c0a7
+          path: OwnTV_Core
+          persist-credentials: false
+
+      - name: Include Core in development builds
+        if: ${{ steps.core_compat.outputs.use_source == 'true' && !startsWith(github.ref, 'refs/tags/') }}
+        run: printf '\nowntv.corePath=%s/OwnTV_Core\n' "$GITHUB_WORKSPACE" >> gradle.properties
+
       - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
@@ -109,6 +126,11 @@ jobs:
 
       # One variant, not `test`/`lint` across every flavor: standard+debug is the variant the JVM
       # tests are written against, and the ABI flavors differ only in the packaged native libs.
+      - name: Compile Mobile
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:compileStandardDebugKotlin --stacktrace
+
       - name: Unit tests
         run: |
           chmod +x ./gradlew
@@ -143,6 +165,26 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Check for the older Maven pin
+        id: core_compat
+        run: |
+          if grep -Eq '^owntvCore[[:space:]]*=[[:space:]]*"1\.0\.73"' gradle/libs.versions.toml; then
+            echo "use_source=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Resolve matching Core source for development builds
+        if: ${{ steps.core_compat.outputs.use_source == 'true' && !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/checkout@v7
+        with:
+          repository: faz17/OwnTV_Core
+          ref: cf78cf36259399eece612d99d17821e3ffd7c0a7
+          path: OwnTV_Core
+          persist-credentials: false
+
+      - name: Include Core in development builds
+        if: ${{ steps.core_compat.outputs.use_source == 'true' && !startsWith(github.ref, 'refs/tags/') }}
+        run: printf '\nowntv.corePath=%s/OwnTV_Core\n' "$GITHUB_WORKSPACE" >> gradle.properties
 
       - name: Set up JDK 25
         uses: actions/setup-java@v6
