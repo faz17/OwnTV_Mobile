@@ -124,7 +124,8 @@ Scan to join from your phone:
 ### ⏺️ Recording & downloads
 
 - **Record Live TV** from the guide, the channel list or while you are watching — including **every
-  showing** of a programme, and a catch-up programme from the archive.
+  showing** of a programme, and a catch-up programme from the archive. A recording carries on by itself
+  after a network drop.
 - **Downloads** with pause, resume, retry, free-space and speed, watchable offline.
 - Save downloads and recordings to **a folder you pick**, SD card included, and **export** a copy
   anywhere.

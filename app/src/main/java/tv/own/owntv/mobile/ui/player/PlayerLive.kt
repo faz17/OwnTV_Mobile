@@ -109,7 +109,7 @@ private fun landscape(orientation: Int) = orientation == android.content.res.Con
  * stops a single time from being read as a broken device clock.
  *
  * In portrait the date lines are dropped: the dock is a phone wide, and the time is the part that
- * has to fit.
+ * has to fit. Two columns too wide for it share the width, rather than the first taking it all.
  */
 @Composable
 internal fun MobilePlayerClock(watchingMs: State<Long?>, modifier: Modifier = Modifier) {
@@ -133,6 +133,7 @@ internal fun MobilePlayerClock(watchingMs: State<Long?>, modifier: Modifier = Mo
     ) {
         if (watching != null) {
             ClockColumn(
+                modifier = Modifier.weight(1f, fill = false),
                 label = stringResource(R.string.content_clock_programme),
                 time = formatTime.format(Date(watching)),
                 date = formatDate.format(Date(watching)).takeIf { wide },
@@ -143,6 +144,7 @@ internal fun MobilePlayerClock(watchingMs: State<Long?>, modifier: Modifier = Mo
             Box(Modifier.height(34.dp).width(1.dp).background(Hairline))
         }
         ClockColumn(
+            modifier = Modifier.weight(1f, fill = false),
             label = stringResource(R.string.content_clock_current),
             time = formatTime.format(Date(nowMs)),
             date = formatDate.format(Date(nowMs)).takeIf { wide },
@@ -161,8 +163,9 @@ private fun ClockColumn(
     labelColor: Color,
     timeColor: Color,
     dateColor: Color,
+    modifier: Modifier = Modifier,
 ) {
-    Column(horizontalAlignment = Alignment.Start) {
+    Column(modifier, horizontalAlignment = Alignment.Start) {
         SlotLabel(label, labelColor)
         Text(
             time,

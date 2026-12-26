@@ -141,6 +141,7 @@ fun VideoStage(
                 }
             }
             val exoGeneration by liveExo.surfaceGeneration.collectAsStateWithLifecycle()
+            LayoutUntilSurface(exoGeneration) { liveExo.hasAttachedSurface }
             key(exoGeneration) {
                 AndroidView(modifier = viewModifier, factory = { ctx -> ExoSurfaceView(ctx, liveExo) })
             }
@@ -154,19 +155,7 @@ fun VideoStage(
             return@BoxWithConstraints
         }
         val surfaceResetToken by player.surfaceResetToken.collectAsStateWithLifecycle()
-        // The new SurfaceView gets its surface only once the window lays it out, and with nothing on screen
-        // changing no frame may come: the waiting load would not start until the next touch. Ask for
-        // layout until the surface arrives.
-        val hostView = androidx.compose.ui.platform.LocalView.current
-        androidx.compose.runtime.LaunchedEffect(surfaceResetToken) {
-            if (surfaceResetToken == 0) return@LaunchedEffect
-            repeat(30) {
-                hostView.requestLayout()
-                hostView.invalidate()
-                kotlinx.coroutines.delay(100)
-                if (player.hasAttachedSurface) return@LaunchedEffect
-            }
-        }
+        LayoutUntilSurface(surfaceResetToken) { player.hasAttachedSurface }
         // mpv's measured frame rate (it only measures while the setting is on).
         val fps by player.videoFps.collectAsStateWithLifecycle()
         key(surfaceResetToken) {
@@ -199,6 +188,27 @@ fun VideoStage(
             )
         }
         if (!exoActive) SubtitleOverlay(player = player, modifier = viewModifier, sizeScale = subtitleScale)
+    }
+}
+
+/**
+ * After the engine asked for a new surface ([generation] moved): ask the window for layout until it has one.
+ *
+ * A new view gets its surface only once the window lays it out, and with nothing on screen changing no frame
+ * may come: the stream would wait, or play its sound without a picture, until the next touch. Bounded, and
+ * gone with the composable that hosts the view.
+ */
+@Composable
+internal fun LayoutUntilSurface(generation: Int, hasSurface: () -> Boolean) {
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.LaunchedEffect(generation) {
+        if (generation == 0) return@LaunchedEffect
+        repeat(30) {
+            hostView.requestLayout()
+            hostView.invalidate()
+            kotlinx.coroutines.delay(100)
+            if (hasSurface()) return@LaunchedEffect
+        }
     }
 }
 

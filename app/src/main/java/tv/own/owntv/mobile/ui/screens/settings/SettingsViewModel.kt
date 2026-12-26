@@ -478,6 +478,12 @@ class SettingsViewModel(
 
     fun clearSavedAudioDelay() { viewModelScope.launch { playbackPrefs.clearAudioDelay() } }
 
+    /** Titles and channels with a remembered audio or subtitle language, "off" included. */
+    val savedTrackCount: StateFlow<Int> = playbackPrefs.observeTrackCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    fun clearSavedTracks() { viewModelScope.launch { playbackPrefs.clearTracks() } }
+
     // --- Per-playlist overrides of the global Live TV settings ---
 
     /** `null` follows the global "Live TV player". */

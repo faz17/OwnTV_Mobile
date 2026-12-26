@@ -30,6 +30,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -44,6 +45,7 @@ import tv.own.owntv.mobile.ui.components.MobileSheetHost
 import tv.own.owntv.mobile.ui.shell.MobileShell
 import tv.own.owntv.mobile.ui.theme.GlassBackdropRoot
 import tv.own.owntv.mobile.ui.theme.MobileTheme
+import tv.own.owntv.player.playRequestedUpdates
 
 /**
  * The single activity the whole app runs in.
@@ -143,9 +145,12 @@ open class MainActivity : FragmentActivity() {
             // Whichever engine has the stream, and re-subscribed when that changes: a handover from
             // ExoPlayer to mpv mid-channel would otherwise leave the window watching a flow that has
             // stopped moving.
-            tuner.activeEngine
-                .flatMapLatest { it.isPlaying }
-                .collectLatest { if (pip.inPip.value) applyPipParams() }
+            // Only while the window is up: what is asked to play has to be polled until it plays.
+            combine(tuner.activeEngine, pip.inPip) { playing, inPip -> playing.takeIf { inPip } }
+                .flatMapLatest { playing ->
+                    if (playing == null) emptyFlow() else playing.playRequestedUpdates()
+                }
+                .collectLatest { applyPipParams() }
         }
         lifecycleScope.launch { settings.pipEnabled.collect { pipEnabled = it } }
         lifecycleScope.launch { settings.backgroundPlayback.collect { backgroundPlayback = it } }
@@ -259,8 +264,12 @@ open class MainActivity : FragmentActivity() {
      * subscription's stream is a bigger thing than the button they pressed.
      */
     private fun closedThePipWindow() {
-        if (!tuner.hasStream) return
         val playing = engine
+        if (!tuner.hasStream) {
+            // Still opening: paused, so it does not start by itself behind the launcher.
+            if (tuner.opening && playing.playRequested) playing.togglePlayPause()
+            return
+        }
         // Sound-only first, then stop. The window is gone, so there is no surface and no reason to keep
         // a video decoder alive — and it settles what the play button in the quick panel will do next.
         //
@@ -271,7 +280,7 @@ open class MainActivity : FragmentActivity() {
             droppedVideoForBackground = true
             playing.enterAudioOnly()
         }
-        if (playing.isPlaying.value) playing.togglePlayPause()
+        if (playing.playRequested) playing.togglePlayPause()
     }
 
     /** The playback notification was tapped. The player is a navigation destination, so the shell
@@ -320,11 +329,13 @@ open class MainActivity : FragmentActivity() {
         if (pip.inPip.value) return
         // A preview is a glance, not watching: leaving the app ends it rather than playing on unseen.
         if (tuner.previewing.value) return tuner.stop()
-        if (!tuner.hasStream) return
+        // A channel still opening has no stream yet, but it would start behind the launcher all the same.
+        if (!tuner.hasStream && (backgroundPlayback || !tuner.opening)) return
         val playing = engine
         if (!backgroundPlayback) {
             // Remembered, so a stream the user paused themselves is not resumed for them on return.
-            if (playing.isPlaying.value) {
+            // Asked for, not only playing: one still buffering would start behind the launcher.
+            if (playing.playRequested) {
                 pausedForBackground = true
                 playing.togglePlayPause()
             }
@@ -369,7 +380,7 @@ open class MainActivity : FragmentActivity() {
             }
             if (pausedForBackground) {
                 pausedForBackground = false
-                if (tuner.hasStream && !engine.isPlaying.value) engine.togglePlayPause()
+                if ((tuner.hasStream || tuner.opening) && !engine.playRequested) engine.togglePlayPause()
             }
         }
     }
@@ -409,7 +420,7 @@ open class MainActivity : FragmentActivity() {
 
     private fun pipParams(): PictureInPictureParams {
         val ctx = AppLocale.wrap(this, localeStore.currentTag.value)
-        val playing = engine.isPlaying.value
+        val playing = engine.playRequested
         val builder = PictureInPictureParams.Builder()
             // The picture's own shape, not a fixed 16:9. A 2.35:1 film in a 16:9 window is a small
             // picture with black bands above and below it, inside a window that is already tiny.

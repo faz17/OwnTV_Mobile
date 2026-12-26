@@ -127,7 +127,7 @@ fun FloatingMiniPlayer(
     settings: SettingsRepository = koinInject(),
     tuner: LiveTuner = koinInject(),
 ) {
-    val playing by engine.isPlaying.collectAsStateWithLifecycle()
+    val playRequested = rememberPlayRequested(engine)
     val audioOnly by engine.audioOnlyMedia.collectAsStateWithLifecycle()
     // The picture's shape is the one thing [PlaybackEngine] cannot answer — neither engine publishes
     // it through the shared interface — so it is asked of the two directly, the way [VideoStage]
@@ -270,7 +270,7 @@ fun FloatingMiniPlayer(
                         }
                     }
                     WindowButton(
-                        icon = if (playing) MobileIcons.Pause else MobileIcons.PlayArrow,
+                        icon = if (playRequested) MobileIcons.Pause else MobileIcons.PlayArrow,
                         labelRes = R.string.settings_remote_action_play_pause,
                         onClick = engine::togglePlayPause,
                         iconSize = 24.dp,

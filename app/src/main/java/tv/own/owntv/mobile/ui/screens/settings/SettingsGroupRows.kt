@@ -689,7 +689,7 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
                     "tab_DNS", MobileIcons.Translate, stringResource(R.string.settings_dns), stringResource(R.string.settings_line_dns),
                     if (dns.enabled && dnsHost.isNotBlank()) dnsHost else if (dns.enabled) on else off, SettingsLeaf.DNS.route,
                 ),
-                switchItem("verify_mpv_certificates", MobileIcons.Translate, stringResource(R.string.settings_verify_mpv_certificates), null, verifyMpv) {
+                switchItem("verify_mpv_certificates", MobileIcons.Translate, stringResource(R.string.settings_verify_mpv_certificates), stringResource(R.string.settings_verify_mpv_certificates_description), verifyMpv) {
                     vm.edit { setVerifyMpvCertificates(it) }
                 },
             ),

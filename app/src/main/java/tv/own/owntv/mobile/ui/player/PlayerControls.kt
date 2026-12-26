@@ -40,6 +40,7 @@ import android.content.res.Configuration
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import coil3.compose.AsyncImage
@@ -298,12 +299,14 @@ private fun TopRow(
     val titleArt = meta.titleLogoUrl.takeUnless { isLive }
     var titleArtFailed by remember(titleArt) { mutableStateOf(false) }
     val ultraHdBadge = !isLive && isUltraHd(resolution)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) {
-            Icon(MobileIcons.ArrowBack, stringResource(R.string.common_back), tint = Color.White)
-        }
-        ChannelLogo(logoUrl = logoUrl, title = title, number = channelNumber)
-        Column(Modifier.weight(1f).padding(start = MobileDimens.GapSmall)) {
+    TopRowLayout(
+        lead = {
+            IconButton(onClick = onBack) {
+                Icon(MobileIcons.ArrowBack, stringResource(R.string.common_back), tint = Color.White)
+            }
+            ChannelLogo(logoUrl = logoUrl, title = title, number = channelNumber)
+        },
+        title = { Column(Modifier.padding(start = MobileDimens.GapSmall)) {
             if (titleArt != null && !titleArtFailed) {
                 AsyncImage(
                     model = titleArt,
@@ -340,22 +343,73 @@ private fun TopRow(
                 }
             }
             matchLine?.invoke()
+        } },
+        clock = {
+            if (showClock) {
+                MobilePlayerClock(
+                    watchingMs = watchingWallMs,
+                    modifier = Modifier.padding(horizontal = MobileDimens.GapTiny),
+                )
+            }
+        },
+        actions = {
+            IconButton(onClick = onLock) {
+                Icon(MobileIcons.Lock, stringResource(R.string.player_lock_screen), tint = Color.White)
+            }
+            // Always light: this one sits over the picture, and the picture is never a light surface.
+            // It shows itself only when a receiver is actually within reach — the SDK's own behaviour,
+            // and the reason the bar does not carry a permanently dead button.
+            CastRouteButton(light = true)
+        },
+    )
+}
+
+/**
+ * The top dock's row: [lead], [title], [clock], [actions], with the title taking what the rest leaves.
+ *
+ * On a narrow screen, with large text, or with the programme's time beside the current one, the clock would
+ * leave the title nothing and push the buttons over each other. It then goes on a line of its own below.
+ */
+@Composable
+private fun TopRowLayout(
+    lead: @Composable () -> Unit,
+    title: @Composable () -> Unit,
+    clock: @Composable () -> Unit,
+    actions: @Composable () -> Unit,
+) {
+    Layout(
+        contents = listOf(
+            { Row(verticalAlignment = Alignment.CenterVertically) { lead() } },
+            title,
+            clock,
+            { Row(verticalAlignment = Alignment.CenterVertically) { actions() } },
+        ),
+    ) { (leadParts, titleParts, clockParts, actionParts), constraints ->
+        val width = constraints.maxWidth
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val start = leadParts.first().measure(loose)
+        val end = actionParts.first().measure(loose)
+        val time = clockParts.firstOrNull()?.measure(loose)
+        val free = width - start.width - end.width
+        val beside = clockFitsBeside(free, time?.width ?: 0, MinTitleWidth.roundToPx())
+        val titleWidth = (if (beside) free - (time?.width ?: 0) else free).coerceAtLeast(0)
+        val name = titleParts.first().measure(loose.copy(minWidth = titleWidth, maxWidth = titleWidth))
+        val line = maxOf(start.height, end.height, name.height, if (beside) time?.height ?: 0 else 0)
+        layout(width, if (beside) line else line + (time?.height ?: 0)) {
+            start.placeRelative(0, (line - start.height) / 2)
+            name.placeRelative(start.width, (line - name.height) / 2)
+            end.placeRelative(width - end.width, (line - end.height) / 2)
+            if (beside) time?.placeRelative(start.width + titleWidth, (line - time.height) / 2)
+            else time?.placeRelative(width - time.width, line)
         }
-        if (showClock) {
-            MobilePlayerClock(
-                watchingMs = watchingWallMs,
-                modifier = Modifier.padding(horizontal = MobileDimens.GapTiny),
-            )
-        }
-        IconButton(onClick = onLock) {
-            Icon(MobileIcons.Lock, stringResource(R.string.player_lock_screen), tint = Color.White)
-        }
-        // Always light: this one sits over the picture, and the picture is never a light surface.
-        // It shows itself only when a receiver is actually within reach — the SDK's own behaviour,
-        // and the reason the bar does not carry a permanently dead button.
-        CastRouteButton(light = true)
     }
 }
+
+/** The least width the title keeps beside the clock: a few letters and the ellipsis. */
+private val MinTitleWidth = 56.dp
+
+/** Whether a clock [clock] wide still leaves the title [minTitle] of the [free] width between the buttons. */
+internal fun clockFitsBeside(free: Int, clock: Int, minTitle: Int): Boolean = clock == 0 || free - clock >= minTitle
 
 /** The 4K badge of a film or episode: the engine's own resolution label, on gold. */
 @Composable
@@ -384,7 +438,7 @@ private fun TransportRow(
     onChannelPrevious: (() -> Unit)? = null,
     onChannelNext: (() -> Unit)? = null,
 ) {
-    val playing by player.isPlaying.collectAsStateWithLifecycle()
+    val playRequested = rememberPlayRequested(player)
     val step by player.seekStepMs.collectAsStateWithLifecycle()
     // Whether there is an episode either side of this one. The engine answers "no" for a film and for
     // live, so the two buttons appear only where they mean something.
@@ -412,7 +466,7 @@ private fun TransportRow(
             RoundControl(MobileIcons.FastRewind, R.string.player_skip_back) { onSkipLive(false) }
         }
         RoundControl(
-            icon = if (playing) MobileIcons.Pause else MobileIcons.PlayArrow,
+            icon = if (playRequested) MobileIcons.Pause else MobileIcons.PlayArrow,
             labelRes = R.string.settings_remote_action_play_pause,
             size = 68.dp,
             onClick = { player.togglePlayPause() },

@@ -93,7 +93,6 @@ import tv.own.owntv.player.ErrorInfo
 import tv.own.owntv.player.PlaybackErrorLog
 import tv.own.owntv.player.PlaybackFailure
 import tv.own.owntv.player.ZoomMode
-import tv.own.owntv.player.describe
 import tv.own.owntv.player.displayText
 import tv.own.owntv.player.titleRes
 
@@ -362,7 +361,8 @@ fun PlayerScreen(
 
     // Back on a channel whose saved copy was kept: continue from there, or stay live.
     val timeshiftResumeAt by tuner.timeshiftResumeAt.collectAsStateWithLifecycle()
-    if (timeshiftResumeAt != null) {
+    // Not in the floating window, which it would cover: the offer waits until the app is large again.
+    if (timeshiftResumeAt != null && !inPip) {
         // Resume clears the offer itself, so the sheet's dismiss after it is a no-op.
         StageConfirmSheet(
             title = stringResource(R.string.player_timeshift_resume_title),
@@ -376,7 +376,8 @@ fun PlayerScreen(
 
     // A one-stream playlist a download was using: core has paused the download and asks what next.
     // Dismissing is watching — the picture is already on and the download stays paused.
-    downloadWatchPrompt?.let { p ->
+    // Like the offer above, it waits while the player is the floating window.
+    downloadWatchPrompt?.takeIf { !inPip }?.let { p ->
         var rememberAnswer by remember(p) { mutableStateOf(false) }
         MobileBottomSheet(
             onDismissRequest = { downloadWatchGuard.answer(watch = true, remember = rememberAnswer) },
@@ -825,7 +826,7 @@ fun PlayerScreen(
 
         val failure = error
         if (failure != null) {
-            ErrorPanel(failure = failure, info = errorInfo, onRetry = activeEngine::retry)
+            ErrorPanel(failure = failure, info = errorInfo, onRetry = tuner::retryPlayback)
         } else if (buffering && !noPicture) {
             // On the same material as every other message over the picture, rather than a bare ring.
             PlayerToast(Modifier.align(Alignment.Center)) {
@@ -1294,7 +1295,7 @@ private fun ErrorPanel(failure: PlaybackFailure, info: ErrorInfo?, onRetry: () -
         PlayerToast {
             Text(
                 // Core owns the wording, so the phone and the television explain a failure alike.
-                text = failure.describe { id, args -> res.getString(id, *args.toTypedArray()) },
+                text = failure.describeOnPhone(res),
                 style = MaterialTheme.typography.bodyLarge,
                 color = Color.White,
                 textAlign = TextAlign.Center,

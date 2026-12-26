@@ -51,6 +51,7 @@ import tv.own.owntv.core.model.RecordingStatus
 import tv.own.owntv.core.settings.SettingsRepository
 import tv.own.owntv.core.storage.MediaFolders
 import tv.own.owntv.core.storage.MediaTarget
+import tv.own.owntv.core.storage.PickedFolder
 import tv.own.owntv.core.storage.StorageAccess
 import tv.own.owntv.mobile.R
 import tv.own.owntv.mobile.ui.components.ExportDocument
@@ -121,6 +122,7 @@ fun DownloadsScreen(
     val watchChoice by vm.downloadWatchChoice.collectAsStateWithLifecycle()
     val chosenFolder by vm.chosenFolder.collectAsStateWithLifecycle()
     val folderLost by vm.folderLost.collectAsStateWithLifecycle()
+    val pickedFolder by vm.pickedFolder.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val palette = LocalStagePalette.current
 
@@ -302,6 +304,7 @@ fun DownloadsScreen(
             watchChoice = watchChoice,
             chosenFolder = chosenFolder.takeIf { remoteLabel == null },
             folderLost = folderLost && remoteLabel == null,
+            pickedFolder = pickedFolder,
             remoteLabel = remoteLabel,
             onLocation = { optionsSheet = false; destination.chooseLocation() },
             onPick = vm::setDownloadRoot,
@@ -312,7 +315,7 @@ fun DownloadsScreen(
             onWifiOnly = vm::setWifiOnly,
             onServer = { optionsSheet = false; destination.manage() },
             onWatchChoice = vm::setDownloadWatchChoice,
-            onDismiss = { optionsSheet = false },
+            onDismiss = { optionsSheet = false; vm.folderNoticeRead() },
         )
     }
 }
@@ -596,6 +599,8 @@ private fun DownloadOptionsSheet(
     chosenFolder: String?,
     /** True when that folder can no longer be written to — revoked permission, or storage removed. */
     folderLost: Boolean,
+    /** What became of the folder picked last; its message is shown when it has one. */
+    pickedFolder: PickedFolder?,
     remoteLabel: String?,
     onLocation: () -> Unit,
     onPick: (String) -> Unit,
@@ -614,6 +619,14 @@ private fun DownloadOptionsSheet(
             Text(
                 stringResource(R.string.content_storage_folder_lost),
                 style = stageText(12f, 500), color = palette.danger,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+            )
+        }
+        // A folder that was refused, or a drive where only the app's own folder can be used.
+        pickedFolder?.message?.let { message ->
+            Text(
+                stringResource(message),
+                style = stageText(12f, 500), color = if (pickedFolder == PickedFolder.REFUSED) palette.danger else palette.warn,
                 modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
             )
         }

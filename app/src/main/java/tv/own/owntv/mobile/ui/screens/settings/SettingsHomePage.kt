@@ -122,13 +122,6 @@ fun SettingsHomePage(
         }
 
         settingsSection(R.string.settings_keep_watching) {
-            val heroPreview = vm.settings.heroPreviewEnabled.pref(vm.settings.heroPreviewDefault)
-            StageSettingRow(
-                title = stringResource(R.string.settings_hero_preview),
-                subtitle = stringResource(R.string.settings_hero_preview_description),
-                role = Role.Switch,
-                onClick = { vm.edit { setHeroPreviewEnabled(!heroPreview) } },
-            ) { StageSwitch(heroPreview) }
             StageSettingRow(
                 title = stringResource(R.string.settings_live_keep_watching),
                 subtitle = stringResource(R.string.settings_live_keep_watching_description),

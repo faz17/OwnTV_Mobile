@@ -303,6 +303,9 @@ class LiveTuner(
     val hasStream: Boolean
         get() = if (liveOnExo.value) exo.currentUrl != null else player.hasActiveStream
 
+    /** A channel is being opened and no engine has its stream yet; Play and Pause already count for it. */
+    val opening: Boolean get() = live.opening
+
     /**
      * The shape of the picture, from whichever engine is drawing it, or null before one is known.
      *
@@ -371,6 +374,7 @@ class LiveTuner(
 
     init {
         session.livePrevious = ::tunePrevious
+        session.liveNext = { step(1) }
     }
 
     init {
@@ -540,6 +544,8 @@ class LiveTuner(
     private var lastCatchup: EpgProgrammeEntity? = null
 
     init {
+        // A rewind's piece of the archive is over: core opens the next one, or goes live close to now.
+        player.onRewindEnded = { timeshift.onArchiveEnded() }
         // Preview sound applies to the pane already playing, as on the television.
         scope.launch { settings.livePreviewAudio.collect { on -> if (_previewing.value) exo.setMuted(!on) } }
         scope.launch { player.archiveEnded.collect { continueAfterCatchup() } }
@@ -565,8 +571,8 @@ class LiveTuner(
      * television's rule, from core's [CatchupContinue]: the next programme if it has finished airing,
      * the live stream if it is on air now, otherwise stop.
      *
-     * Guarded on [replaying]: a rewind into the archive also ends on `archiveEnded`, and that one is
-     * the timeshift's to handle.
+     * Guarded on [replaying]: a rewind that ends asks `onRewindEnded` first, and stops for good when
+     * that has nothing more to open.
      */
     private fun continueAfterCatchup() {
         if (!_replaying.value) return
@@ -1153,6 +1159,19 @@ class LiveTuner(
 
     /** Whether the stream is on a receiver rather than on this phone. */
     private fun casting(): Boolean = cast.engine.value != null
+
+    /**
+     * Retry on the player's error screen. A rewind opens the archive again from the instant it had reached,
+     * a live channel is tuned again as a whole (both engines and the give-up alarm), and anything else —
+     * a film, a catch-up programme — is the engine's own retry.
+     */
+    fun retryPlayback() {
+        when {
+            liveOnExo.value -> if (!live.retry()) exo.retry()
+            player.currentMeta.value.rewindStartMs != null && timeshift.retry() -> Unit
+            !live.retry() -> player.retry()
+        }
+    }
 
     /** Back to the real-time edge, off the archive stream. */
     fun goToLive() {

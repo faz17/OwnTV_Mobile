@@ -72,7 +72,7 @@ The same two engines as the television, behind the same `PlaybackEngine` interfa
 - **Engine preference per section**, globally and **per playlist** — either engine first with the
   automatic handover, or one engine only with it switched off.
 - **Track memory** — the audio and subtitle language picked in the player is remembered per
-  channel, film and series (per profile).
+  channel, film and series (per profile), and can be reset for the profile in use.
 - **Per-playlist provider quirks** — catch-up time zone, "give up after" time and an HTTP Referer.
   The catch-up time zone defaults to **Automatic**: the Xtream panel's own zone, read at every sync.
 - **Per-channel compatibility mode** — the **⇄** button pins a channel to mpv and remembers it,
@@ -80,7 +80,8 @@ The same two engines as the television, behind the same `PlaybackEngine` interfa
 - **The fallback ladder** — core's `LiveLadder`: up to four rungs, each tried once,
   `ExoPlayer+HLS → ExoPlayer+TS → mpv+HLS → mpv+TS` or the same led by mpv. Both engines are watched:
   `LiveExoWatchdog` for one, a 35-second open watcher for the other. **Give up after** bounds the
-  whole tune, and a provider back-off does not count against it.
+  whole tune, and a provider back-off does not count against it. **Retry** on the error screen starts the
+  whole tune again, not only the engine that failed.
 - **Protected (DRM) channels** — Widevine and ClearKey, from a licence server or ClearKey keys written
   inline in the playlist — play on ExoPlayer, which outranks every other preference. They
   **cannot be recorded** — the CDM decrypts only into a secure decoder for immediate display, so a
@@ -154,8 +155,9 @@ than growing.
   notification followed it for free. A stream a receiver cannot decode gets a readable, translated
   refusal rather than a silent failure. During takeover the phone waits briefly for local
   playback to stop and requests a fresh Stalker link.
-- **Playback preferences** — saved zoom and volume counts and resets follow the active profile.
-  All profiles share saved audio sync for a stream. Output latency stays on the device. Both engines
+- **Playback preferences** — saved zoom, volume and track-choice counts and resets follow the active
+  profile. All profiles share saved audio sync for a stream, and a remembered delay outranks the global
+  **Audio sync**. Output latency stays on the device. Both engines
   support Prefer SDR. Only ExoPlayer uses custom DNS for playback. The audio menu explains when
   hardware tunneling prevents a saved delay from taking effect.
 
@@ -167,7 +169,7 @@ and local files (one by hand, or **Find in folder** with optional automatic load
 language" from TMDB), A/V sync with a
 remember-this-delay, surround handling and 150% volume boost, Night mode and Volume leveling (both
 engines), a Dolby/DTS passthrough switch, Maximum video quality with a mobile-data limit and a per-item
-Quality button, and experimental tunneled playback — all core's, all shared.
+Quality button, **Free frame timing** and experimental tunneled playback — all core's, all shared.
 
 **Skip intro, recap, end credits and preview** from **TheIntroDB** — per part Off, a button or
 automatic; known end credits start the next-episode card and count the title as watched; an optional
@@ -246,14 +248,19 @@ The guide, catch-up, live rewind, auto-matching, guide offsets and multiple XMLT
 in EPG sources is the guide priority; plain XML, `.gz` or `.xz`) are core's
 and behave as they do on the television — including **Pause and rewind live TV** (a channel without
 catch-up saved on the phone while watched, kept through picture-in-picture and sound-only playback).
-Mobile-specific shapes:
+A refresh removes nothing stored unless the whole feed arrived, and finished programmes stay seven days on
+catch-up channels. Mobile-specific shapes:
 
 - The **three guide views** above, with a day strip, a jump-to-now button and a category filter.
 - A **programme sheet** whose synopsis is fetched when it opens, carrying watch, watch-from-start,
   record, record-every-showing and favourite.
 - **Recording** from the guide, the channel list or the player, with the status pill appearing over
   the player in recordings-only mode so a running recording is visible during playback. A channel's
-  menu also schedules one by day, start and end (no guide needed) and stops a running one.
+  menu also schedules one by day, start and end (no guide needed) and stops a running one. A recording
+  waits out a network drop and goes on, and keeps a Wi-Fi lock while it runs. Channels are saved as `.ts`
+  or `.mp4`, separate picture and sound are put into one file, and on a FAT32 drive a long recording
+  continues in a second entry, **Title (2)**. A record-every-showing timer follows its programme when the
+  guide moves it. Sound that cannot be put together, like scrambling, is refused with a reason.
 - **Multiview** — up to four tiles, drawn through a **TextureView** rather than a SurfaceView,
   because a device has very few hardware video planes and a second SurfaceView gets audio and no
   picture. Landscape puts two per row; portrait stacks them.
@@ -276,14 +283,15 @@ Mobile-specific shapes:
 
 - **Downloads and recordings to a folder the user picks**, through SAF — `MediaTarget` and
   `MediaRoot` in core. Chosen over `MANAGE_EXTERNAL_STORAGE` because a media player will not be
-  granted it on Google Play. **Export** moves a finished file anywhere, asking for a *persistable*
+  granted it on Google Play. A picked folder is tested with a real file before it is taken. **Export** moves a finished file anywhere, asking for a *persistable*
   grant so the row still points at something playable next week.
 - **Faster downloads** — core adds connections while each helps, within the playlist's limit, writing
   in order; a failure states its reason, a missing file says so, and on a one-stream playlist playback
   pauses the download and asks whether to watch or keep downloading.
 - **Wi-Fi-only downloads** and a **data saver** that refuses to start a stream on mobile data.
 - **Backup & restore** — core's `.own` container, optionally encrypted, through the phone's own file
-  picker, with a PIN-gated profile checklist.
+  picker, with a PIN-gated profile checklist. Without a password the login inside a playlist or guide address
+  becomes `***`.
 - **Local sync** — the two devices pair over the LAN (QR code scanned with the camera, or picked from
   network discovery), preview exactly what a merge will change, and apply it deliberately. Hosting
   runs only while the screen is open. Deletions propagate as deletions. It is also offered on the

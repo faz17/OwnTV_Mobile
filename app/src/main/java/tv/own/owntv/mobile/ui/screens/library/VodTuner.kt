@@ -154,6 +154,8 @@ class VodTuner(
     }
 
 
+    private val resumeSaver = tv.own.owntv.core.player.ResumePositionSaver(progressDao)
+
     /** The profile the current stream was started for — a mid-film profile switch must not write its
      *  resume position into the new profile's list. */
     private var playingProfileId = -1L
@@ -671,7 +673,7 @@ class VodTuner(
 
     private suspend fun save(progress: PlaybackProgressEntity) {
         if (currentProfileId() != progress.profileId) return
-        runCatching { withContext(Dispatchers.IO) { progressDao.save(progress) } }
+        runCatching { withContext(Dispatchers.IO) { resumeSaver.save(progress) } }
     }
 
     /** [onCast] = the receiver took it, so none of the local engine's housekeeping applies and the

@@ -1,6 +1,5 @@
 package tv.own.owntv.mobile.ui.screens.live
 
-import tv.own.owntv.player.describe
 import tv.own.owntv.mobile.ui.screens.home.formatYear
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -50,6 +49,7 @@ import tv.own.owntv.mobile.ui.components.MobileIcons
 import tv.own.owntv.mobile.ui.components.sheetOpen
 import tv.own.owntv.mobile.ui.player.VideoStage
 import tv.own.owntv.mobile.ui.player.Waveform
+import tv.own.owntv.mobile.ui.player.describeOnPhone
 import tv.own.owntv.mobile.ui.screens.home.timeLeftText
 import tv.own.owntv.mobile.ui.stage.LocalStagePalette
 import tv.own.owntv.mobile.ui.stage.StageIcon
@@ -123,7 +123,7 @@ internal fun LivePreview(
                 LocalConfiguration.current // a language change recomposes the message
                 Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
                     Text(
-                        f.describe { id, args -> resources.getString(id, *args.toTypedArray()) },
+                        f.describeOnPhone(resources),
                         style = stageText(14f, 400),
                         color = Color(0xFFCFD8D4),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,

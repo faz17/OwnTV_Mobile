@@ -243,17 +243,20 @@ private fun EpgRow(
     val catchupText = count?.third?.takeIf { it > 0 }?.let {
         pluralStringResource(R.plurals.settings_epg_line_catchup, it, tv.own.owntv.mobile.ui.screens.home.formatCount(it))
     }
+    // A guide being refreshed keeps showing what it holds (nothing is removed meanwhile): a count starting
+    // again at zero reads as a guide that was wiped. The label on the right says it is syncing or queued.
+    val stored = count != null && count!!.second > 0
     val status = when {
-        active != null -> when {
+        active != null && !stored -> when {
             active.programmes > 0 -> channelsText(active.channels) + sep + programmesText(active.programmes)
             active.channels > 0 -> channelsText(active.channels)
             else -> stringResource(R.string.settings_epg_sources_connecting)
         }
-        source.lastError != null -> stringResource(
+        source.lastError != null && !(stored && syncState.isActive) -> stringResource(
             R.string.settings_epg_sources_error,
             classifySyncFailure(source.lastError, online = true).displayText(res),
         )
-        count != null && count!!.second > 0 ->
+        stored ->
             listOfNotNull(channelsText(count!!.first), programmesText(count!!.second), catchupText).joinToString(sep)
         source.lastSyncAt != null -> catchupText ?: stringResource(R.string.settings_epg_sources_status_synced)
         else -> stringResource(R.string.settings_epg_sources_not_synced)
@@ -268,7 +271,7 @@ private fun EpgRow(
     val palette = LocalStagePalette.current
     val portal = tv.own.owntv.core.repository.EpgRepository.stalkerSourceIdOf(source.url) != null
     // Never the address: it can carry the account's user name and password. A portal's own guide says so.
-    val first = if (portal && count == null && active == null) stringResource(R.string.settings_epg_sources_portal_guide) else status
+    val first = if (portal && count == null && !syncState.isActive) stringResource(R.string.settings_epg_sources_portal_guide) else status
     val second = listOfNotNull(
         source.lastSyncAt?.let { stringResource(R.string.settings_synced_at, syncedWhen(it)) },
         epgRefreshLabel(autoRefresh).takeIf { autoRefresh.mode != EpgAutoRefresh.OFF },
@@ -284,6 +287,7 @@ private fun EpgRow(
             isDeleting -> stringResource(R.string.settings_epg_sources_deleting) to palette.danger
             active != null -> (percent?.let { stringResource(R.string.settings_epg_sources_syncing_percent, it) }
                 ?: stringResource(R.string.settings_epg_sources_syncing_label)) to stageAccent.accent
+            syncState is EpgSyncState.Waiting -> stringResource(R.string.content_downloads_queued) to palette.muted
             source.lastError != null -> stringResource(R.string.settings_playback_kind_error) to palette.danger
             source.lastSyncAt != null -> stringResource(R.string.common_ok) to palette.ok
             else -> null to palette.muted

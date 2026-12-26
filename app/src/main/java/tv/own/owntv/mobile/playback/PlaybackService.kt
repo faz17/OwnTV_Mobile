@@ -34,6 +34,7 @@ import tv.own.owntv.mobile.MainActivity
 import tv.own.owntv.mobile.R
 import tv.own.owntv.mobile.ui.screens.live.LiveTuner
 import tv.own.owntv.player.MediaMeta
+import tv.own.owntv.player.playRequestedUpdates
 import tv.own.owntv.player.PlaybackSession
 
 /**
@@ -81,7 +82,7 @@ class PlaybackService : Service() {
             .flatMapLatest { remote ->
                 if (remote == null) {
                     tuner.activeEngine.flatMapLatest { here ->
-                        combine(here.currentMeta, here.isPlaying, here.audioOnly) { meta, playing, audioOnly ->
+                        combine(here.currentMeta, here.playRequestedUpdates(), here.audioOnly) { meta, playing, audioOnly ->
                             Shown(meta, playing, audioOnly, here.isLiveContent)
                         }
                     }
@@ -122,7 +123,7 @@ class PlaybackService : Service() {
         // while this service is already running. Notification actions use getService instead.
         if (intent?.action == null) {
             val shown = Shown(
-                engine.currentMeta.value, engine.isPlaying.value,
+                engine.currentMeta.value, engine.playRequested,
                 remote == null && local.audioOnly.value, engine.isLiveContent,
                 castingTo = remote?.let { cast.deviceName.value },
             )

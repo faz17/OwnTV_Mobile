@@ -51,9 +51,9 @@ import tv.own.owntv.core.database.entity.ChannelEntity
 import tv.own.owntv.core.live.displayText
 import tv.own.owntv.mobile.R
 import tv.own.owntv.mobile.ui.components.MobileIcons
+import tv.own.owntv.mobile.ui.player.describeOnPhone
 import tv.own.owntv.player.LivePreviewEngine
 import tv.own.owntv.player.PlaybackFailure
-import tv.own.owntv.player.describe
 import tv.own.owntv.mobile.ui.stage.LocalStagePalette
 import tv.own.owntv.mobile.ui.stage.stageText
 import tv.own.owntv.mobile.ui.stage.stageAccent
@@ -295,6 +295,7 @@ private fun Tile(
 @Composable
 private fun TileSurface(engine: LivePreviewEngine, modifier: Modifier = Modifier) {
     val surfaceGeneration by engine.surfaceGeneration.collectAsStateWithLifecycle()
+    tv.own.owntv.mobile.ui.player.LayoutUntilSurface(surfaceGeneration) { engine.hasAttachedSurface }
     Box(modifier.background(Color.Black)) {
         key(surfaceGeneration) {
             AndroidView(
@@ -365,11 +366,10 @@ private fun androidx.compose.foundation.layout.BoxScope.TileCaption(name: String
  */
 @Composable
 private fun tileFailureText(failure: PlaybackFailure?): String = when {
-    failure == PlaybackFailure.DecoderExhausted -> stringResource(R.string.multiview_decoder_exhausted_mobile)
     failure != null -> {
         LocalConfiguration.current // so a language change recomposes this, as stringResource would
         val resources = LocalResources.current
-        failure.describe { id, args -> resources.getString(id, *args.toTypedArray()) }
+        failure.describeOnPhone(resources)
     }
     else -> stringResource(R.string.player_error_channel)
 }

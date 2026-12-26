@@ -209,7 +209,6 @@ private val LEAF_ROWS: List<Pair<SettingsLeaf, Int>> = listOf(
     SettingsLeaf.GLASS_EFFECT to R.string.settings_glass_opacity,
     SettingsLeaf.HOME to R.string.home_row_now_trending,
     SettingsLeaf.HOME to R.string.home_trending_style,
-    SettingsLeaf.HOME to R.string.settings_hero_preview,
     SettingsLeaf.HOME to R.string.settings_live_keep_watching,
     SettingsLeaf.HOME to R.string.settings_movies_keep_watching,
     SettingsLeaf.HOME to R.string.settings_series_keep_watching,
@@ -259,8 +258,8 @@ private fun quickRows(all: Map<SettingsGroup, List<SettingSection>>, pins: Quick
 private val QUICK_WORDS: Map<String, Pair<Int, Int>> = mapOf(
     "quick_live_preview" to (R.string.settings_quick_live_preview to R.string.settings_line_live_preview_mobile),
     "quick_preview_sound" to (R.string.settings_quick_preview_sound to R.string.settings_line_preview_sound),
-    "quick_channel_numbers" to (R.string.settings_quick_channel_numbers to R.string.settings_line_quick_channel_numbers_mobile),
-    "quick_hdr" to (R.string.settings_quick_prefer_sdr to R.string.settings_line_prefer_sdr),
+    "quick_channel_numbers" to (R.string.settings_quick_channel_numbers to R.string.settings_line_channel_numbers),
+    "quick_hdr" to (R.string.settings_quick_prefer_sdr to R.string.settings_line_prefer_sdr_mobile),
     "quick_autoplay" to (R.string.settings_quick_autoplay to R.string.settings_line_quick_autoplay),
     "quick_check_update" to (R.string.settings_quick_check_update to R.string.settings_line_when_app_opens),
 )
