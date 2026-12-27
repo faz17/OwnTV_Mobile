@@ -6,6 +6,7 @@ import tv.own.owntv.mobile.ui.components.CategoryPickerSheet
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.content.res.Configuration
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -62,7 +63,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import tv.own.owntv.mobile.R
@@ -71,9 +71,9 @@ import tv.own.owntv.mobile.playback.PipController
 import tv.own.owntv.core.epg.displayLogoUrl
 import tv.own.owntv.core.live.LiveKey
 import tv.own.owntv.core.model.MediaType
+import tv.own.owntv.core.settings.SeekSteps
 import tv.own.owntv.core.settings.SettingsRepository
 import tv.own.owntv.core.subtitles.SubtitleController
-import tv.own.owntv.mobile.ui.screens.ContentActions
 import tv.own.owntv.mobile.ui.setup.copyPickedFile
 import tv.own.owntv.mobile.ui.theme.LocalAccentOnVideo
 import tv.own.owntv.mobile.ui.components.MobileBottomSheet
@@ -93,7 +93,6 @@ import tv.own.owntv.player.ErrorInfo
 import tv.own.owntv.player.PlaybackErrorLog
 import tv.own.owntv.player.PlaybackFailure
 import tv.own.owntv.player.ZoomMode
-import tv.own.owntv.player.describe
 import tv.own.owntv.player.displayText
 import tv.own.owntv.player.titleRes
 
@@ -118,22 +117,24 @@ private const val NOTCHES = 20
  * The picture, full screen, with everything on top of it.
  *
  * It is a route rather than its own activity, so the stream it shows is the one [LiveTuner] already
- * has running — going full screen and coming back out is a change of view, never a restart. Back and
- * the swipe down both leave it playing, which is what puts it into the mini player.
+ * has running — going full screen and coming back out is a change of view, never a restart. The swipe
+ * down leaves it playing, which is what puts it into the mini player; Back stops it.
  *
  * The screen asks for landscape when it opens and then lets go of the orientation again, so a video
  * lands the right way up without a user who prefers portrait being trapped in landscape.
  */
 @Composable
 fun PlayerScreen(
-    onExit: () -> Unit,
+    /** Leave the picture and keep it playing, in the mini player. */
+    onMinimize: () -> Unit,
+    /** Leave after the stream was stopped: no mini player. */
+    onClose: () -> Unit,
     modifier: Modifier = Modifier,
     tuner: LiveTuner = koinInject(),
     vodTuner: VodTuner = koinInject(),
     pip: PipController = koinInject(),
     settings: SettingsRepository = koinInject(),
     channelVersions: tv.own.owntv.core.live.ChannelVersions = koinInject(),
-    actions: ContentActions = koinInject(),
     subtitles: SubtitleController = koinInject(),
     cast: CastController = koinInject(),
     downloadWatchGuard: tv.own.owntv.core.download.DownloadWatchGuard = koinInject(),
@@ -146,6 +147,17 @@ fun PlayerScreen(
     // Share LiveTuner's API client so the source picker and player HUD use the same cached catalogue.
     val dispatcharrApi = remember(tuner, dispatcharrConnection) { tuner.dispatcharrDvrApi() }
     val player = tuner.player
+    // Back means "I am finished watching", and it ends the stream. Leaving the player *playing* is
+    // what the mini-player button and the swipe down are for — both of them say so, and Back does not.
+    // A stream that outlived a Back press was the app quietly holding one of the provider's allowed
+    // connections open with nothing on screen to say so.
+    val stopAndExit = {
+        // A film first: stopping the channel also stops the player they share, and the film's position
+        // has to be read before that.
+        if (vodTuner.playing.value != null) vodTuner.stop()
+        tuner.stop()
+        onClose()
+    }
     val downloadWatchPrompt by downloadWatchGuard.prompt.collectAsStateWithLifecycle()
 
     // Live now has two engines. `liveOnExo` says which one holds the picture, so the stage knows
@@ -188,7 +200,8 @@ fun PlayerScreen(
     // Waiting for the stream is NOT the same as not playing: a user who pressed pause is also "not
     // playing", and the spinner over a deliberately paused picture reads as a stall. The television
     // has always drawn this from `buffering`; so does this now.
-    val buffering by activeEngine.buffering.collectAsStateWithLifecycle()
+    // A live channel on its way to an engine is waiting too, though no engine says so yet.
+    val buffering by rememberWaiting(tuner, activeEngine)
     val stalledSinceMs by activeEngine.stalledSinceMs.collectAsStateWithLifecycle()
     // Only the stream that never had a picture — a radio channel — reaches this screen without one.
     // The user's own sound-only choice cannot, see below.
@@ -212,20 +225,26 @@ fun PlayerScreen(
     val enginePool = koinInject<tv.own.owntv.player.LiveEnginePool>()
     val streamRegistry = koinInject<tv.own.owntv.core.live.OpenStreamRegistry>()
     var multiview by remember {
-        mutableStateOf<tv.own.owntv.mobile.ui.screens.multiview.MobileMultiviewState?>(null)
+        mutableStateOf<tv.own.owntv.player.MultiviewGrid?>(null)
     }
+    var multiviewPickFor by remember { mutableStateOf<Int?>(null) }
     // The relock reads the grid's tiles and empties those on a channel of a category it has just closed.
     val sealedHost = koinInject<tv.own.owntv.mobile.ui.categorylock.SealedPlaybackHost>()
     androidx.compose.runtime.DisposableEffect(multiview, sealedHost) {
         val grid = multiview
         sealedHost.tiles = grid?.let { g -> { g.tiles.map { it.channel?.categoryId } } }
         sealedHost.clear = grid?.let { g -> g::clear }
+        tuner.closeMultiview = grid?.let { g ->
+            { g.releaseAll(); multiview = null; multiviewPickFor = null }
+        }
         onDispose {
             sealedHost.tiles = null
             sealedHost.clear = null
+            tuner.closeMultiview = null
+            // The player can also be left with the grid still up; its streams must not outlive the screen.
+            grid?.releaseAll()
         }
     }
-    var multiviewPickFor by remember { mutableStateOf<Int?>(null) }
     // Which category the Multiview picker is inside, and what it holds. Null = showing categories.
     var multiviewCategory by remember { mutableStateOf<LiveKey?>(null) }
     var multiviewChannels by remember { mutableStateOf<List<ChannelEntity>>(emptyList()) }
@@ -258,12 +277,12 @@ fun PlayerScreen(
             tuner.releaseForMultiview()
             player.stop()
             tuner.exoEngine.stop()
-            val grid = tv.own.owntv.mobile.ui.screens.multiview.MobileMultiviewState(
+            val grid = tv.own.owntv.player.MultiviewGrid(
                 pool = enginePool,
                 registry = streamRegistry,
-                tuner = tuner,
-                scope = scope,
                 maxTiles = multiviewTiles,
+                sourceOf = tuner::sourceOf,
+                tune = tuner::tuneTile,
             )
             var tile = 0
             grid.fill(tile++, current)
@@ -277,14 +296,7 @@ fun PlayerScreen(
         }
     }
 
-    // What Favourite would act on: the channel, the film, or — for an episode — the show it is from,
-    // because an episode is never favourited on its own.
-    val favoriteType = channel?.let { MediaType.LIVE }
-        ?: film?.let { if (it.mediaType == MediaType.EPISODE) MediaType.SERIES else it.mediaType }
-    val favoriteId = channel?.id ?: film?.let { it.seriesId ?: it.itemId }
-    val favoriteIds by remember(favoriteType) {
-        favoriteType?.let { actions.favoriteIds(it) } ?: flowOf(emptySet())
-    }.collectAsStateWithLifecycle(emptySet())
+    val favorite = rememberPlayingFavorite(channel, film)
 
     // A line over the picture: the engine swap, the report, a subtitle file that would not load.
     var toast by remember { mutableStateOf<String?>(null) }
@@ -313,13 +325,20 @@ fun PlayerScreen(
     // quick-panel controls afterwards used to land here on a black rectangle with sound; expanding a
     // sound-only mini player did the same. Sound only lives in the docked bar, which is where its
     // own button sends it.
-    LaunchedEffect(activeEngine) { activeEngine.exitAudioOnly() }
-    // How far a value moves per centimetre of finger. 100 is the untouched behaviour.
-    val gestureSensitivity by settings.gestureSensitivityPct.collectAsStateWithLifecycle(100)
-    // Settings › Watching: what the swipes do. The defaults are the gestures the player always had.
-    val swipeSidewaysLive by settings.swipeSidewaysLive.collectAsStateWithLifecycle(SettingsRepository.SwipeSidewaysLive.SEEK)
-    val swipeDownAction by settings.swipeDownAction.collectAsStateWithLifecycle(SettingsRepository.SwipeDownAction.MINI_PLAYER)
-    val swipeLevels by settings.swipeLevels.collectAsStateWithLifecycle(true)
+    //
+    // A channel set to open sound only leaves for that bar by itself. In Picture-in-Picture there is no
+    // bar to leave for, so it keeps its picture.
+    val startsSoundOnly by tuner.startsSoundOnly.collectAsStateWithLifecycle()
+    var leftForSoundOnly by remember { mutableStateOf(false) }
+    LaunchedEffect(activeEngine, startsSoundOnly) {
+        if (startsSoundOnly) {
+            leftForSoundOnly = !inPip
+            tuner.startsSoundOnly.value = false
+            if (!inPip) onMinimize()
+        }
+        if (!leftForSoundOnly) activeEngine.exitAudioOnly()
+    }
+    val swipes = rememberSwipeSettings(settings)
 
     // A replay has an end and therefore a seek bar; the live edge and a rewind into the archive have
     // neither, and get the live bar instead.
@@ -335,7 +354,7 @@ fun PlayerScreen(
     // which exists only once the tune has started saving. Recomputed per channel, since the depth of
     // the archive is the channel's, not the playlist's.
     val hasLocalCopy by tuner.hasLocalCopy.collectAsStateWithLifecycle()
-    val catchup = remember(channel?.id, hasLocalCopy) {
+    val catchup = remember(channel?.id, hasLocalCopy, castEngine != null) {
         tuner.jumpOptions().takeIf { it.isNotEmpty() }?.let { offsets ->
             CatchupOptions(offsets, tuner.archiveWindowSec(), tuner::jumpBackTo, tuner::currentProgrammeStart)
         }
@@ -343,7 +362,8 @@ fun PlayerScreen(
 
     // Back on a channel whose saved copy was kept: continue from there, or stay live.
     val timeshiftResumeAt by tuner.timeshiftResumeAt.collectAsStateWithLifecycle()
-    if (timeshiftResumeAt != null) {
+    // Not in the floating window, which it would cover: the offer waits until the app is large again.
+    if (timeshiftResumeAt != null && !inPip) {
         // Resume clears the offer itself, so the sheet's dismiss after it is a no-op.
         StageConfirmSheet(
             title = stringResource(R.string.player_timeshift_resume_title),
@@ -357,7 +377,8 @@ fun PlayerScreen(
 
     // A one-stream playlist a download was using: core has paused the download and asks what next.
     // Dismissing is watching — the picture is already on and the download stays paused.
-    downloadWatchPrompt?.let { p ->
+    // Like the offer above, it waits while the player is the floating window.
+    downloadWatchPrompt?.takeIf { !inPip }?.let { p ->
         var rememberAnswer by remember(p) { mutableStateOf(false) }
         MobileBottomSheet(
             onDismissRequest = { downloadWatchGuard.answer(watch = true, remember = rememberAnswer) },
@@ -375,9 +396,7 @@ fun PlayerScreen(
                     onClick = {
                         downloadWatchGuard.answer(watch = false, remember = rememberAnswer)
                         // Stopped, not left playing in the mini player: the download needs the stream.
-                        tuner.stop()
-                        vodTuner.stop()
-                        onExit()
+                        stopAndExit()
                     },
                     text = stringResource(R.string.content_download_watch_keep),
                     modifier = Modifier.weight(1f),
@@ -435,8 +454,8 @@ fun PlayerScreen(
         (skipWindowOpen || controlsVisible)
     // Derived, so the screen recomposes only when the live edge is crossed, not on every tick.
     val atLiveEdge by remember { derivedStateOf { (offsetSecState.value ?: 0) <= 1 } }
-    // Pure except for the channel (and the cast route) it reads: recompute on those, not on ticks.
-    val archiveWindowSec = remember(isLive, channel?.id, castDevice) { tuner.archiveWindowSec() }
+    // Pure except for the channel, its saved copy and the cast route it reads: recompute on those, not on ticks.
+    val archiveWindowSec = remember(isLive, channel?.id, castDevice, castEngine != null, hasLocalCopy) { tuner.archiveWindowSec() }
     var sheet by remember { mutableStateOf<PlayerSheet?>(null) }
 
     // "Find in folder": a folder chosen once with the system picker. The read grant is made persistent, or
@@ -506,7 +525,7 @@ fun PlayerScreen(
     LaunchedEffect(channel?.id, dispatcharrConnection) {
         channel?.let(tuner::refreshServerRecording)
     }
-    var brightness by remember { mutableFloatStateOf(0.5f) }
+    var brightness by remember { mutableFloatStateOf(currentBrightness(context, activity)) }
     var hud by remember { mutableStateOf<GestureFeedback?>(null) }
     // Which *showing* this is, counted up on every one. Two forward double taps at the same seek step
     // produce an equal `GestureFeedback.Skip`, and Compose compares state by value: the second tap was
@@ -645,6 +664,13 @@ fun PlayerScreen(
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
 
+    /** The double tap: the readout names the step it really made, and nothing shows when there was none. */
+    fun doubleTapSkip(forward: Boolean) {
+        val stepMs = skip(tuner, isLive, atLiveEdge, swipes.liveStepMs, forward) ?: return
+        tick()
+        showHud(GestureFeedback.Skip(forward = forward, deltaMs = stepMs))
+    }
+
     // Every readout is a burst except fast play, which lasts exactly as long as the finger is down.
     LaunchedEffect(hudShowing) {
         if (hud != null && hud !is GestureFeedback.Speed) {
@@ -662,15 +688,6 @@ fun PlayerScreen(
         }
     }
 
-    // Back means "I am finished watching", and it ends the stream. Leaving the player *playing* is
-    // what the mini-player button and the swipe down are for — both of them say so, and Back does not.
-    // A stream that outlived a Back press was the app quietly holding one of the provider's allowed
-    // connections open with nothing on screen to say so.
-    val stopAndExit = {
-        tuner.stop()
-        vodTuner.stop()
-        onExit()
-    }
     BackHandler(onBack = stopAndExit)
     // Registered after the one above, so it wins while the screen is locked.
     BackHandler(enabled = locked) { showUnlock() }
@@ -698,36 +715,32 @@ fun PlayerScreen(
             .background(Color.Black)
             .then(if (locked) Modifier.pointerInput(Unit) { detectTapGestures { showUnlock() } } else Modifier.playerGestures(
                 onTap = { controlsVisible = !controlsVisible },
-                onDoubleTapLeft = {
-                    skip(tuner, isLive, forward = false)
-                    tick()
-                    showHud(GestureFeedback.Skip(forward = false, deltaMs = player.seekStepMs.value))
-                },
-                onDoubleTapRight = {
-                    skip(tuner, isLive, forward = true)
-                    tick()
-                    showHud(GestureFeedback.Skip(forward = true, deltaMs = player.seekStepMs.value))
-                },
+                onDoubleTapLeft = { doubleTapSkip(forward = false) },
+                onDoubleTapRight = { doubleTapSkip(forward = true) },
                 onScrub = {
-                    carry.scrub += it
+                    // Held to one screen's width, so turning back moves the target at once.
+                    carry.scrub = (carry.scrub + it).coerceIn(-1f, 1f)
                     // The chrome is what shows the target, so a scrub that started on a bare picture
                     // brings the bar back rather than moving the film blind.
                     controlsVisible = true
                     scrubFraction = carry.scrub
                 },
-                onScrubEnd = {
+                onScrubEnd = { finished ->
+                    val window = tuner.archiveWindowSec()
+                    val seekMs = seekOnRelease(swipeSeekMs(carry.scrub, if (isLive) window * 1000L else duration), finished)
                     scrubFraction = null
-                    if (isLive) {
-                        val window = tuner.archiveWindowSec()
-                        if (window > 0) tuner.scrubLive((-carry.scrub * window).toInt())
-                    } else if (duration > 0) {
-                        activeEngine.seekBy((carry.scrub * duration).toLong())
-                    }
                     carry.scrub = 0f
+                    if (seekMs != null && isLive) {
+                        val back = liveSwipeDeltaSec(seekMs, offsetSecState.value ?: 0, window)
+                        if (back != 0) tuner.scrubLive(back)
+                    } else if (seekMs != null) {
+                        activeEngine.seekBy(seekMs)
+                    }
                 },
                 onBrightness = { delta ->
-                    val before = (brightness * NOTCHES).toInt()
-                    setBrightness(brightness + delta)
+                    val from = currentBrightness(context, activity)
+                    val before = (from * NOTCHES).toInt()
+                    setBrightness(from + delta)
                     if ((brightness * NOTCHES).toInt() != before) tick()
                     showHud(GestureFeedback.Level(volume = false, percent = (brightness * 100).toInt()))
                 },
@@ -764,22 +777,25 @@ fun PlayerScreen(
                 },
                 onSwipeDown = {
                     // Films and series have no channel list, so for them the swipe always docks.
-                    if (isLive && swipeDownAction == SettingsRepository.SwipeDownAction.CHANNELS) {
+                    if (isLive && swipes.down == SettingsRepository.SwipeDownAction.CHANNELS) {
                         sheet = PlayerSheet.CHANNELS
                     } else {
-                        onExit()
+                        onMinimize()
                     }
                 },
                 onSwipeUp = { if (isLive) sheet = PlayerSheet.CHANNELS },
                 onSpeedHold = { held ->
-                    if (isLive) return@playerGestures
+                    val before = carry.speedBefore
                     if (held) {
+                        if (isLive) return@playerGestures
                         carry.speedBefore = player.speed.value
                         player.setSpeed(SPEED_HOLD)
                         tick()
                         showHud(GestureFeedback.Speed(SPEED_HOLD))
-                    } else {
-                        player.setSpeed(carry.speedBefore)
+                    } else if (before != null) {
+                        carry.speedBefore = null
+                        // The film may have turned into a live channel meanwhile, which has one speed.
+                        player.setSpeed(if (isLive) 1.0 else before)
                         showHud(null)
                     }
                 },
@@ -794,17 +810,14 @@ fun PlayerScreen(
                         },
                     )
                 },
-                sensitivity = gestureSensitivity / 100f,
-                levelSwipes = swipeLevels,
                 // Same step as Channel +/- in the picture-in-picture window, debounce included.
-                onZap = if (isLive && swipeSidewaysLive == SettingsRepository.SwipeSidewaysLive.CHANNEL) {
-                    { next ->
-                        tuner.step(if (next) 1 else -1)
-                        tick()
-                    }
-                } else {
-                    null
+                onZap = { next ->
+                    tuner.step(if (next) 1 else -1)
+                    tick()
                 },
+                sideways = sidewaysSwipe(isLive, swipes.sidewaysLive, swipes.seekVod, archiveWindowSec),
+                sensitivity = swipes.sensitivity,
+                levelSwipes = swipes.levels,
             )),
     ) {
         VideoStage(
@@ -845,7 +858,7 @@ fun PlayerScreen(
 
         val failure = error
         if (failure != null) {
-            ErrorPanel(failure = failure, info = errorInfo, onRetry = activeEngine::retry)
+            ErrorPanel(failure = failure, info = errorInfo, onRetry = tuner::retryPlayback)
         } else if (buffering && !noPicture) {
             // On the same material as every other message over the picture, rather than a bare ring.
             PlayerToast(Modifier.align(Alignment.Center)) {
@@ -902,7 +915,7 @@ fun PlayerScreen(
                 isLive && (atLiveEdge || hasLocalCopy) && channel?.drmConfig == null
             },
             onBack = stopAndExit,
-            onGoLive = tuner::goToLive,
+            goLive = tuner.goLive,
             onScrubLive = tuner::scrubLive,
             onSkipLive = tuner::skipLive.takeIf { archiveWindowSec > 0 },
             liveGaps = tuner::timeshiftGaps,
@@ -910,7 +923,7 @@ fun PlayerScreen(
             // Shrink the picture without stopping it: the stream carries on in the mini player, docked
             // or floating as the user set it. This is the app's own small window and stays inside the
             // app — the system one that floats over *other* apps is what pressing Home gives.
-            onMini = onExit,
+            onMini = onMinimize,
             // A stream with no video track has nothing to go back to, so for that one the button
             // only ever reports the state it is already in. Every other stream is showing its
             // picture here, because full screen is never sound-only — so the button is only ever
@@ -922,15 +935,11 @@ fun PlayerScreen(
             onAudioOnly = {
                 if (!audioOnlyMedia) {
                     tuner.setAudioOnly(true)
-                    onExit()
+                    onMinimize()
                 }
             },
-            favorite = favoriteId != null && favoriteId in favoriteIds,
-            onToggleFavorite = {
-                val type = favoriteType ?: return@PlayerControls
-                val id = favoriteId ?: return@PlayerControls
-                scope.launch { actions.toggleFavorite(type, id) }
-            },
+            favorite = favorite?.marked == true,
+            onToggleFavorite = favorite?.toggle,
             // Only a live channel whose provider keeps an archive has anything to go back into.
             onCatchup = if (catchup != null) ({ sheet = PlayerSheet.CATCHUP }) else null,
             onPreviousChannel = if (isLive && previousChannel != null) tuner::tunePrevious else null,
@@ -952,12 +961,12 @@ fun PlayerScreen(
                     tuner.releaseForMultiview()
                     player.stop()
                     tuner.exoEngine.stop()
-                    val grid = tv.own.owntv.mobile.ui.screens.multiview.MobileMultiviewState(
+                    val grid = tv.own.owntv.player.MultiviewGrid(
                         pool = enginePool,
                         registry = streamRegistry,
-                        tuner = tuner,
-                        scope = scope,
                         maxTiles = multiviewTiles,
+                        sourceOf = tuner::sourceOf,
+                        tune = tuner::tuneTile,
                     )
                     current?.let { grid.fill(0, it) }
                     multiview = grid
@@ -973,7 +982,7 @@ fun PlayerScreen(
                     }
                     PlaybackErrorLog.report(
                         context = context,
-                        engine = player.engineChip.value ?: "?",
+                        engine = activeEngine.engineChip.value ?: "?",
                         live = isLive,
                         title = meta.title,
                         snapshot = snapshot,
@@ -983,7 +992,8 @@ fun PlayerScreen(
                 toast = reportSaved
             },
             onToast = { toast = it },
-            gestureScrubMs = scrubFraction?.takeIf { duration > 0 }?.let { (it * duration).toLong() },
+            gestureScrubMs = scrubFraction?.let { swipeSeekMs(it, if (isLive) archiveWindowSec * 1000L else duration) },
+            onDockTap = { controlsVisible = false },
             // Report is offered only while Info is open, the television's rule on both apps.
             infoOpen = sheet == PlayerSheet.INFO,
             // Live channels only, and only once the setting is on. Null hides the button.
@@ -1190,6 +1200,7 @@ fun PlayerScreen(
                 grid.releaseAll()
                 multiview = null
                 multiviewPickFor = null
+                tuner.multiviewClosed()
                 tuner.switchTo(picked)
             },
             onExit = {
@@ -1309,6 +1320,8 @@ fun PlayerScreen(
             // the numbers at all.
             onTuneToNumber = if (showChannelNumbers) tuner::tuneByNumber else null,
             catchup = catchup,
+            // "Watch from start" there closes the list too, categories included: the programme takes the picture.
+            onProgrammeFromGuide = { sheet = null },
             programmeEndMs = if (channel != null) nowNext?.now?.stopMs else null,
             // Back out of a channel list returns to the categories, not out of the player's sheets.
             onDismiss = { if (open == PlayerSheet.CHANNELS) playerCategory = null else sheet = null },
@@ -1316,14 +1329,57 @@ fun PlayerScreen(
     }
 }
 
-/** Whatever a double tap means here: the user's own skip step, or the live rewind step of archive. */
-private fun skip(tuner: LiveTuner, isLive: Boolean, forward: Boolean) {
+/**
+ * Whatever a double tap means here: the user's own skip step, or the live rewind step. Returns that step, or
+ * null when the channel cannot be rewound, or is at the live edge with nothing ahead.
+ */
+private fun skip(tuner: LiveTuner, isLive: Boolean, atLiveEdge: Boolean, liveStepMs: Long, forward: Boolean): Long? {
     if (isLive) {
+        if (tuner.archiveWindowSec() <= 0 || (forward && atLiveEdge)) return null
         tuner.skipLive(forward)
-    } else {
-        val step = tuner.player.seekStepMs.value
-        tuner.player.seekBy(if (forward) step else -step)
+        return liveStepMs
     }
+    val step = tuner.player.seekStepMs.value
+    tuner.player.seekBy(if (forward) step else -step)
+    return step
+}
+
+/** Settings › Watching: what the swipes do. The defaults are the gestures the player always had. */
+private class SwipeSettings(
+    /** How far a value moves for the same finger; 1 is the untouched behaviour. */
+    val sensitivity: Float,
+    val sidewaysLive: SettingsRepository.SwipeSidewaysLive,
+    val seekVod: Boolean,
+    val down: SettingsRepository.SwipeDownAction,
+    val levels: Boolean,
+    val liveStepMs: Long,
+)
+
+@Composable
+private fun rememberSwipeSettings(settings: SettingsRepository): SwipeSettings {
+    val sensitivityPct by settings.gestureSensitivityPct.collectAsStateWithLifecycle(100)
+    val sidewaysLive by settings.swipeSidewaysLive.collectAsStateWithLifecycle(SettingsRepository.SwipeSidewaysLive.SEEK)
+    val seekVod by settings.swipeSeekVod.collectAsStateWithLifecycle(true)
+    val down by settings.swipeDownAction.collectAsStateWithLifecycle(SettingsRepository.SwipeDownAction.MINI_PLAYER)
+    val levels by settings.swipeLevels.collectAsStateWithLifecycle(true)
+    val liveStepSec by settings.liveRewindStepSec.collectAsStateWithLifecycle(SeekSteps.DEFAULT_LIVE_REWIND_STEP_SEC)
+    return SwipeSettings(sensitivityPct / 100f, sidewaysLive, seekVod, down, levels, liveStepSec * 1000L)
+}
+
+/** How bright the screen is now: this window's own level once a swipe has set one, else the phone's setting. */
+private fun currentBrightness(context: android.content.Context, activity: android.app.Activity?): Float = startBrightness(
+    window = activity?.window?.attributes?.screenBrightness ?: -1f,
+    system = Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128),
+    max = brightnessSettingMax(),
+)
+
+/** The top of the phone's brightness setting: 255 in plain Android, but some makers count to 2047 or 4095.
+ *  Android offers no call for it, only its own configuration value. */
+@android.annotation.SuppressLint("DiscouragedApi")
+private fun brightnessSettingMax(): Int {
+    val res = android.content.res.Resources.getSystem()
+    val id = res.getIdentifier("config_screenBrightnessSettingMaximum", "integer", "android")
+    return if (id == 0) 255 else res.getInteger(id).coerceAtLeast(255)
 }
 
 @Composable
@@ -1333,7 +1389,7 @@ private fun ErrorPanel(failure: PlaybackFailure, info: ErrorInfo?, onRetry: () -
         PlayerToast {
             Text(
                 // Core owns the wording, so the phone and the television explain a failure alike.
-                text = failure.describe { id, args -> res.getString(id, *args.toTypedArray()) },
+                text = failure.describeOnPhone(res),
                 style = MaterialTheme.typography.bodyLarge,
                 color = Color.White,
                 textAlign = TextAlign.Center,
@@ -1449,7 +1505,8 @@ private class SystemVolumeSwipe(context: android.content.Context, private val en
 private class Carry {
     var scrub = 0f
     var volume = 0f
-    var speedBefore = 1.0
+    /** The speed to go back to, while the finger is held down for fast play. */
+    var speedBefore: Double? = null
 }
 
 /** How long a live stall lasts before the player says it is reconnecting (the TV's value). */

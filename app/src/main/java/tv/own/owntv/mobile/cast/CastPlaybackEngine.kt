@@ -33,6 +33,8 @@ import tv.own.owntv.player.ZoomMode
 class CastPlaybackEngine(
     private val session: CastSession,
     override val seekStepMs: StateFlow<Long>,
+    /** The receiver turned the stream down before showing any of it, so the phone can still play it. */
+    private val onRefused: (CastRequest) -> Unit,
 ) : PlaybackEngine {
 
     private val _isPlaying = MutableStateFlow(false)
@@ -49,6 +51,12 @@ class CastPlaybackEngine(
 
     /** Kept so [retry] has something to send again, and so a reconnect reloads the same stream. */
     private var request: CastRequest? = null
+
+    /** The receiver has taken the current load; until then its status is still about the item before. */
+    private var loaded = false
+
+    /** The receiver has played some of the current load. */
+    private var played = false
 
     override val isPlaying: StateFlow<Boolean> = _isPlaying
     override val buffering: StateFlow<Boolean> = _buffering
@@ -84,6 +92,8 @@ class CastPlaybackEngine(
     fun load(request: CastRequest) {
         this.request = request
         val current = ++attempt
+        loaded = false
+        played = false
         live = request.isLive
         _meta.value = MediaMeta(
             title = request.title,
@@ -122,7 +132,11 @@ class CastPlaybackEngine(
             client.load(load).setResultCallback { result ->
                 val code = result.status.statusCode
                 when {
-                    current != attempt || result.status.isSuccess -> Unit
+                    current != attempt -> Unit
+                    result.status.isSuccess -> {
+                        loaded = true
+                        sync()
+                    }
                     // A newer load took this one's place: that load reports for itself.
                     code == CastStatusCodes.CANCELED || code == CastStatusCodes.REPLACED -> Unit
                     !connected() || code in LINK_FAILURES -> lost()
@@ -135,12 +149,18 @@ class CastPlaybackEngine(
     private fun connected() = runCatching { session.isConnected }.getOrDefault(false)
 
     /**
-     * The receiver said no. There is nothing to fall back to — no ladder, no second engine — so this
-     * is the end of the attempt, and the user is told so in their own language through core's
-     * existing player wording.
+     * The receiver said no. Before it has shown anything the phone takes the stream back ([onRefused]);
+     * one that broke off after playing is the end of the attempt, said through core's own player wording.
      */
-    internal fun refuse(position: Long = _position.value, failure: PlaybackFailure = PlaybackFailure.CastUnsupported) {
-        _position.value = position
+    private fun refuse() {
+        // Answered once: the load's own result and the status update both report the same refusal.
+        attempt++
+        loaded = false
+        val refused = request
+        if (!played && refused != null) onRefused(refused) else fail(PlaybackFailure.CastUnsupported)
+    }
+
+    private fun fail(failure: PlaybackFailure) {
         _buffering.value = false
         _isPlaying.value = false
         _error.value = failure
@@ -150,11 +170,12 @@ class CastPlaybackEngine(
      * The link to the receiver went, not the stream: said as such, so nobody gives up on a channel
      * that would have played. [retry] sends it again once the receiver is back.
      */
-    private fun lost() = refuse(failure = PlaybackFailure.CastConnectionLost)
+    private fun lost() = fail(PlaybackFailure.CastConnectionLost)
 
     private fun sync() {
         val client = client ?: return
         _isPlaying.value = runCatching { client.isPlaying }.getOrDefault(false)
+        if (loaded && _isPlaying.value) played = true
         _buffering.value = runCatching { client.isBuffering }.getOrDefault(false)
         _position.value = runCatching { client.approximateStreamPosition }.getOrDefault(0L).coerceAtLeast(0L)
         _duration.value = runCatching { client.streamDuration }.getOrDefault(0L).coerceAtLeast(0L)
@@ -162,7 +183,7 @@ class CastPlaybackEngine(
         // idleReason only means anything while the receiver is idle; at any other moment it is
         // whatever the last idle was, and reading it would resurrect an error the retry just cleared.
         val idle = runCatching { client.mediaStatus?.playerState }.getOrNull() == MediaStatus.PLAYER_STATE_IDLE
-        if (idle && runCatching { client.idleReason }.getOrNull() == MediaStatus.IDLE_REASON_ERROR) refuse()
+        if (loaded && idle && runCatching { client.idleReason }.getOrNull() == MediaStatus.IDLE_REASON_ERROR) refuse()
     }
 
     /** Stop listening. The session itself is the controller's to end. */

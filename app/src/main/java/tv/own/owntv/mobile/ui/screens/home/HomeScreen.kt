@@ -83,6 +83,7 @@ import tv.own.owntv.mobile.ui.components.MobileIcons
 import tv.own.owntv.mobile.ui.components.rememberClockTick
 import tv.own.owntv.mobile.ui.player.rememberResumeGate
 import tv.own.owntv.mobile.ui.screens.ObeyScrollToTop
+import tv.own.owntv.mobile.ui.screens.settings.titleRes
 import tv.own.owntv.mobile.ui.shell.HomeHeading
 import tv.own.owntv.mobile.ui.shell.HomeResume
 import tv.own.owntv.mobile.ui.shell.LocalHomeChrome
@@ -308,6 +309,7 @@ fun HomeScreen(
                                 HomeRow.CONTINUE_MOVIES -> R.string.home_row_continue_movies
                                 HomeRow.CONTINUE_SERIES -> R.string.home_row_continue_series
                                 HomeRow.LIVE_SPORTS -> R.string.sports_title
+                                HomeRow.TMDB_POPULAR, HomeRow.TMDB_TOP_RATED, HomeRow.TMDB_NEW -> target.titleRes()
                                 HomeRow.TRENDING -> return@items
                             }
                             val shape = RoundedCornerShape(24.dp)
@@ -435,6 +437,15 @@ fun HomeScreen(
                             onPlay = { item -> resumeGate(item.positionMs) { vm.playEpisode(item.targetItemId, it, onPlayerOpened) } },
                             onMenu = { menuFor = it },
                         )
+                    HomeRow.TMDB_POPULAR, HomeRow.TMDB_TOP_RATED, HomeRow.TMDB_NEW -> TrendingPosters(
+                        items = state.tmdbRows[row].orEmpty(),
+                        topGap = 0.dp,
+                        withTitle = false,
+                        onShown = {},
+                        onActivate = activate,
+                        onMenu = { trendingMenu = it },
+                        heading = stringResource(row.titleRes()),
+                    )
                         // Sports: followed matches live or within the hour, in the user's
                         // order; a tap opens the match, where its channels are found.
                         HomeRow.LIVE_SPORTS -> Column {
@@ -517,6 +528,7 @@ private fun HomeFeed.hasContent(row: HomeRow): Boolean = when (row) {
     HomeRow.FAVORITE_SERIES -> favoriteSeries.isNotEmpty()
     HomeRow.CONTINUE_MOVIES -> continueMovies.isNotEmpty()
     HomeRow.CONTINUE_SERIES -> continueSeries.isNotEmpty()
+    HomeRow.TMDB_POPULAR, HomeRow.TMDB_TOP_RATED, HomeRow.TMDB_NEW -> row in tmdbRows
     // Decided by the Sports row's own matches, in HomeScreen.
     HomeRow.LIVE_SPORTS -> false
 }

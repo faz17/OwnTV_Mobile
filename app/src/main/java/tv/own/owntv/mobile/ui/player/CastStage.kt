@@ -42,7 +42,6 @@ import tv.own.owntv.mobile.ui.components.MobileIcons
 import tv.own.owntv.mobile.ui.theme.LocalAccentOnVideo
 import tv.own.owntv.mobile.ui.theme.MobileDimens
 import tv.own.owntv.mobile.ui.theme.MobileSheetShape
-import tv.own.owntv.player.describe
 
 /** The artwork tile, the same size the sound-only backdrop uses. */
 private val ARTWORK_SIZE = 132.dp
@@ -150,7 +149,7 @@ fun CastStage(
             if (failure != null) {
                 PlayerToast(Modifier.padding(top = MobileDimens.GapMedium)) {
                     Text(
-                        text = failure.describe { id, args -> res.getString(id, *args.toTypedArray()) },
+                        text = failure.describeOnPhone(res),
                         style = MaterialTheme.typography.bodyLarge,
                         color = Color.White,
                         textAlign = TextAlign.Center,

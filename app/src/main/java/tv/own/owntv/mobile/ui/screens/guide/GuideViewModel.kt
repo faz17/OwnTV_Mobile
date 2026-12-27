@@ -10,6 +10,7 @@ import androidx.paging.filter
 import androidx.paging.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -141,7 +142,8 @@ class GuideViewModel(
             if (c.profileId < 0) flowOf(SectionCustomizations())
             else customize.observeVisible(c.profileId, MediaType.LIVE)
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SectionCustomizations())
+        // Eagerly: a channel's day list over the player reads it with no guide on screen to collect it.
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SectionCustomizations())
 
     private val epgOffset: StateFlow<Int> = settings.epgOffsetMinutes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
@@ -412,6 +414,7 @@ class GuideViewModel(
                             customCategoryDao = customCategoryDao,
                             contextKey = { folderContextKeys.value[it] },
                             hasManualOrder = { it in orderedContexts.value },
+                            linkedFolders = cust::foldersOf,
                         )
                     }.flow.map { paging ->
                         paging.applyCustomizations(key, cust, hidden).applyGuideSort(sort, favorites)
@@ -450,7 +453,7 @@ class GuideViewModel(
         cust: SectionCustomizations,
         hidden: Set<Long>,
     ): PagingData<ChannelEntity> {
-        if (cust.hiddenItems.isEmpty() && cust.itemNames.isEmpty() && hidden.isEmpty() && cust.movedFromOrigin.isEmpty()) return this
+        if (cust.hiddenItems.isEmpty() && cust.itemNames.isEmpty() && hidden.isEmpty() && cust.movedFromOrigin.isEmpty() && cust.sealedCategories.isEmpty()) return this
         return filter { ch ->
             tv.own.owntv.core.live.isChannelVisible(ch, cust, hidden, key) &&
                 (cust.movedFromOrigin[CustomizeKeys.channel(ch)]?.let { origin ->
@@ -497,6 +500,27 @@ class GuideViewModel(
         return rows
     }
 
+    /** How many past days [channel]'s own day list offers: the week the guide keeps, where there is catch-up to replay it. */
+    fun pastDaysOf(channel: ChannelEntity): Int = if (channel.catchup) PAST_DAYS else 0
+
+    /**
+     * The whole of one day of [channel], midnight to midnight, [dayOffset] days from today, read again when its
+     * match, a time shift or the guide's data changes. It leaves the day the guide itself stands on alone: this
+     * is for a channel's own day list, opened over the player. The first read waits for the profile's matches.
+     */
+    fun dayProgrammes(channel: ChannelEntity, dayOffset: Int): Flow<List<EpgProgrammeEntity>> {
+        fun midnight(offset: Int) = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, offset)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val matches = ctx.filter { it.profileId >= 0 }.flatMapLatest { customize.observeVisible(it.profileId, MediaType.LIVE) }
+        return combine(matches, settings.epgOffsetMinutes, revision) { cust, shift, _ -> cust to shift }
+            .mapLatest { (cust, shift) -> guide.row(channel, cust, shift, midnight(dayOffset), midnight(dayOffset + 1)) }
+    }
+
     private val _onNow = MutableStateFlow<Map<Long, GuideSlot>>(emptyMap())
 
     /** What is on now, and next, for the rows the "On now" list can see. */
@@ -529,13 +553,8 @@ class GuideViewModel(
     suspend fun description(programmeId: Long): String? = guide.description(programmeId)
 
     /** Whether this programme can be replayed: an archive channel, already aired, still in window. */
-    fun canCatchup(channel: ChannelEntity, programme: EpgProgrammeEntity): Boolean {
-        if (!channel.catchup) return false
-        val now = System.currentTimeMillis()
-        if (programme.startMs > now) return false
-        val days = channel.catchupDays.takeIf { it > 0 } ?: tv.own.owntv.core.live.DEFAULT_CATCHUP_DAYS
-        return programme.startMs >= now - days * DAY_MS
-    }
+    fun canCatchup(channel: ChannelEntity, programme: EpgProgrammeEntity): Boolean =
+        tv.own.owntv.core.live.CatchupWindow.canReplay(channel, programme.startMs, System.currentTimeMillis())
 
     // --- Recording, from the guide. The television's own logic, phone-shaped. ---
 
@@ -698,9 +717,9 @@ class GuideViewModel(
     /** Watch the channel itself — the same tuner the Live screen and the mini player are showing. */
     fun watch(channel: ChannelEntity) = tuner.switchTo(channel)
 
-    /** Replay a programme from the provider's archive. */
-    fun playCatchup(channel: ChannelEntity, programme: EpgProgrammeEntity) =
-        tuner.playCatchup(programme, channel)
+    /** Replay a programme from the provider's archive; [inApp] runs when it plays in this app. */
+    fun watchFromStart(channel: ChannelEntity, programme: EpgProgrammeEntity, inApp: () -> Unit) =
+        tuner.watchFromStart(programme, channel, inApp)
 
     fun toggleFavorite(channel: ChannelEntity) {
         viewModelScope.launch {
@@ -1064,6 +1083,5 @@ class GuideViewModel(
         // Accept-all can write a few hundred matches, so it gets longer than a single shift does.
         const val MATCH_WRITE_TIMEOUT_MS = 5_000L
         const val ON_NOW_LOOK_AHEAD_MS = 6L * 60 * 60 * 1000
-        const val DAY_MS = 24L * 60 * 60 * 1000
     }
 }

@@ -247,7 +247,7 @@ class LocalSyncViewModel(
         busy = true
         viewModelScope.launch {
             // [deviceSettings]: the other device's hardware settings were ticked on the confirm sheet.
-            sync.apply(current.file, current.sections, current.password, deviceSettings)
+            sync.apply(current.file, current.sections, current.password, deviceSettings, from = current.device)
                 .onSuccess { summary ->
                     // A merge sends this device's own data back once the incoming half has landed,
                     // so both ends finish holding the same thing rather than one being a round behind.

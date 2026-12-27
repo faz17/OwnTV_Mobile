@@ -101,7 +101,11 @@ fun SportsMatchScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val sep = stringResource(R.string.content_epg_bits_separator)
     val shown = state.list.shown
-    val play: (WatchOption) -> Unit = { o -> vm.playedFrom(m, shown, o.channel); onPlayChannel(o.channel.id) }
+    val play: (WatchOption) -> Unit = { o ->
+        val options = shown.ifEmpty { listOf(o) }
+        vm.playedFrom(m, options, o.channel)
+        onPlayChannel(o.channel.id)
+    }
     val listState = rememberLazyListState()
 
     val tabs = MatchTab.entries.filter {
@@ -213,7 +217,7 @@ private fun LazyListScope.watchLive(
         is ChannelSearch.Found -> Unit
         is ChannelSearch.Closed -> { item(key = "closed") { ClosedNote(s.window) }; return }
         else -> {
-            item(key = "find") { FindChannels(busy = s == ChannelSearch.Searching || s == ChannelSearch.Checking, searching = s == ChannelSearch.Searching, onFind = onFind) }
+            item(key = "find") { FindChannels(s, play, onFind) }
             return
         }
     }
@@ -273,18 +277,31 @@ private fun Note(text: String) {
 
 /** *Watch live* before a search: what Find channels does, and the button — or, while it runs, "Searching your channels…". */
 @Composable
-private fun FindChannels(busy: Boolean, searching: Boolean, onFind: () -> Unit) {
+private fun FindChannels(
+    search: ChannelSearch,
+    play: (WatchOption) -> Unit,
+    onFind: () -> Unit,
+) {
+    val pick = (search as? ChannelSearch.NotSearched)?.remembered
     val palette = LocalStagePalette.current
     Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when {
-            searching -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            search == ChannelSearch.Searching -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(color = stageAccent.accent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                 Text(stringResource(R.string.sports_finding_channels), style = stageText(13f, 600), color = palette.body)
             }
-            busy -> CircularProgressIndicator(color = stageAccent.accent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+            search == ChannelSearch.Checking -> CircularProgressIndicator(color = stageAccent.accent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
             else -> {
+                if (pick != null) {
+                    StageButton(
+                        onClick = { play(WatchOption(pick, WatchTier.REMEMBERED)) },
+                        text = stringResource(R.string.sports_watch_on, pick.name),
+                        icon = MobileIcons.PlayArrow, style = StageButtonStyle.PRIMARY, modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 Text(stringResource(R.string.sports_find_channels_description), style = stageText(13f, 500, lineHeight = 1.45f), color = palette.muted)
-                StageButton(onClick = onFind, text = stringResource(R.string.sports_find_channels), icon = MobileIcons.Search, style = StageButtonStyle.PRIMARY, modifier = Modifier.fillMaxWidth())
+                StageButton(onClick = onFind, text = stringResource(R.string.sports_find_channels), icon = MobileIcons.Search,
+                    style = if (pick == null) StageButtonStyle.PRIMARY else StageButtonStyle.SECONDARY, modifier = Modifier.fillMaxWidth())
             }
         }
     }

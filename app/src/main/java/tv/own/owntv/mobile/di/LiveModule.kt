@@ -27,7 +27,6 @@ val liveModule = module {
             customCategoryDao = get(),
             historyDao = get(),
             profileDao = get(),
-            favoriteDao = get(),
             sourceDao = get(),
             settings = get(),
             customize = get(),
@@ -37,8 +36,8 @@ val liveModule = module {
             session = get(),
             dataSaver = get(),
             audioOnlyStore = get(),
-            userDataWriter = get(),
             cast = get(),
+            externalPlayerLauncher = get(),
             recordings = get(),
             // Live's second engine, its own instance for the whole session. See PlayerModule
             // for why it is not one of Multiview's pooled tiles.

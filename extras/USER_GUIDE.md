@@ -41,11 +41,14 @@ No file needed for the first one: on the television open **More → Local sync**
 mode** on, then pick **From another device** here. The phone finds it on the network or scans its
 code, you type the 6-digit PIN once, tick what to bring across, and see exactly what will change
 before it changes. A phone being set up only ever *receives* — nothing on the television is altered.
+The television's profile in use is created here with its name and its PIN; if it has a PIN, OwnTV asks
+for it before it opens.
 A backup made on the TV also restores here, encrypted ones included — and **Restore a backup** asks
 what to bring back before it applies anything, so you can take the playlists and leave the old
 device's settings behind. The app opens once the restore is complete and starts downloading the
 restored playlists straight away. An Xtream playlist whose password was not in the backup waits
-instead: the last screen names it, and typing the password in that playlist's **Edit** form loads it. The eye
+instead: the last screen names it, and typing the password in that playlist's **Edit** form loads it — or the
+full address, where it shows `***`. The eye
 button on the password field shows the saved password.
 Later on, the full two-way version lives at
 More → [Local sync](#-local-sync-with-your-tv).
@@ -74,8 +77,8 @@ to change category. Top right: the **playlist** button, **search** and **your av
 | Gesture | Does |
 |---|---|
 | **Tap** | Show or hide the controls |
-| **Double-tap left / right** | Skip back / forward by your seek step — on a live channel with catch-up, by your **Live rewind step** |
-| **Drag sideways** | Scrub. The bar shows where you will land before you let go |
+| **Double-tap left / right** | Skip back / forward by your seek step — on a live channel you can rewind, by your **Live rewind step** |
+| **Drag sideways** | Rewind or fast-forward, up to 3 minutes for the whole width of the screen. The bar shows where you will land before you let go. On live TV it works on channels you can rewind |
 | **Drag up/down, left third** | Brightness |
 | **Drag up/down, right third** | The phone's volume (same as the volume keys); past the top, a boost up to 150% |
 | **Swipe down, middle** | Shrink into the mini player, still playing |
@@ -84,13 +87,20 @@ to change category. Top right: the **playlist** button, **search** and **your av
 | **Press and hold** | 2× speed while your finger is down |
 | **Two-finger tap** | Mute / unmute |
 
+**The edges belong to Android:** a swipe that starts at the very edge of the screen is the system's (Back,
+the navigation bar, the notifications), and OwnTV ignores it. If Android takes a swipe over halfway,
+nothing is skipped. For a jump of more than 3 minutes, drag the seek bar itself.
+
 **Too sensitive?** **Settings → Watching & recording → Gesture sensitivity** changes how far a value
 moves per centimetre of finger, without changing how far you must travel to start a gesture.
 
 **Your own swipes**, in the same place: **Swipe left or right in Live TV** — rewind and fast-forward
-(as above) or **previous or next channel** (swipe left for the next one). **Swipe down** — the mini
-player (as above) or, in Live TV, **the channel list**; films always shrink. **Brightness and volume
-swipes** off — the whole width then swipes like the middle, and both stay on their buttons.
+(as above) or **previous or next channel** (swipe left for the next one). **Swipe left or right in
+movies and series** — on by default; off, a sideways swipe does nothing in films, episodes and
+catch-up programmes, and the seek bar, the buttons and the double-tap still work. **Swipe down** —
+the mini player (as above) or, in Live TV, **the channel list**; films always shrink. **Brightness
+and volume swipes** off — the whole width then swipes like the middle, and both stay on their
+buttons.
 
 **Screen lock:** the **lock** button in the player's top bar turns every gesture off and hides the
 controls — for watching in bed or handing the phone over. A tap shows **Hold to unlock**; press and hold
@@ -131,7 +141,9 @@ it to unlock. Back only shows it too. The volume keys and the next-episode card 
   Sports → My teams**: the next match (Match page, Remind me), the last five, the table place (tap it
   for the table), then **Fixtures · Results** by month, cups included, with W / D / L.
 - **A match** — the league name at the top opens that league in Leagues; score, venue, and the tabs **Watch live · Timeline · Stats · Line-ups · Table · Form ·
-  Broadcasts**. In **Watch live**, **Find channels** lists the channels in your guide that show it, from
+  Broadcasts**. In **Watch live**, if the last channel you watched for this competition is still
+  available, **Watch on &lt;channel&gt;** appears before **Find channels**.
+  **Find channels** lists the channels in your guide that show it, from
   30 minutes before kick-off, then the channels that usually show the competition — named after it by
   any name it goes by ("Sky Sport F1", "EPL 3", "DAZN LaLiga"), never a look-alike such as Formula E.
   **Filter channels** narrows them by language, country, picture and playlist; **Show "likely"
@@ -200,6 +212,12 @@ the start or end of every name. Saving refreshes the playlist. Guide matching st
 provider's names, channels you renamed in Customize keep your name, and favourites and history stay
 put. Switch it off and the next refresh brings the original names back.
 
+### 🗑️ Delete a playlist
+**Where:** Settings → Sources & guide → Playlists → tap a playlist → **Delete**
+Removes the playlist with its channels, movies and series from every profile, and with them the
+favourites, history, resume points, manual order and reminders that belonged to it. Adding the same
+playlist again does not bring those back. Downloads and recordings stay.
+
 ### Jellyfin
 
 OwnTV connects to a Jellyfin 10.10 or later server you already run; setting up the server itself is
@@ -246,12 +264,13 @@ the current one. Select a server folder and **Use this folder**, or **This devic
 storage. Adding a server alone leaves the current location unchanged. Scheduled recordings and
 queued downloads keep their original targets. Existing files stay where they are.
 
-SMB receives live transport streams and HLS as they are recorded. Keep space on the phone for DASH
-processing and for recordings uploaded to WebDAV after capture. A recording whose stream dropped
+SMB receives channels that are saved as `.ts` while they are recorded. Keep space on the phone for
+channels saved as `.mp4` and for everything recorded to WebDAV: these are uploaded after capture. A recording whose stream dropped
 and reconnected is still kept on the server. Finished server files appear in Downloads under
 **Download servers**. Deleting a finished server download removes it from the list and leaves the
 file on the server; deleting an unfinished one also removes its partial file. Deleting a recording
-removes its file on the server.
+removes its file on the server; a failed one of which nothing had reached the server yet can be deleted while
+the server is offline.
 
 **Settings → Network → Check certificates on mpv** checks HTTPS certificates on the next
 playback. It starts off. A provider with an expired or untrusted certificate may stop playing
@@ -274,6 +293,10 @@ The backup stores locations and account details. Media files stay in their folde
 **Where:** the playlist button at the top right
 Show them all merged, or narrow the whole app to one. Rows carry the provider's name when more than
 one is loaded.
+
+**Order:** Settings → Sources & guide → **Playlists** → tap a playlist → **Move up** / **Move down**. Every
+list that shows several playlists follows this order, the TV Guide, search and favourites included. A
+playlist keeps the colour of its mark when you move it. Jellyfin servers have an order of their own.
 
 ### 📡 Stalker portals
 Behave like any other playlist once added. A portal that asks for a login on top of the MAC takes it
@@ -310,6 +333,11 @@ list at all. The
 last category is remembered per profile (only the ones you pick); **TV Guide follows Live TV** makes the
 TV Guide open on it and share it. A channel tapped in **Search** opens Live TV on that channel's own
 category, scrolled to it.
+**Linked folders:** a category of your own can follow whole provider folders, and what the provider adds
+later shows up by itself. Hold a folder → **Add to a category of mine**, or in Customize use **Linked
+folders** on your category and tick the folders. This works for films and series too. A followed folder may
+be hidden; a locked one stays locked. A single item of a followed folder can't be taken out of the
+category by itself. The links are kept in backups.
 **Long-press a category** to hide or move it, or **Restore to playlist default** — hidden channels
 come back, moved ones return and the order resets; it tells you what will change first.
 
@@ -322,6 +350,9 @@ channel's choice.
 **Where:** Settings → Player → **Live TV player**
 **ExoPlayer, then mpv** (default) · **mpv, then ExoPlayer** · **ExoPlayer only** · **mpv only**, with
 a **per playlist** override below it.
+
+**RTSP, RTMP, UDP and RTP addresses always play on mpv**, whatever is chosen here: ExoPlayer cannot open
+them.
 
 > **A channel that won't play is worked through every combination** — each engine on each stream
 > format, up to four, each tried once. Then it stops and tells you.
@@ -355,6 +386,11 @@ carries, set a User-Agent, pick a refresh interval — which can be **every N da
 whether to use that feed's channel logos. The refresh runs when the app opens or comes back, and
 waits while something is playing.
 
+A refresh keeps the guide you have until the new one has arrived: if the server answers with an error
+page, an empty guide or half a file, nothing stored is lost. While a feed refreshes, its row keeps showing
+the channels and programmes it holds, with **Syncing** or **Queued…** beside it. After a failed refresh the
+row shows the error and, under it, what the guide still holds.
+
 When two feeds list the same channel, the one higher on the list is used. Tap a feed and choose
 **Move up** or **Move down** to set the order; a lower feed still fills any hours the higher one
 leaves empty.
@@ -362,7 +398,8 @@ leaves empty.
 **Guide days to keep** is under Settings → Sources & guide → Guide & catch-up, beside EPG time offset: how many days of upcoming guide to store, 1–14, seven
 by default. The same number decides how much is downloaded, how much is kept, and how many days the
 strip above the guide offers. Old programmes are kept only on channels with catch-up, since those are
-the only ones that can play them back. With catch-up channels the day list also goes back up to a
+the only ones that can play them back: up to seven days, even when the provider's newer guide no longer lists
+them. With catch-up channels the day list also goes back up to a
 week, and the past days of their guide come from the provider's archive as their rows come on screen.
 
 A large guide takes a while, and it **keeps downloading when the screen goes off** — a notification
@@ -384,7 +421,8 @@ channel switches to live by itself instead of freezing.
 **Where:** full-screen player, on a channel with an archive
 Drag the live bar back, tap the rewind button, or use **Go back to…** for a list of times — its first
 row, when the guide knows what is on, is **Start of “…”**, back to the beginning of the programme on
-air. **Go live** returns.
+air. **Go live** returns. When the provider's piece of the archive ends, the rewind goes on with the next
+one, or returns to live when it has almost caught up.
 
 ### ⏸️ Pause and rewind channels without catch-up
 **Where:** **Settings → Live TV → Pause and rewind live TV**
@@ -405,23 +443,38 @@ going off — goes back to the live edge when you press Play; a shorter pause ca
   - Watch another channel for **2 minutes** and the copy you left is deleted at once — you have moved on.
   - After 5 minutes it is deleted anyway, and every copy is deleted when OwnTV starts. The 5 minutes
     are real time, the screen off included: come back later and the channel opens live.
-- Catch-up channels still rewind into the provider's archive. Protected (DRM) and encrypted channels
-  play as before, without a copy.
+- Catch-up channels still rewind into the provider's archive. Protected (DRM) and scrambled channels
+  play as before, without a copy — and so do channels that send their sound separately in a form one copy
+  cannot hold, for example with several languages to choose from.
 
 ### ⏺️ Record
 **Where:** long-press a programme in the Guide, or a channel in the list, or the **Record** button in
 the player
 **Record every showing** sets a standing rule; every rule is listed at the top of **Downloads → Live TV**
-under **Every showing**, and a tap offers **Stop recording every showing** (what was recorded stays). **Schedule recording…** in a channel's menu records it
+under **Every showing**, and a tap offers **Stop recording every showing** (what was recorded stays). When the
+guide moves one of those programmes to a slightly different time, its timer moves with it, and a recording
+already running goes on when the programme now ends later. **Schedule recording…** in a channel's menu records it
 between a day and times you pick, guide or not; an overlap with another recording is shown first. While
 a channel records, its menu offers **Stop recording**. Recordings land in **Downloads → Recordings**, and the
 status pill shows one running even over the player.
+
+**If the connection drops**, the recording waits, connects again by itself and goes on until the programme is
+over; the missing minutes are missing in the file. While it records, OwnTV asks Android to keep Wi-Fi awake,
+also with the screen off.
+
+**If the storage fills up**, the recording ends there and what was recorded is kept: you can play it, and
+its row says **Stopped: no space left**.
+
+**The files.** Most channels are saved as `.ts`, some as `.mp4`, depending on how the channel is sent. Drives
+formatted as **FAT32** — many USB sticks and SD cards — take no file over 4 GB, so a long recording goes on
+there in a second file with an entry of its own, **Title (2)**. Play, export and delete it like any other.
 
 > A recording costs one of your provider's connections and says so before it starts.
 
 > **Copy-protected channels cannot be recorded.** Where a provider protects a channel with DRM,
 > it can be watched but not saved — the protection is theirs, not OwnTV's. Asking to record one
-> stops straight away and tells you why, rather than leaving a file that will not play.
+> stops straight away and tells you why, rather than leaving a file that will not play. The same goes for
+> scrambled channels, and for the few that send their sound separately in a form that cannot be recorded.
 
 ---
 
@@ -440,7 +493,11 @@ status pill shows one running even over the player.
 
 Landscape puts two tiles per row; portrait stacks them, which is honest rather than clever. The
 Settings number is a **ceiling**, not a size — the grid opens with two and grows when you ask.
-Leaving the app stops the tiles.
+Leaving the app closes the grid. After a network drop each tile reconnects by itself.
+
+A call, unplugged headphones or another app's sound pause the tile you hear, and the media card shows it;
+tap a tile to go on. When a call covers the whole screen, the tiles stop and start again when you come
+back within a minute of hanging up. Dark mode and text size changes leave the grid running.
 
 ---
 
@@ -475,8 +532,10 @@ TMDB details · Trailer · Check TheIntroDB · Play in another app.
 Posters, plots, cast and trailers. **Metadata source** picks provider-only, provider + TMDB, or TMDB
 only; **Language** sets the language of plots and artwork, separately from the app's own language.
 
-**Your own key** removes the shared allowance — the page shows what is left of it and has a **Test
-connection** so you can prove a key or a self-hosted server works.
+OwnTV asks TMDB directly. If your network can’t reach TMDB, OwnTV uses its relay.
+Only requests through the relay count towards your daily allowance.
+
+You can still use your own key or server. Tap **Test connection** to check it.
 
 ---
 
@@ -602,6 +661,9 @@ covers online** in **Settings → Content & metadata**.
 ### Downloads
 
 **Where:** More → **Downloads**
+Open a recording’s menu to see the programme’s description, category, episode,
+year, rating and length when available.
+
 Three tabs — **Recordings** (opens first), **Movies**, **Series** — with a free-space bar, a
 measured transfer rate, and pause · resume · retry · delete per item. Downloads keep running when you
 leave the app. A download adds connections, up to eight, while each makes it faster, never more than
@@ -615,7 +677,9 @@ download and watch** or **Keep downloading**, with **Don't ask again**; change t
 ### 📂 Choose where they are saved
 **Where:** Settings → App → **Download folder**
 Pick any folder with your phone's own folder picker, an SD card included, or a writable download
-server (see **WebDAV and SMB servers**). **Export** copies a
+server (see **WebDAV and SMB servers**). OwnTV first saves a small test file in the folder you pick; if that
+fails, it says so and keeps the folder you had. **Removable storage** in the list is OwnTV's own folder on that
+card or drive: uninstalling OwnTV deletes it with everything in it. **Export** copies a
 finished download or recording anywhere you like. If that folder goes missing — a card removed, or
 permission withdrawn — downloads go to OwnTV's own folder until it is back, and the Downloads screen
 says so.
@@ -628,6 +692,9 @@ refuses to start a stream on mobile data.
 
 ## 🎛️ The player
 
+mpv lists teletext subtitles by language, one entry per language. **SDH** marks subtitles for the
+hard of hearing. ExoPlayer can’t show teletext subtitles. Switch the channel to mpv to see them.
+
 Every gesture above also has a button on the control bar:
 
 | Button | What |
@@ -636,17 +703,17 @@ Every gesture above also has a button on the control bar:
 | **Go live** | Back to the live edge |
 | **Volume · Brightness** | Sliders, with a mute row |
 | **Speed** | 0.5× to 2× |
-| **Subtitles · Audio** | Tracks (the language you pick is remembered per channel, film or series), plus subtitle search, a local file, **Find in folder** (a folder chosen once, best match first, optional automatic loading of the one matching file), subtitle timing and A/V sync. Both are always on the bar — a film with one soundtrack still has A/V sync. Scroll the panel to reach what is below the tracks |
+| **Subtitles · Audio** | Tracks (the language you pick is remembered per channel, film or series), plus subtitle search, a local file, **Find in folder** (a folder chosen once, best match first, optional automatic loading of the one matching file), subtitle timing and A/V sync. Downloaded subtitles are removed after 180 days without use, except those of downloaded films and episodes. Both are always on the bar — a film with one soundtrack still has A/V sync. Scroll the panel to reach what is below the tracks |
 | **Previous · Next** | The episode either side of this one, beside play. Series only |
-| **⏮ · ⏭** | Live: the previous or next channel in the list you are watching, wrapping round at both ends. Shown when the list has two or more channels |
+| **⏮ · ⏭** | Live: the previous or next channel in the list you are watching, wrapping round at both ends. Shown when the list has two or more channels. "Next" on a headset or the phone's media controls does the same as ⏭ |
 | **Aspect** | Fit · Fill · Stretch · Original · Force 16:9 · Force 4:3 · Force 20:9 |
 | **Quality** | Only when the stream offers several picture sizes. Auto, or one size for what is playing now |
-| **Favourite** | Adds what is playing |
+| **Favourite** | Adds what is playing; for an episode, its series. Not shown for a recording or a file on the phone |
 | **Catch-up** | *Go back to…* on archive channels |
 | **Sources** | Live: the same channel in another quality, category or playlist, the one playing ticked; tap one to switch. Locked and hidden channels are left out |
 | **Previous channel** | Back to the channel you watched before; tap again to flip back. Headphone "previous" does the same on live |
 | **⇄** | Swap the player engine |
-| **Channels** | The channel list, categories first |
+| **Channels** | The channel list, categories first. Hold a channel, or tap its guide icon, for its programmes without leaving the picture |
 | **Mini player** | Shrink and keep browsing |
 | **Sound only** | Drop the picture, keep the sound |
 | **Record · Multiview** | Once enabled in Settings |
@@ -654,6 +721,14 @@ Every gesture above also has a button on the control bar:
 | **Info** | The technical readout (on mpv including **Interlacing**: none, deinterlaced by the player or by the phone, or not deinterlaced) — and **Report** appears while it is open |
 
 **Back stops the stream.** The mini-player button and the swipe down are what keep it playing.
+
+**Pause works while a channel or film is still loading**: it then stays paused until you press Play. **Retry** on
+the error screen tunes a live channel again from the start, with every engine your settings
+allow; after a failed rewind it goes on from the moment you had reached.
+
+**Behind live.** Without **Pause and rewind live TV**, after a pause or a stall the live badge can read
+**12s behind live**, and **Go live** brings you back. It works on HLS and DASH channels. A plain TS channel
+on ExoPlayer shows nothing, because there is no way to know how far behind it is.
 
 **Turning the picture.** With the phone's auto-rotate on, the player turns sideways and follows the phone. With auto-rotate off, every video opens the way the app is shown (upright on a phone, sideways on a tablet) and the app returns that way when you leave it. Hold the phone the other way for a moment and a **rotate** button appears in the bottom-left corner for a few seconds; tap it to turn the picture, and again later to turn it back.
 
@@ -667,14 +742,21 @@ Sound-only and casting always use the docked bar: there is no picture for a wind
 
 ### 📱 Picture-in-Picture
 Press **Home** while watching full screen and the picture follows you into the system's own floating
-window, over other apps, with skip and play/pause buttons. Turn it off in
+window, over other apps, with skip and play/pause buttons; on a live channel the outer two go to the
+previous and next channel instead. A channel that is still loading comes along too. Turn it off in
 **Settings → Watching & recording → Picture-in-Picture**.
+
+### 🔔 The media notification
+Play, pause and skip from the notification or the lock screen. **Close** on it, swiping it away while
+paused, or swiping OwnTV out of the recent apps ends what is playing; a film or episode keeps its place
+for **Resume**. If you pause there while you are out of the app, it is still paused when you come back.
 
 ### 🎧 Sound only
 **Where:** the headphones button in the player, or the floating window's menu
 Keeps the sound, drops the picture — the phone's biggest battery and data saving. It can switch
 itself on **when the screen goes off** or **on mobile data**, and it remembers your choice per
-channel. A **sleep timer** lives in the same menu — and on the full-screen player bar.
+channel. A channel that starts this way plays in the docked bar instead of full screen; open it from
+there to see the picture. A **sleep timer** lives in the same menu — and on the full-screen player bar.
 
 ---
 
@@ -682,11 +764,14 @@ channel. A **sleep timer** lives in the same menu — and on the full-screen pla
 
 **Where:** the cast button at the top right or the player
 Appears only when there is a receiver on your network. The television plays the stream itself, so
-the phone's lock screen and notification then drive *it*. When you cast during playback,
-OwnTV stops the local player first and requests a new link for Stalker streams.
+the phone's lock screen and notification then drive *it*. When you cast during playback, OwnTV first
+checks whether the receiver can play it, then stops the player on the phone and requests a new link for
+Stalker streams.
 
-> The receiver decodes the stream, and a Chromecast cannot play raw MPEG-TS — a large share of an
-> IPTV catalogue. OwnTV says so plainly rather than failing silently.
+> The receiver decodes the stream, and a Chromecast cannot play raw MPEG-TS. For a live channel OwnTV
+> therefore gives it the provider's HLS version, where there is one. What the receiver cannot play, a
+> protected (DRM) channel or a file on this phone included, plays on the phone instead, and OwnTV says so.
+
 If the connection to the receiver drops, OwnTV says that instead, so you know the stream itself may be fine.
 
 ---
@@ -784,7 +869,7 @@ Six font families for the interface and for popups, and interface zoom. Text siz
 **Where:** Settings → Content & metadata → **Customize categories & items**
 Hide, rename, reorder and regroup categories and items, with **bulk rename** (rules, automatic
 cleanup, a review step and restore-originals — for category names too, from the categories page),
-**custom categories**, span selection, and the **category lock PIN** (**⋯ → Set category lock PIN**;
+**custom categories** (with **Linked folders**, see Live TV → Categories), span selection, and the **category lock PIN** (**⋯ → Set category lock PIN**;
 **Change** and **Remove** ask for the current one first). It is the PIN locked categories ask for, and
 nothing else: it does not open Settings.
 
@@ -802,6 +887,10 @@ Reorder or hide Home rows — including **Favourite movies** and **Favourite ser
 film or show — switch channel rows between cards and *On now*, and choose whether Now
 Trending is the detailed hero or a plain poster row.
 
+**Popular**, **Top rated** and **New in cinemas and on TV** show only films and series from your
+playlists. They’re off until you switch them on in **Settings → Layout → Home screen** and update only when OwnTV
+can reach TMDB directly.
+
 ---
 
 ## ⚙️ Settings worth knowing
@@ -816,19 +905,24 @@ finds any setting by its name, and **Quick** holds the rows you pin yourself by 
 | **Movies & Series player** (+ per playlist) | Player | Which engine opens films and episodes |
 | **Catch-up time zone** | Sources & guide | **Automatic** (default) uses the Xtream panel's own zone; Device or a fixed offset otherwise |
 | **Catch-up time zone per playlist** | Sources & guide | One provider's archive on a different clock (quarter-hour zones included) |
-| **Live latency** (+ per playlist) | Live TV | Closer to live, or steadier |
-| **Pre-buffer** (+ per playlist) | Live TV | Collect a few seconds first on a flaky provider |
+| **Live latency** (+ per playlist) | Live TV | Closer to live, or steadier. **Low latency**, or a **Custom** value under 8 seconds, asks first |
+| **Pre-buffer** (+ per playlist) | Live TV | Collect a few seconds first on a flaky provider. A playlist with its own value keeps it |
+| **Hardware decoding** | Picture | On for smooth 4K and less heat; off only to diagnose. A film that is playing changes over at once, in its place |
 | **Multiview** | Watching & recording | Off by default; also sets the tile ceiling |
 | **Record what I'm watching** | Watching & recording | Adds the Record button to the player |
 | **Auto frame rate for films and series** · **for Live TV** | Picture | Two switches; an earlier single setting carries into both. Off by default; full screen, seamless switches only; warns where the display can't be asked |
 | **Film buffer** · **Network timeout** · **Reconnect attempts** | Player | Films, episodes and catch-up on a bad line. Auto / 1 = as before |
 | **Reset saved live TV player choices** | Player | Undo per-channel player choices |
+| **External player** | Player | Separate switches for **Live TV**, **Movies** and **Series**: watching opens VLC, MX Player or another app instead of OwnTV's player. Recordings follow Live TV, downloads follow Movies and Series. The Live TV preview and protected (DRM) channels stay in OwnTV |
+| **Catch-up** → **Play catch-up in** | Sources & guide | Which player opens **Watch from start**: OwnTV, another app, or ask each time. Protected (DRM) channels and **Go back to…** always play in OwnTV |
 | **Custom DNS** | App | ExoPlayer uses the custom resolver. mpv uses system DNS |
 | **Delay for this output** | Sound & subtitles | An audio delay for the output playing now — Bluetooth, the phone's speakers, headphones, HDMI — each saved on this device only |
 | **FFmpeg audio for ExoPlayer** | Sound & subtitles | Decode sound the phone has no decoder for. Off by default; applies after a restart |
 | **Saved zoom** · **Saved volume** | Picture · Sound & subtitles | Each count and reset applies only to your current profile. Resetting one keeps the other |
-| **Saved audio sync** | Sound & subtitles | Reset clears saved corrections for all profiles. The Audio menu shows when tunneling prevents a saved delay from taking effect |
-| **Prefer SDR** | Picture | Both ExoPlayer and mpv prefer SDR when the stream offers both SDR and HDR. Off by default |
+| **Saved track choices** | Sound & subtitles | The audio and subtitle languages picked in the player, subtitles off included. Reset forgets them for your current profile |
+| **Saved audio sync** | Sound & subtitles | A remembered delay wins over **Audio sync**. Reset clears saved corrections for all profiles. The Audio menu shows when tunneling prevents a saved delay from taking effect |
+| **Prefer SDR** | Picture | Both ExoPlayer and mpv prefer SDR when the stream offers both SDR and HDR. Off by default; applies from the next channel or film |
+| **Free frame timing** | Picture | For a picture that stutters on ExoPlayer but is smooth on mpv: each frame is shown at its own time. Off by default; applies at once on live TV, to films from the next one |
 | **Dolby and DTS passthrough** · **Night mode** · **Volume leveling** | Sound & subtitles | Send Dolby/DTS undecoded (on) or decode in the app; turn loud scenes down; even out loudness between channels. Night mode and leveling work on both engines |
 | **Maximum video quality** · **Maximum quality on mobile data** | Picture | The highest picture played when a stream offers several; the mobile-data limit follows a Wi-Fi ⇄ mobile switch while playing |
 | **Software decoding above 1080p** | Picture | Off. Lets 4K play in software when hardware decoding is off or fails; only for a fast phone |
@@ -836,7 +930,7 @@ finds any setting by its name, and **Quick** holds the rows you pin yourself by 
 | **Preferred audio / subtitle language** | Sound & subtitles | Per profile, 50 languages. **Original language** (audio) plays a film or series in the language it was made in, when the stream has it |
 | **Subtitle appearance** | Sound & subtitles | Size, **font**, colour, position, background |
 | **Gesture sensitivity** | Watching & recording | How far a value moves per centimetre of finger |
-| **Swipe left or right in Live TV** · **Swipe down** · **Brightness and volume swipes** | Watching & recording | Rewind or change channel; mini player or channel list; the edge swipes on or off |
+| **Swipe left or right in Live TV** · **Swipe left or right in movies and series** · **Swipe down** · **Brightness and volume swipes** | Watching & recording | Rewind or change channel; seek swipes on or off; mini player or channel list; the brightness and volume swipes on or off |
 | **Background playback** | Watching & recording | Keep the sound when the app leaves the screen |
 | **Data saver** | Player | Refuse to stream on mobile data |
 | **Check for updates** | App | On startup, or on demand |
@@ -846,6 +940,8 @@ finds any setting by its name, and **Quick** holds the rows you pin yourself by 
 **Where:** More → **Backup & Restore**
 One `.own` file with your profiles, sources, settings and downloaded subtitles, **optionally
 encrypted with your own password**. Choose which profiles travel. Restores a television backup too.
+Without a password, passwords and PINs are left out and the login inside a playlist or guide address is
+replaced by `***`; after a restore, enter the full address again where you see it.
 
 **Same name on both sides:** restoring a profile whose name is already here asks, per profile:
 **Merge into it** (keep what it has, add the backup's), **Replace it** (clear its data here for the
@@ -860,14 +956,15 @@ needs only the backup password. A locked profile stays locked after a restore.
 | Problem | Try this |
 |---|---|
 | A channel stutters or won't open | The **⇄** button in the player — compatibility mode |
-| Channel won't play at all | It already tried every engine and format. See More → **Error log** |
+| Channel won't play at all | It already tried every engine and format. **Retry** goes through them again. See More → **Error log** |
 | "Too many connections" | Wait — OwnTV counts down and retries by itself |
 | The screen keeps sleeping | Only if nothing is playing; check the channel actually started |
 | Stalker portal refuses the login | Re-check the MAC and your phone's **date & time** |
 | Guide is blank | Settings → Sources & guide → **EPG sources** — add a feed, sync it, then **Auto-match** |
 | A series says "Could not load the episodes" | The provider refused the episode list; the code in brackets (e.g. HTTP 407) says why. Stop any other stream on the account and open the series again |
+| "OwnTV cannot save files in this folder" | The card or drive may be write-protected or full. Pick another folder; the old one stays in use until then |
 | Downloads won't start | Settings → App — **Download over Wi-Fi only** may be on |
-| Nothing casts | The receiver has to decode it; raw MPEG-TS channels cannot be cast |
+| It plays on the phone instead of the TV you cast to | The receiver cannot play that stream: raw MPEG-TS without an HLS version, a protected channel, or a file on the phone |
 | Update won't install | Android asks you to allow installs from OwnTV the first time |
 
 **Still stuck?** More → **Error log** exports a report. Bring it to
@@ -881,5 +978,5 @@ needs only the backup password. A locked profile stays locked after a restore.
 - **Swipe down** in the player keeps the stream; **Back** stops it. That is the whole difference.
 - Turn the phone **sideways** on a channel screen to go full screen without reaching for a button.
 - **Pin your own Quick toggles** — long-press any switch in Settings.
-- A **free personal TMDB key** removes the shared metadata limit.
+- Use **Test connection** to check your own TMDB key or server.
 - If you also use the television, **Local sync** saves setting everything up twice.

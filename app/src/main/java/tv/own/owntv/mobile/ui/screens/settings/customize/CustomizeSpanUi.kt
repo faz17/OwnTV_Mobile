@@ -1,5 +1,8 @@
 package tv.own.owntv.mobile.ui.screens.settings.customize
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Column
 import tv.own.owntv.mobile.ui.components.MobileIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -110,7 +113,7 @@ internal fun SpanHideDialog(
 
 /**
  * The long-press menu a folder or an item shares: rename, hide, the four moves, and the three span
- * starts. [onDelete], [onMoveTo], [onRemoveFromCategory] and [onRename] are left out where they do not apply.
+ * starts. [onDelete], [onLinkFolders], [onMoveTo], [onRemoveFromCategory] and [onRename] are left out where they do not apply.
  */
 @Composable
 internal fun RowActionsSheet(
@@ -126,32 +129,39 @@ internal fun RowActionsSheet(
     onMoveTo: (() -> Unit)? = null,
     onRemoveFromCategory: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
+    onLinkFolders: (() -> Unit)? = null,
 ) {
     MobileBottomSheet(onDismissRequest = onDismiss) {
         tv.own.owntv.mobile.ui.stage.StageSheetHeader(title)
-        if (onRename != null) {
-            tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_customize_rename), onClick = onRename, icon = MobileIcons.Edit)
-        }
-        tv.own.owntv.mobile.ui.stage.StageMenuItem(
-            stringResource(if (hiddenNow) R.string.settings_customize_show else R.string.settings_customize_hide),
-            onClick = onToggleHidden,
-            icon = if (hiddenNow) MobileIcons.Check else MobileIcons.VisibilityOff,
-        )
-        if (onMoveTo != null) {
-            tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_customize_move_to), onClick = onMoveTo, icon = MobileIcons.Move)
-        }
-        if (onRemoveFromCategory != null) {
-            tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.content_remove_from_category), onClick = onRemoveFromCategory, icon = MobileIcons.Close)
-        }
-        tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_customize_move_top), onClick = { onMove(MoveKind.TOP) }, icon = MobileIcons.KeyboardDoubleArrowUp)
-        tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_row_menu_move_up), onClick = { onMove(MoveKind.UP) }, icon = MobileIcons.KeyboardArrowUp)
-        tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_row_menu_move_down), onClick = { onMove(MoveKind.DOWN) }, icon = MobileIcons.KeyboardArrowDown)
-        tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_customize_move_bottom), onClick = { onMove(MoveKind.BOTTOM) }, icon = MobileIcons.KeyboardDoubleArrowDown)
-        tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_customize_span_hide), onClick = onSpanHide, icon = MobileIcons.VisibilityOff)
-        tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_customize_span_move), onClick = onSpanMove, icon = MobileIcons.SwapVert)
-        tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_customize_span_rename), onClick = onSpanRename, icon = MobileIcons.Edit)
-        if (onDelete != null) {
-            tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.common_delete), onClick = onDelete, icon = MobileIcons.Delete, danger = true)
+        // A long menu scrolls: in landscape its last entries would otherwise be out of reach.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            if (onRename != null) {
+                tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_customize_rename), onClick = onRename, icon = MobileIcons.Edit)
+            }
+            tv.own.owntv.mobile.ui.stage.StageMenuItem(
+                stringResource(if (hiddenNow) R.string.settings_customize_show else R.string.settings_customize_hide),
+                onClick = onToggleHidden,
+                icon = if (hiddenNow) MobileIcons.Check else MobileIcons.VisibilityOff,
+            )
+            if (onMoveTo != null) {
+                tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_customize_move_to), onClick = onMoveTo, icon = MobileIcons.Move)
+            }
+            if (onRemoveFromCategory != null) {
+                tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.content_remove_from_category), onClick = onRemoveFromCategory, icon = MobileIcons.Close)
+            }
+            tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_customize_move_top), onClick = { onMove(MoveKind.TOP) }, icon = MobileIcons.KeyboardDoubleArrowUp)
+            tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_row_menu_move_up), onClick = { onMove(MoveKind.UP) }, icon = MobileIcons.KeyboardArrowUp)
+            tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_row_menu_move_down), onClick = { onMove(MoveKind.DOWN) }, icon = MobileIcons.KeyboardArrowDown)
+            tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_customize_move_bottom), onClick = { onMove(MoveKind.BOTTOM) }, icon = MobileIcons.KeyboardDoubleArrowDown)
+            tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_customize_span_hide), onClick = onSpanHide, icon = MobileIcons.VisibilityOff)
+            tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_customize_span_move), onClick = onSpanMove, icon = MobileIcons.SwapVert)
+            tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_customize_span_rename), onClick = onSpanRename, icon = MobileIcons.Edit)
+            if (onLinkFolders != null) {
+                tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.settings_linked_folders), onClick = onLinkFolders, icon = MobileIcons.Folder)
+            }
+            if (onDelete != null) {
+                tv.own.owntv.mobile.ui.stage.StageMenuItem(stringResource(R.string.common_delete), onClick = onDelete, icon = MobileIcons.Delete, danger = true)
+            }
         }
     }
 }

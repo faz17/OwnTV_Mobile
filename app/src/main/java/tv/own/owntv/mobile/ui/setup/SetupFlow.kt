@@ -212,9 +212,9 @@ fun SetupFlow(
                 onSyncDevice = { step = Step.SYNC_DEVICE },
                 onBack = { step = Step.DISCLAIMER },
             )
-            // A sync brings whole profiles with it, exactly as a restored backup does, so it finishes
-            // the same way the RESTORE step does rather than inventing a second ending.
-            Step.SYNC_DEVICE -> SetupLocalSyncStep(onRestored = { vm.finish(onDone) }, onBack = { step = Step.CHOICE })
+            // A sync brings the other device's profile, its PIN included: hand over with none chosen,
+            // so the app asks for that PIN instead of opening the profile without it.
+            Step.SYNC_DEVICE -> SetupLocalSyncStep(onRestored = { onDone(null) }, onBack = { step = Step.CHOICE })
             Step.CREATE_PROFILE -> ProfileStep(
                 onCreate = { name, avatar, kids, pin, picture ->
                     vm.createProfile(name.ifBlank { defaultProfileName }, avatar, kids, pin, picture) { step = Step.ADD_CONTENT }

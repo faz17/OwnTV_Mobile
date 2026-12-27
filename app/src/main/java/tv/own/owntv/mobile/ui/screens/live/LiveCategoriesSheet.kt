@@ -127,7 +127,8 @@ private fun LiveCategory.icon() = when (builtIn) {
 /**
  * Hold a category: move it through the list, hide it, lock it with the PIN, or restore it to the
  * playlist's default ("Restore to default" for a combined category) — the TV's menu. Restore asks first
- * ([CategoryRestoreConfirm]). [locked] offers Lock with PIN (false) or Remove lock (true); null neither.
+ * ([CategoryRestoreConfirm]). [onLinkFolder] shows a provider folder in a category of the user's own.
+ * [locked] offers Lock with PIN (false) or Remove lock (true); null neither.
  */
 @Composable
 internal fun LiveCategoryMenu(
@@ -139,6 +140,7 @@ internal fun LiveCategoryMenu(
     onDismiss: () -> Unit,
     locked: Boolean? = null,
     onToggleLock: () -> Unit = {},
+    onLinkFolder: (() -> Unit)? = null,
 ) {
     // Every entry here organises the list, so each asks for the Settings PIN first when its
     // long-press switch is on.
@@ -154,6 +156,9 @@ internal fun LiveCategoryMenu(
             StageMenuItem(stringResource(label), onClick = { onDismiss(); gate.run { onMove(kind) } }, icon = icon)
         }
         StageMenuItem(stringResource(R.string.settings_customize_hide), onClick = { onDismiss(); gate.run(onHide) }, icon = MobileIcons.VisibilityOff)
+        if (onLinkFolder != null) {
+            StageMenuItem(stringResource(R.string.settings_link_folder), onClick = { onDismiss(); gate.run(onLinkFolder) }, icon = MobileIcons.Folder)
+        }
         if (locked != null) {
             StageMenuItem(
                 stringResource(if (locked) R.string.settings_customize_remove_lock else R.string.content_category_lock),

@@ -567,7 +567,7 @@ private fun contentSections(vm: SettingsViewModel): List<SettingSection> {
                     "tab_METADATA", MobileIcons.Info, stringResource(R.string.settings_tmdb), stringResource(R.string.settings_line_metadata),
                     if (mode == MetadataMode.PROVIDER) stringResource(R.string.common_off) else stringResource(
                         when (tier) {
-                            MetadataConfig.Tier.DEFAULT_WORKER -> R.string.settings_shared
+                            MetadataConfig.Tier.BUILT_IN -> R.string.settings_metadata_built_in
                             MetadataConfig.Tier.OWN_KEY -> R.string.settings_tier_key
                             MetadataConfig.Tier.SELF_HOST -> R.string.settings_tier_self_host
                         },
@@ -719,7 +719,7 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
                     "tab_DISPATCHARR", MobileIcons.LiveTv, stringResource(R.string.dispatcharr_mobile_title),
                     stringResource(R.string.dispatcharr_mobile_description), null, SettingsLeaf.DISPATCHARR.route,
                 ),
-                switchItem("verify_mpv_certificates", MobileIcons.Translate, stringResource(R.string.settings_verify_mpv_certificates), null, verifyMpv) {
+                switchItem("verify_mpv_certificates", MobileIcons.Translate, stringResource(R.string.settings_verify_mpv_certificates), stringResource(R.string.settings_verify_mpv_certificates_description), verifyMpv) {
                     vm.edit { setVerifyMpvCertificates(it) }
                 },
             ),

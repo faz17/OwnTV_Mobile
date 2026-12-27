@@ -63,6 +63,8 @@ import tv.own.owntv.core.settings.SettingsRepository
 import tv.own.owntv.core.theme.AnimationLevel
 import tv.own.owntv.core.ui.stage.PlaylistMark
 import tv.own.owntv.mobile.R
+import tv.own.owntv.mobile.ui.components.LinkFolderSheet
+import tv.own.owntv.mobile.ui.components.peekOrNull
 import tv.own.owntv.mobile.ui.screens.home.groupedCountText
 import tv.own.owntv.mobile.ui.components.MobileBottomSheet
 import tv.own.owntv.mobile.ui.components.MobileIcons
@@ -163,6 +165,7 @@ fun LibraryScreen(
     var categoriesOpen by remember { mutableStateOf(false) }
     var categoryMenuFor by remember { mutableStateOf<VodCategory?>(null) }
     var restoreFor by remember { mutableStateOf<VodCategory?>(null) }
+    var linkFor by remember { mutableStateOf<VodCategory?>(null) }
     val lock = tv.own.owntv.mobile.ui.categorylock.rememberCategoryLock(
         if (tab == LibraryTab.MOVIES) tv.own.owntv.core.model.MediaType.MOVIE else tv.own.owntv.core.model.MediaType.SERIES,
     )
@@ -209,7 +212,7 @@ fun LibraryScreen(
         LaunchedEffect(listState, items) {
             snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.index } }
                 .distinctUntilChanged()
-                .collect { indices -> vm.loadSeasonCounts(indices.mapNotNull { items.peek(it)?.id }) }
+                .collect { indices -> vm.loadSeasonCounts(indices.mapNotNull { items.peekOrNull(it)?.id }) }
         }
     }
 
@@ -399,6 +402,16 @@ fun LibraryScreen(
             onDismiss = { categoryMenuFor = null },
             locked = tv.own.owntv.mobile.ui.categorylock.lockMenuState(category.key, category.locked),
             onToggleLock = { lock.toggleLock(category.key) },
+            onLinkFolder = if (category.key is LiveKey.Folder && !category.sealed) ({ linkFor = category }) else null,
+        )
+    }
+    linkFor?.let { category ->
+        LinkFolderSheet(
+            folderName = category.label(tab),
+            targets = vm.customCategories.collectAsStateWithLifecycle().value,
+            onNewCategory = vm::createCustomCategory,
+            onLink = { id -> (category.key as? LiveKey.Folder)?.let { vm.linkFolder(it, id) } },
+            onDismiss = { linkFor = null },
         )
     }
     restoreFor?.let { category ->

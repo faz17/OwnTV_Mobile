@@ -34,6 +34,7 @@ import tv.own.owntv.core.database.dao.ProfileDao
 import tv.own.owntv.core.database.dao.ProgressDao
 import tv.own.owntv.core.database.dao.SeriesDao
 import tv.own.owntv.core.database.dao.SourceDao
+import tv.own.owntv.core.database.dao.TrendingDao
 import tv.own.owntv.core.database.dao.resolveExistingProfileId
 import tv.own.owntv.core.database.entity.MetadataCacheEntity
 import tv.own.owntv.core.database.entity.WatchHistoryEntity
@@ -78,6 +79,7 @@ class HomeViewModel(
     private val channelDao: ChannelDao,
     private val categoryDao: CategoryDao,
     private val customize: CustomizationStore,
+    trendingDao: TrendingDao,
     libraryLoading: LibraryLoading,
 ) : ViewModel() {
 
@@ -120,6 +122,10 @@ class HomeViewModel(
                 _feed.value = feed
                 resolveHeroBackdrops(feed.heroItems)
             }
+        }
+        // A TMDB row built in the background appears while Home is open. drop(1): the first load reads it anyway.
+        viewModelScope.launch {
+            trendingDao.observeAllItems().drop(1).collect { reloads.tryEmit(Unit) }
         }
         // A lock closing or opening (the relock on leaving the app, a PIN entry) changes which titles
         // the rows may show. drop(1): the first load is asked for above.

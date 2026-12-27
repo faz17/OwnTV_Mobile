@@ -72,7 +72,7 @@ The same two engines as the television, behind the same `PlaybackEngine` interfa
 - **Engine preference per section**, globally and **per playlist** — either engine first with the
   automatic handover, or one engine only with it switched off.
 - **Track memory** — the audio and subtitle language picked in the player is remembered per
-  channel, film and series (per profile).
+  channel, film and series (per profile), and can be reset for the profile in use.
 - **Per-playlist provider quirks** — catch-up time zone, "give up after" time and an HTTP Referer.
   The catch-up time zone defaults to **Automatic**: the Xtream panel's own zone, read at every sync.
 - **Per-channel compatibility mode** — the **⇄** button pins a channel to mpv and remembers it,
@@ -80,7 +80,8 @@ The same two engines as the television, behind the same `PlaybackEngine` interfa
 - **The fallback ladder** — core's `LiveLadder`: up to four rungs, each tried once,
   `ExoPlayer+HLS → ExoPlayer+TS → mpv+HLS → mpv+TS` or the same led by mpv. Both engines are watched:
   `LiveExoWatchdog` for one, a 35-second open watcher for the other. **Give up after** bounds the
-  whole tune, and a provider back-off does not count against it.
+  whole tune, and a provider back-off does not count against it. **Retry** on the error screen starts the
+  whole tune again, not only the engine that failed.
 - **Protected (DRM) channels** — Widevine and ClearKey, from a licence server or ClearKey keys written
   inline in the playlist — play on ExoPlayer, which outranks every other preference. They
   **cannot be recorded** — the CDM decrypts only into a secure decoder for immediate display, so a
@@ -103,7 +104,7 @@ and never a restart. It asks for landscape on arrival and then lets go of the or
 |---|---|
 | Tap | Controls on/off |
 | Double-tap left/right | Skip by the seek step (or the live rewind step) |
-| Drag sideways | Scrub, with the target shown before you let go |
+| Drag sideways | Scrub, at most 3 minutes per screen width, with the target shown before you let go |
 | Drag vertically, outer thirds | Brightness (left) · volume (right) |
 | Swipe down/up, middle third | Mini player · channel list |
 | Pinch | Zoom — fit or fill |
@@ -112,10 +113,12 @@ and never a restart. It asks for landscape on arrival and then lets go of the or
 
 Gestures are classified **once per gesture** in a single pointer loop, rather than stacked detectors
 that consume each other's events. **Gesture sensitivity** scales how far a value moves, not how far
-the finger must travel to be recognised, so a drag is still a drag at 50%.
+the finger must travel to be recognised, so a drag is still a drag at 50%. A touch that starts in the
+strips along the screen's edges is Android's and is ignored; a gesture Android takes over seeks nothing.
 
-Three choices in Watching & recording change what a swipe does, each defaulting to the table above:
-sideways in Live TV can **change channel** instead of scrubbing (left = next), swipe down can open
+Four choices in Watching & recording change what a swipe does, each defaulting to the table above:
+sideways in Live TV can **change channel** instead of scrubbing (left = next), sideways in films, episodes
+and catch-up can be switched off, swipe down can open
 the **channel list** instead of the mini player (films always dock), and the **brightness and volume
 swipes** can be switched off so the whole width swipes like the middle.
 
@@ -125,10 +128,18 @@ channel. Every tool panel is a bottom sheet capped at the landscape-aware sheet 
 inside it, because the player is always landscape and an uncapped sheet drops its last rows rather
 than growing.
 
+Without a rewind copy, a live HLS or DASH channel that has fallen behind after a pause or a stall says how
+far (**12s behind live**) and offers **Go live**. A plain TS channel on ExoPlayer cannot be measured and
+shows nothing.
+
+In the player's channel list, holding a channel or tapping its guide icon opens its days and programmes
+over the list, with Watch, Watch from start, Record and Remind; closing returns to the same place.
+
 ### 2.3 The mobility layer — what only a phone has
 
 - **Picture-in-Picture** — leaving the app while the picture is full screen carries it into the
-  system's own floating window, shaped to the picture, with skip and play/pause.
+  system's own floating window, shaped to the picture, with skip and play/pause; on a live channel the skip
+  buttons step through its channel list. A channel still opening goes along too.
 - **The app's own floating window** — draggable, pinch-resizable across three sizes, edge-snapping,
   double-tap to expand, long-press for its menu, swipe down to stop. Its position is deliberately not
   stored: a window the user drags has no setting to set.
@@ -136,24 +147,33 @@ than growing.
   use it, because there is no picture for a window to hold.
 - **Sound only** — drops the video decoder and keeps the audio, with artwork and a sleep timer. It
   can arm itself when the screen goes off or on mobile data, and remembers the choice per channel.
+  A channel remembered that way plays in the docked bar, never on a black full screen, and it stays
+  sound only when the other engine has to take over.
 - **Background playback** — a `mediaPlayback` foreground service hung on core's `PlaybackSession`
   token, so the lock screen, the notification and the media buttons are the session's own rather than
   a second copy that can disagree with it. Rewind and fast-forward use the configured Seek step.
   On phones that show Previous and Next for standalone films, those buttons also seek by that step.
-  Queues and live channels keep their navigation controls.
+  Queues and live channels keep their navigation controls. The card is up from the moment a channel starts
+  to open. Closing it, or swiping the app away, ends a film through its own player, so its place is saved.
 - **Audio focus for a phone** — a call **pauses** the film rather than playing it quietly under the
   caller. Playback resumes when the call ends unless the user paused again or changed titles.
   This includes WhatsApp and other internet calls from Android 12. A notification sound only turns
   it down for a moment. Unplugging headphones stops it
   instead of switching to the loudspeaker. Play after a live pause of over a minute goes back to the
-  live edge rather than resuming old pictures. These differ from the television's defaults on purpose.
+  live edge rather than resuming old pictures. In Multiview all this acts on the tile with the sound; a
+  call that covers the screen frees the streams and tunes them again on return. These differ from the television's defaults on purpose.
 - **Casting (Google Cast)** — sender-side only, and absent from the television by nature: an Android
   TV box *is* a receiver. `CastPlaybackEngine` is another `PlaybackEngine`, so the lock screen and
-  notification followed it for free. A stream a receiver cannot decode gets a readable, translated
-  refusal rather than a silent failure. During takeover the phone waits briefly for local
-  playback to stop and requests a fresh Stalker link.
-- **Playback preferences** — saved zoom and volume counts and resets follow the active profile.
-  All profiles share saved audio sync for a stream. Output latency stays on the device. Both engines
+  notification followed it for free. A live channel is offered in its HLS form. What a receiver cannot
+  play is checked before anything on the phone stops, and plays on the phone with a readable, translated
+  message; a receiver that refuses a stream before showing it hands it back. During takeover the phone
+  waits briefly for local playback to stop and requests a fresh Stalker link.
+- **External player** — per section (Live TV, Movies, Series), and from the long-press menus. Files on the
+  phone are lent to the other app for reading only, one at a time. The preview and protected channels stay
+  in OwnTV.
+- **Playback preferences** — saved zoom, volume and track-choice counts and resets follow the active
+  profile. All profiles share saved audio sync for a stream, and a remembered delay outranks the global
+  **Audio sync**. Output latency stays on the device. Both engines
   support Prefer SDR. Only ExoPlayer uses custom DNS for playback. The audio menu explains when
   hardware tunneling prevents a saved delay from taking effect.
 
@@ -165,7 +185,10 @@ and local files (one by hand, or **Find in folder** with optional automatic load
 language" from TMDB), A/V sync with a
 remember-this-delay, surround handling and 150% volume boost, Night mode and Volume leveling (both
 engines), a Dolby/DTS passthrough switch, Maximum video quality with a mobile-data limit and a per-item
-Quality button, and experimental tunneled playback — all core's, all shared.
+Quality button, **Free frame timing** and experimental tunneled playback — all core's, all shared.
+
+mpv lists teletext subtitles by language, one entry per language. **SDH** marks subtitles for the
+hard of hearing. ExoPlayer can’t show teletext subtitles.
 
 **Skip intro, recap, end credits and preview** from **TheIntroDB** — per part Off, a button or
 automatic; known end credits start the next-episode card and count the title as watched; an optional
@@ -196,6 +219,9 @@ top. Predictive back is on.
 
 - **Home** — a snapping full-width hero rail, **Now Trending** as either the detailed hero or a plain
   poster row, continue-watching rows, favourite movie and series rows, and favourite/recent channel rails in **Cards** or **On now**.
+  **Popular**, **Top rated** and **New in cinemas and on TV** show only films and series from the user’s
+  playlists. They default to off in **Settings → Layout → Home screen** and update only when OwnTV
+  can reach TMDB directly.
   Anything part-watched started from here obeys core's **Resume playback** mode — Always, Ask or
   Never — through one shared gate, so the six routes into a saved position cannot disagree.
 - **Live TV** — a categories sheet from the crumb, channel rows with number, logo, now/next,
@@ -205,7 +231,8 @@ top. Predictive back is on.
   one from Search opens in Live TV's preview.
 - **Sports** — the television's Sports section as built: Scores · Calendar · Leagues tabs sharing one set
   of sport and league buttons, team pages, ESPN scores for followed leagues, match
-  pages with Find channels (searched only on request), a filter sheet, Broadcasts, a Home row, the
+  pages with **Watch on &lt;channel&gt;** before **Find channels** when the last channel used for that
+  competition is available (all others are searched only on request), a filter sheet, Broadcasts, a Home row, the
   score and Other channels in the player, and — phone only — goal alerts and a live score card that
   work with the app closed (core's `MatchAlertHost.backgroundAllowed`).
 - **Movies & Series** — two tabs with search, sort, Grid | List and **pinch to resize** the
@@ -213,6 +240,8 @@ top. Predictive back is on.
   favourite, download, season chips and episode progress; episode pictures fall back from TMDB's still to the
   provider's own picture of the episode, then the show's backdrop. The page's title drops a leading provider
   tag such as "|MULTI|".
+  OwnTV asks TMDB directly for details. If the network cannot reach TMDB, OwnTV uses its relay.
+  Only relay requests count towards the daily allowance. Users can still supply their own key or server.
 - **Guide** — **three shapes the user picks between and the app remembers**: *On now* (the portrait
   default), *Grid* (the landscape and tablet default) and *Timeline*. A phone loads one day, one row
   at a time as the row appears; the television's whole-lineup window would be thousands of rows to
@@ -227,6 +256,14 @@ top. Predictive back is on.
   follows a profile switch at once; *TV Guide follows Live TV* (Browsing & lists) shares it with the Guide.
 - **More** (the avatar) — the profile and Switch, Settings, Downloads, Files, Favourites, History, Backup,
   Local sync, the error log and About.
+
+Playlists can be moved up and down in **Settings → Playlists** (Jellyfin servers among themselves). Every
+list across playlists follows that order, the guide, search and favourites included, and a playlist keeps
+the colour of its mark.
+
+A custom category can follow whole provider folders (**Add to a category of mine** on a folder, or
+**Linked folders** in Customize): new items appear by themselves, a followed folder may be hidden, a locked
+one stays locked, a single item of it cannot be taken out by itself, and the links are kept in backups.
 
 ### 3.3 Long-press, everywhere
 
@@ -244,14 +281,21 @@ The guide, catch-up, live rewind, auto-matching, guide offsets and multiple XMLT
 in EPG sources is the guide priority; plain XML, `.gz` or `.xz`) are core's
 and behave as they do on the television — including **Pause and rewind live TV** (a channel without
 catch-up saved on the phone while watched, kept through picture-in-picture and sound-only playback).
-Mobile-specific shapes:
+A refresh removes nothing stored unless the whole feed arrived, and finished programmes stay seven days on
+catch-up channels. Mobile-specific shapes:
 
 - The **three guide views** above, with a day strip, a jump-to-now button and a category filter.
 - A **programme sheet** whose synopsis is fetched when it opens, carrying watch, watch-from-start,
   record, record-every-showing and favourite.
 - **Recording** from the guide, the channel list or the player, with the status pill appearing over
   the player in recordings-only mode so a running recording is visible during playback. A channel's
-  menu also schedules one by day, start and end (no guide needed) and stops a running one.
+  menu also schedules one by day, start and end (no guide needed) and stops a running one. A recording
+  waits out a network drop and goes on, and keeps a Wi-Fi lock while it runs. Channels are saved as `.ts`
+  or `.mp4`, separate picture and sound are put into one file, and on a FAT32 drive a long recording
+  continues in a second entry, **Title (2)**. A record-every-showing timer follows its programme when the
+  guide moves it. One cut short by full storage is kept, plays, and says why it is short. Sound that cannot be put together, like scrambling, is refused with a reason.
+  The recording’s menu shows the programme’s description, category, episode,
+  year, rating and length when available.
 - **Multiview** — up to four tiles, drawn through a **TextureView** rather than a SurfaceView,
   because a device has very few hardware video planes and a second SurfaceView gets audio and no
   picture. Landscape puts two per row; portrait stacks them.
@@ -274,14 +318,15 @@ Mobile-specific shapes:
 
 - **Downloads and recordings to a folder the user picks**, through SAF — `MediaTarget` and
   `MediaRoot` in core. Chosen over `MANAGE_EXTERNAL_STORAGE` because a media player will not be
-  granted it on Google Play. **Export** moves a finished file anywhere, asking for a *persistable*
+  granted it on Google Play. A picked folder is tested with a real file before it is taken. **Export** moves a finished file anywhere, asking for a *persistable*
   grant so the row still points at something playable next week.
 - **Faster downloads** — core adds connections while each helps, within the playlist's limit, writing
   in order; a failure states its reason, a missing file says so, and on a one-stream playlist playback
   pauses the download and asks whether to watch or keep downloading.
 - **Wi-Fi-only downloads** and a **data saver** that refuses to start a stream on mobile data.
 - **Backup & restore** — core's `.own` container, optionally encrypted, through the phone's own file
-  picker, with a PIN-gated profile checklist.
+  picker, with a PIN-gated profile checklist. Without a password the login inside a playlist or guide address
+  becomes `***`.
 - **Local sync** — the two devices pair over the LAN (QR code scanned with the camera, or picked from
   network discovery), preview exactly what a merge will change, and apply it deliberately. Hosting
   runs only while the screen is open. Deletions propagate as deletions. It is also offered on the

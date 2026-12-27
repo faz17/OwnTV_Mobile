@@ -97,16 +97,31 @@
                 android:resource="@xml/share_paths" />
         </provider>
 
+        <!-- "Play in external player" on a download, a recording or a file on this phone: core's
+             ExternalPlayerLauncher shares it under this name, one file at a time, for reading only. -->
+        <provider
+            android:name=".playback.MediaFileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/media_paths" />
+        </provider>
+
         <!-- One launcher activity per icon colour (core's AppIcon); AppIconSwitcher keeps exactly one
              enabled. MainActivity is the default (Eggshell) and keeps its name, so an icon placed before
              this change still opens the app. Each carries its own icon and launch-screen theme.
              configChanges is what Picture-in-Picture needs: without it every entry into and exit from the
              little window would rebuild the activity, and the stream would restart. It takes rotation
              with it, which a player app wants anyway.
+             The rest are what the phone can change while a picture is on: the theme at sunset, the size of
+             text and display, the language, a keyboard plugged in. A rebuild would close Multiview and
+             end the preview; Compose redraws for all of them by itself (LocalizedContent for the language).
              LAUNCHER only. No LEANBACK_LAUNCHER: this app is not for a ten-foot UI. -->
         <activity
             android:name=".MainActivityPetrol"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density|fontScale|locale|layoutDirection"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/owntv_icon_petrol"
@@ -123,7 +138,7 @@
 
         <activity
             android:name=".MainActivitySunflower"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density|fontScale|locale|layoutDirection"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/owntv_icon_sunflower"
@@ -140,7 +155,7 @@
 
         <activity
             android:name=".MainActivityCobalt"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density|fontScale|locale|layoutDirection"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/owntv_icon_cobalt"
@@ -157,7 +172,7 @@
 
         <activity
             android:name=".MainActivityTomato"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density|fontScale|locale|layoutDirection"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/owntv_icon_tomato"
@@ -174,7 +189,7 @@
 
         <activity
             android:name=".MainActivityBoard"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density|fontScale|locale|layoutDirection"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/owntv_icon_board"
@@ -191,7 +206,7 @@
 
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density|fontScale|locale|layoutDirection"
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/owntv_icon_eggshell"
@@ -208,7 +223,7 @@
 
         <activity
             android:name=".MainActivityOlive"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density|fontScale|locale|layoutDirection"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/owntv_icon_olive"
@@ -225,7 +240,7 @@
 
         <activity
             android:name=".MainActivityOliveCream"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density|fontScale|locale|layoutDirection"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/owntv_icon_olive_cream"
@@ -243,7 +258,7 @@
 
         <activity
             android:name=".MainActivityPixel"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density|fontScale|locale|layoutDirection"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/owntv_icon_pixel"

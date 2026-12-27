@@ -87,7 +87,7 @@ class SearchViewModel(
 
     /** Which playlist a row comes from, as on the browse screens; empty with one playlist. */
     val playlistMarks: StateFlow<Map<Long, PlaylistMark>> = ctx
-        .map { c -> if (c.sources.size < 2) emptyMap() else c.sources.withIndex().associate { (i, s) -> s.id to PlaylistMark.of(s.name, i) } }
+        .map { c -> if (c.sources.size < 2) emptyMap() else PlaylistMark.forSources(c.sources) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** Category names for the film and show rows ("2005 · ★ 6.2 · Disney+ Movies"). */

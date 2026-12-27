@@ -42,6 +42,10 @@ fun PlaylistSheet(
 ) {
     val settings: SettingsRepository = koinInject()
     val channelDao: ChannelDao = koinInject()
+    val marks = remember(playlists, names) {
+        val nameOf = playlists.zip(names).associate { (source, name) -> source.id to name }
+        PlaylistMark.forSources(playlists) { nameOf[it.id] ?: it.name }
+    }
     val showCounts by settings.sheetCounts.collectAsStateWithLifecycle(true)
     val counts by produceState(emptyMap<Long, Int>(), playlists) {
         value = playlists.associate { it.id to runCatching { channelDao.countForSourceOnce(it.id) }.getOrDefault(0) }
@@ -70,7 +74,7 @@ fun PlaylistSheet(
             StageMenuItem(
                 label = names[i],
                 onClick = { pick(source.id) },
-                leading = { StagePlaylistMark(PlaylistMark.of(names[i], i)) },
+                leading = { StagePlaylistMark(marks.getValue(source.id)) },
                 filled = current,
                 checked = current,
                 count = if (showCounts && !current && count != null) {

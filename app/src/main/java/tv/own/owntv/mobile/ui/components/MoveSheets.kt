@@ -109,6 +109,9 @@ fun ReorderSheet(
  *
  * Unkept, it leaves where it came from — which for a provider folder means the folder stops
  * showing it while All still does, so nothing is ever actually lost.
+ *
+ * With [linksFolder] it links the whole provider folder [originName] instead: nothing leaves the folder,
+ * so there is nothing to keep.
  */
 @Composable
 fun MoveToCategorySheet(
@@ -117,13 +120,14 @@ fun MoveToCategorySheet(
     onNewCategory: () -> Unit,
     onMove: (targetId: String, keepInOrigin: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    linksFolder: Boolean = false,
 ) {
     var selectedTarget by remember { mutableStateOf<String?>(null) }
     var keepInOrigin by remember { mutableStateOf(false) }
-    val title = stringResource(R.string.settings_move_category_title)
+    val title = stringResource(if (linksFolder) R.string.settings_link_folder else R.string.settings_move_category_title)
 
     MobileBottomSheet(onDismissRequest = onDismiss, title = title) {
-        StageSheetHeader(title = title, subtitle = stringResource(R.string.settings_move_category_description, originName))
+        StageSheetHeader(title = title, subtitle = stringResource(if (linksFolder) R.string.settings_link_folder_description else R.string.settings_move_category_description, originName), subtitleLines = if (linksFolder) 5 else 2)
         // Core's text already starts with "+", so no icon (two plus signs otherwise).
         StageMenuItem(stringResource(R.string.settings_move_category_new), onClick = onNewCategory)
         LazyColumn(Modifier.heightIn(max = sheetListHeight())) {
@@ -136,19 +140,39 @@ fun MoveToCategorySheet(
                 )
             }
         }
-        StageSettingRow(
+        if (!linksFolder) StageSettingRow(
             title = stringResource(R.string.settings_move_category_keep, originName),
             minHeight = 52.dp,
             role = Role.Switch,
             onClick = { keepInOrigin = !keepInOrigin },
         ) { StageSwitch(keepInOrigin) }
         StageConfirmItems(
-            confirm = stringResource(R.string.settings_move_category_action),
+            confirm = stringResource(if (linksFolder) R.string.settings_bulk_rename_action_add else R.string.settings_move_category_action),
             confirmEnabled = selectedTarget != null,
             onConfirm = { selectedTarget?.let { onMove(it, keepInOrigin) } },
             onDismiss = onDismiss,
         )
     }
+}
+
+/**
+ * Pick the category of the user's own that shall show all of the provider folder [folderName]; naming a
+ * new one comes back to the list with it there.
+ */
+@Composable
+fun LinkFolderSheet(
+    folderName: String,
+    targets: List<Pair<String, String>>,
+    onNewCategory: (String) -> Unit,
+    onLink: (customId: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var naming by remember { mutableStateOf(false) }
+    if (naming) NewCategoryDialog(onCreate = onNewCategory, onDismiss = { naming = false })
+    else MoveToCategorySheet(
+        originName = folderName, targets = targets, onNewCategory = { naming = true },
+        onMove = { id, _ -> onLink(id) }, onDismiss = onDismiss, linksFolder = true,
+    )
 }
 
 /** Name prompt for a brand-new combined category (Stage sheet). */

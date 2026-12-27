@@ -200,7 +200,7 @@ internal fun pictureSections(vm: SettingsViewModel): List<SettingSection> {
             listOfNotNull(
                 quickSwitch(vm, "vp_hw", MobileIcons.AutoAwesome, R.string.settings_hardware_decoding, R.string.settings_line_hw_mobile),
                 quickSwitch(vm, "vp_sw_above_1080p", MobileIcons.AutoAwesome, R.string.settings_software_decode_above_1080p, R.string.settings_line_sw_decode_mobile),
-                quickSwitch(vm, "vp_hdr", MobileIcons.WbSunny, R.string.settings_quick_prefer_sdr, R.string.settings_line_prefer_sdr),
+                quickSwitch(vm, "vp_hdr", MobileIcons.WbSunny, R.string.settings_quick_prefer_sdr, R.string.settings_line_prefer_sdr_mobile),
                 choiceItem(
                     "vp_max_quality", MobileIcons.OpenInFull, g, stringResource(R.string.settings_max_video_quality),
                     stringResource(R.string.settings_line_max_quality), stringResource(R.string.settings_max_video_quality_description),
@@ -217,6 +217,11 @@ internal fun pictureSections(vm: SettingsViewModel): List<SettingSection> {
                     if (on) tv.own.owntv.player.Tunneling.failedThisSession = false // another try
                     vm.edit { setTunneledPlayback(on) }
                 } else null,
+                // ExoPlayer only, films and channels alike; mpv never lines frames up.
+                switchItem(
+                    "vp_free_timing", MobileIcons.Schedule, stringResource(R.string.settings_free_frame_timing),
+                    stringResource(R.string.settings_line_free_frame_timing), s.exoFreeFrameTiming.pref(false),
+                ) { vm.edit { setExoFreeFrameTiming(it) } },
                 choiceItem(
                     "vp_zoom", MobileIcons.OpenInFull, g, stringResource(R.string.settings_default_zoom),
                     stringResource(R.string.settings_line_zoom), stringResource(R.string.settings_help_zoom_mode),
@@ -263,6 +268,7 @@ internal fun soundSections(vm: SettingsViewModel): List<SettingSection> {
     val s = vm.settings
     val savedVolume by vm.savedVolumeCount.collectAsStateWithLifecycle()
     val savedDelay by vm.savedAudioDelayCount.collectAsStateWithLifecycle()
+    val savedTracks by vm.savedTrackCount.collectAsStateWithLifecycle()
     val volume = s.defaultVolume.pref(100)
     val surround = s.surroundMode.pref(SurroundMode.AUTO)
     val delay = s.audioDelayMs.pref(0)
@@ -353,6 +359,10 @@ internal fun soundSections(vm: SettingsViewModel): List<SettingSection> {
                     stringResource(R.string.settings_line_sub_lang_mobile), stringResource(R.string.settings_help_sub_lang),
                     trackLanguageChoices(languageOptions, withOriginal = false), subLang, null, { c -> vm.edit { setPreferredSubLang(c) } },
                 ),
+                savedItem(
+                    "vp_reset_tracks", R.string.settings_title_saved_tracks, R.string.settings_line_saved_tracks, savedTracks,
+                    R.string.settings_reset_saved_tracks_confirm, R.string.settings_reset_saved_tracks_confirm_description,
+                ) { vm.clearSavedTracks() },
                 pageItem(
                     "vp_sub_style", MobileIcons.Subtitles, stringResource(R.string.settings_subtitle_appearance),
                     stringResource(R.string.settings_line_sub_style_mobile), stringResource(if (subStyle) R.string.common_on else R.string.common_off),
@@ -515,6 +525,7 @@ internal fun watchingSections(vm: SettingsViewModel): List<SettingSection> {
     val resume = s.resumeMode.pref(SettingsRepository.ResumeMode.ASK)
     val gesture = s.gestureSensitivityPct.pref(100)
     val sideways = s.swipeSidewaysLive.pref(SettingsRepository.SwipeSidewaysLive.SEEK)
+    val swipeSeek = s.swipeSeekVod.pref(true)
     val swipeDown = s.swipeDownAction.pref(SettingsRepository.SwipeDownAction.MINI_PLAYER)
     val swipeLevels = s.swipeLevels.pref(true)
     // What the profile in use keeps and may do. Here rather than in the profile editor, which holds
@@ -591,6 +602,10 @@ internal fun watchingSections(vm: SettingsViewModel): List<SettingSection> {
                     ),
                     sideways, SettingsRepository.SwipeSidewaysLive.SEEK, { m -> vm.edit { setSwipeSidewaysLive(m) } },
                 ),
+                switchItem(
+                    "vp_swipe_seek_vod", MobileIcons.FastForward, stringResource(R.string.settings_swipe_seek_vod),
+                    stringResource(R.string.settings_swipe_seek_vod_description), swipeSeek,
+                ) { vm.edit { setSwipeSeekVod(it) } },
                 choiceItem(
                     "vp_swipe_down", MobileIcons.LiveTv, g, stringResource(R.string.settings_swipe_down),
                     stringResource(R.string.settings_swipe_down_description), null,
@@ -725,10 +740,11 @@ fun PerPlaylistPage(leaf: SettingsLeaf, modifier: Modifier = Modifier, vm: Setti
     var customFor by remember { mutableStateOf<Long?>(null) }
     var lowWarning by remember { mutableStateOf<(() -> Unit)?>(null) }
 
+    val marks = remember(sources) { tv.own.owntv.core.ui.stage.PlaylistMark.forSources(sources) }
     SettingsStagePage(modifier) {
-        sources.forEachIndexed { index, src ->
+        sources.forEach { src ->
             item(key = src.id) {
-                StageSettingRowFor(src, index, sourceValue(leaf, src, follow)) { editing = src.id }
+                StageSettingRowFor(src, marks.getValue(src.id), sourceValue(leaf, src, follow)) { editing = src.id }
             }
         }
     }
@@ -789,17 +805,26 @@ fun PerPlaylistPage(leaf: SettingsLeaf, modifier: Modifier = Modifier, vm: Setti
     }
     sources.firstOrNull { it.id == customFor }?.let { s ->
         val secs = sourceCustomSecs(s)
+        // Going below Balanced is acknowledged first, like the global setting. The sheet steps aside for
+        // the question and comes back with the value only after a yes.
+        val set = { next: Int ->
+            val apply = { vm.setSourceLiveLatency(s.id, LiveLatency.CUSTOM.name, next) }
+            val lowAlready = s.liveLatencyMode == LiveLatency.CUSTOM.name && LiveBuffer.isLowLatency(secs)
+            if (LiveBuffer.isLowLatency(next) && !lowAlready) {
+                customFor = null
+                lowWarning = { apply(); customFor = s.id }
+            } else {
+                apply()
+            }
+        }
         androidx.compose.runtime.key(s.id) {
             tv.own.owntv.mobile.ui.components.MobileBottomSheet(onDismissRequest = { customFor = null }) {
                 tv.own.owntv.mobile.ui.stage.StageSheetHeader(s.name, eyebrow = eyebrow)
                 StageSettingRowValue(stringResource(R.string.settings_live_latency_custom)) {
                     tv.own.owntv.mobile.ui.stage.StageStepper(
                         stringResource(R.string.settings_live_buffer_seconds, secs),
-                        { vm.setSourceLiveLatency(s.id, LiveLatency.CUSTOM.name, (secs - 1).coerceAtLeast(LiveBuffer.CUSTOM_MIN)) },
-                        {
-                            val next = (secs + 1).coerceAtMost(LiveBuffer.CUSTOM_MAX)
-                            vm.setSourceLiveLatency(s.id, LiveLatency.CUSTOM.name, next)
-                        },
+                        { set((secs - 1).coerceAtLeast(LiveBuffer.CUSTOM_MIN)) },
+                        { set((secs + 1).coerceAtMost(LiveBuffer.CUSTOM_MAX)) },
                         minusEnabled = secs > LiveBuffer.CUSTOM_MIN, plusEnabled = secs < LiveBuffer.CUSTOM_MAX,
                     )
                 }
@@ -819,10 +844,10 @@ fun PerPlaylistPage(leaf: SettingsLeaf, modifier: Modifier = Modifier, vm: Setti
 
 /** A playlist row of a per-playlist page: its mark, its name, its value with ▾. */
 @Composable
-private fun StageSettingRowFor(src: SourceEntity, index: Int, value: String, onClick: () -> Unit) {
+private fun StageSettingRowFor(src: SourceEntity, mark: tv.own.owntv.core.ui.stage.PlaylistMark, value: String, onClick: () -> Unit) {
     tv.own.owntv.mobile.ui.stage.StageSettingRow(
         title = src.name,
-        leading = { StagePlaylistMark(tv.own.owntv.core.ui.stage.PlaylistMark.of(src.name, index)) },
+        leading = { StagePlaylistMark(mark) },
         onClick = onClick,
     ) { tv.own.owntv.mobile.ui.stage.StageRowValue(value, tv.own.owntv.mobile.ui.stage.StageChevron.DOWN) }
 }

@@ -82,6 +82,7 @@ import tv.own.owntv.mobile.ui.nav.MobileDestination.Companion.ordered
 import tv.own.owntv.mobile.ui.nav.MobileNavHost
 import tv.own.owntv.mobile.playback.PipController
 import tv.own.owntv.mobile.ui.nav.PLAYER_ROUTE
+import tv.own.owntv.mobile.ui.nav.openPlayer
 import tv.own.owntv.mobile.ui.nav.isTitleRoute
 import tv.own.owntv.mobile.ui.nav.SEARCH_ROUTE
 import tv.own.owntv.mobile.ui.nav.SEARCH_ROUTE_PATTERN
@@ -326,7 +327,7 @@ fun MobileShell(
     LaunchedEffect(openPlayerRequested) {
         if (openPlayerRequested) {
             pip.openPlayerRequested.value = false
-            if (channel != null || film != null) navController.navigate(PLAYER_ROUTE)
+            if (channel != null || film != null) navController.openPlayer(tuner)
         }
     }
 
@@ -352,8 +353,10 @@ fun MobileShell(
             }
             // Start on a channel: it plays full screen, as on the television.
             is StartupTarget.Channel -> {
-                tuner.tune(target.id)
-                navController.navigate(PLAYER_ROUTE)
+                tuner.unlessExternal(target.id) {
+                    tuner.tune(target.id)
+                    navController.openPlayer(tuner)
+                }
             }
             is StartupTarget.ChannelIn -> {
                 startupLive.requestChannel(target)
@@ -369,7 +372,6 @@ fun MobileShell(
         if (addEpg) navController.navigate(tv.own.owntv.mobile.ui.screens.settings.SettingsLeaf.EPG_SOURCES.route)
     }
 
-    val favorite by tuner.isFavorite.collectAsStateWithLifecycle()
     var windowMenu by remember { mutableStateOf(false) }
     var sleepSheet by remember { mutableStateOf(false) }
 
@@ -464,7 +466,7 @@ fun MobileShell(
     // The playlist pill belongs to the browse places: in full on Live TV, Guide, Movies, Series and Downloads,
     // as the layers icon on Home (its hero needs the width). Settings and More pages leave it out.
     val activePlaylist = playlists.firstOrNull { it.id == activePlaylistId }
-    val activeIndex = playlists.indexOf(activePlaylist)
+    val activeName = activePlaylist?.displayName().orEmpty()
     val clusterPlaylist = if (playlists.isEmpty()) null else when {
         // A title page has Home's layers pill.
         headerRoute == MobileDestination.HOME.route || onTitlePage -> ClusterPlaylist(
@@ -480,11 +482,11 @@ fun MobileShell(
         ) -> ClusterPlaylist(
             label = when {
                 playlists.size == 1 -> playlists.first().displayName()
-                activePlaylist != null -> activePlaylist.displayName()
+                activePlaylist != null -> activeName
                 else -> stringResource(tv.own.owntv.mobile.R.string.content_all_playlists)
             },
             // A playlist's own mark only means something next to the others'.
-            mark = if (activePlaylist != null && playlists.size > 1) PlaylistMark.of(activePlaylist.displayName(), activeIndex) else null,
+            mark = if (activePlaylist != null && playlists.size > 1) PlaylistMark.forSources(playlists) { if (it.id == activePlaylist.id) activeName else it.name }[activePlaylist.id] else null,
             switchable = playlists.size > 1,
             iconOnly = false,
         )
@@ -606,7 +608,7 @@ fun MobileShell(
                             title = live?.name ?: filmTitle,
                             subtitle = if (live != null) nowNext?.now?.title else film?.subtitle,
                             artworkUrl = live?.displayLogoUrl ?: filmArtwork,
-                            onExpand = { navController.navigate(PLAYER_ROUTE) },
+                            onExpand = { navController.openPlayer(tuner) },
                             onStop = { if (live != null) tuner.stop() else vodTuner.stop() },
                             remote = castEngine,
                             isLive = live != null,
@@ -670,7 +672,7 @@ fun MobileShell(
                             title = live?.name ?: filmTitle,
                             isLive = live != null,
                             artworkUrl = live?.displayLogoUrl ?: filmArtwork,
-                            onExpand = { navController.navigate(PLAYER_ROUTE) },
+                            onExpand = { navController.openPlayer(tuner) },
                             onStop = { if (live != null) tuner.stop() else vodTuner.stop() },
                             onMenu = { windowMenu = true },
                         )
@@ -684,11 +686,9 @@ fun MobileShell(
 
     if (windowMenu) {
         FloatingWindowMenu(
-            isFavorite = favorite,
-            onToggleFavorite = tuner::toggleFavorite,
             onAudioOnly = { tuner.setAudioOnly(true) },
             onSleepTimer = { sleepSheet = true },
-            onExpand = { navController.navigate(PLAYER_ROUTE) },
+            onExpand = { navController.openPlayer(tuner) },
             onStop = { if (channel != null) tuner.stop() else vodTuner.stop() },
             onDismiss = { windowMenu = false },
         )
@@ -731,8 +731,15 @@ fun MobileShell(
             tv.own.owntv.mobile.reminder.ReminderNotifier.cancel(context, r.id)
         }
         if (watch) {
-            tuner.tune(r.channelId)
-            navController.navigate(PLAYER_ROUTE) { launchSingleTop = true }
+            val livePlaying = channel != null
+            tuner.unlessExternal(
+                r.channelId,
+                // The channel here was stopped for it, so its player page goes too.
+                outside = { if (livePlaying) navController.popBackStack(PLAYER_ROUTE, inclusive = true) },
+            ) {
+                tuner.tune(r.channelId)
+                navController.openPlayer(tuner)
+            }
         }
     }
     LaunchedEffect(dueReminder?.id, reminderMode) {
