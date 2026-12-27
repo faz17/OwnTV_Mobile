@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Downloads, recordings and files of this phone handed to an external player (ExternalPlayerLauncher).
+     A path here is only what may be offered: the other app can open the one file it was given, no more. -->
+<paths>
+    <!-- The phone's own storage and an SD card (/storage/<volume id>/…), whose name is not known here. -->
+    <root-path name="volumes" path="storage/" />
+    <!-- Where downloads go when the phone has no shared storage to offer. -->
+    <files-path name="downloads" path="OwnTV/" />
+</paths>

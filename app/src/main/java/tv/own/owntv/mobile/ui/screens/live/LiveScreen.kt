@@ -110,6 +110,7 @@ import tv.own.owntv.mobile.ui.theme.MobileDimens
 fun LiveScreen(
     scrollToTop: SharedFlow<String>,
     onOpenPlayer: () -> Unit,
+    playerOpen: () -> Boolean,
     modifier: Modifier = Modifier,
     vm: LiveViewModel = koinViewModel(),
 ) {
@@ -164,19 +165,24 @@ fun LiveScreen(
         onDispose { streamOnScreen.value = false }
     }
     // The preview is watching, as the channel page was, so leaving Live TV stops it — except for the
-    // two ways out meant to keep it: full screen, and the player's own mini-player button.
+    // two ways out meant to keep it: the player, opened from here or by a reminder, and its mini-player button.
     val miniRequested = LocalMiniRequested.current
-    var toFullscreen by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
-        onDispose { if (!toFullscreen && !miniRequested.value) tuner.stop() }
+        onDispose { if (!playerOpen() && !miniRequested.value) tuner.stop() }
     }
     // Back closes the preview first, and stops the stream with it.
     BackHandler(enabled = showPreview) { tuner.stop() }
-    val openFullscreen = {
-        toFullscreen = true
-        // A preview becomes a watched channel only here (History, the media session).
-        tuner.promote()
-        onOpenPlayer()
+    val openFullscreen: () -> Unit = {
+        playing?.let { channel ->
+            // A preview becomes a watched channel only here (History, the media session).
+            val open = { tuner.promote(); onOpenPlayer() }
+            if (tuner.playsPast) open() else tuner.unlessExternal(channel.id) { open() }
+        }
+    }
+    // Any other channel is tuned for itself: promoting would open the previewed one over it.
+    val watch = { channel: ChannelEntity ->
+        if (channel.id == playing?.id) openFullscreen()
+        else tuner.unlessExternal(channel.id) { tuner.tune(channel.id); onOpenPlayer() }
     }
 
     // The header's crumb: "‹ Sky Cinema · 9 channels", a tap opens the categories. A locked
@@ -304,7 +310,8 @@ fun LiveScreen(
                     guide = guideVm,
                     category = selected,
                     onTune = { channel -> tuner.tune(channel.id) },
-                    onOpenPlayer = openFullscreen,
+                    onWatch = watch,
+                    onOpenPlayer = onOpenPlayer,
                 )
             } else if (channels.itemCount == 0) {
                 EmptyChannels(query)
@@ -342,7 +349,7 @@ fun LiveScreen(
                                         }
                                         // The second tap on the playing channel is full screen.
                                         channel.id == playing?.id -> openFullscreen()
-                                        !previewOn -> { tuner.tune(channel.id); openFullscreen() }
+                                        !previewOn -> watch(channel)
                                         else -> tuner.preview(channel.id)
                                     }
                                 },
@@ -423,7 +430,7 @@ fun LiveScreen(
         CatchupSheet(
             channelName = channel.name,
             load = tuner::catchupProgrammes,
-            onPick = tuner::playCatchup,
+            onPick = { tuner.watchFromStart(it) },
             onJumpBack = { catchupFor = null; jumpBackOpen = true },
             onDismiss = { catchupFor = null },
         )

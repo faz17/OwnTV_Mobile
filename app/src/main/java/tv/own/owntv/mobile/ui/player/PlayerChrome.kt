@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +50,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -300,42 +303,54 @@ internal fun ChannelLogo(
     size: Dp = 46.dp,
     number: Int? = null,
 ) {
-    Box(
-        modifier.size(size).clip(SquircleShape(10.dp)).background(Color(0xFF004F46)),
-        contentAlignment = Alignment.Center,
-    ) {
-        ChannelLogoImage(
-            url = logoUrl,
-            modifier = Modifier.fillMaxSize(),
-            fallback = {
-                if (!title.isNullOrBlank()) {
-                    Text(
-                        title.take(3).uppercase(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFF6FF8E4),
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            },
-        )
-        if (number != null) {
-            Text(
-                stringResource(R.string.player_channel_number, number),
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .padding(horizontal = 2.dp),
-                textAlign = TextAlign.Center,
+    // The plate does not grow with the text size, so its text stops growing where the letters and the number
+    // would meet.
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, PLATE_MAX_FONT_SCALE))) {
+        Box(
+            modifier.size(size).clip(SquircleShape(10.dp)).background(Color(0xFF004F46)),
+            contentAlignment = Alignment.Center,
+        ) {
+            ChannelLogoImage(
+                url = logoUrl,
+                modifier = Modifier.fillMaxSize(),
+                fallback = {
+                    if (!title.isNullOrBlank()) {
+                        Text(
+                            title.take(3).uppercase(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFF6FF8E4),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            // Up, clear of the number along the foot.
+                            modifier = if (number != null) Modifier.align(Alignment.TopCenter).padding(top = 4.dp) else Modifier,
+                        )
+                    }
+                },
             )
+            if (number != null) {
+                Text(
+                    stringResource(R.string.player_channel_number, number),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = 2.dp),
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }
+
+/** The largest text size the logo plate's two lines both fit at. */
+private const val PLATE_MAX_FONT_SCALE = 1.3f
 
 /**
  * A message over the picture — the volume readout, the speed, a failure.

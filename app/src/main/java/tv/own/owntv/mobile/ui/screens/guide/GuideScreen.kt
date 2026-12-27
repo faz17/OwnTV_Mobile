@@ -139,6 +139,7 @@ import java.util.Date
 fun GuideScreen(
     scrollToTop: SharedFlow<String>,
     onOpenPlayer: () -> Unit,
+    playerOpen: () -> Boolean,
     onAddEpg: () -> Unit,
     modifier: Modifier = Modifier,
     vm: GuideViewModel = koinViewModel(),
@@ -199,12 +200,11 @@ fun GuideScreen(
     val crumbRest = if (mode == SettingsRepository.GuideView.ON_NOW) stringResource(R.string.home_row_on_now) else dayLabel
     ProvidePageCrumb { owner -> PageCrumb(categoryLabel, crumbRest, chevron = false, owner = owner) { categoriesOpen = true } }
 
-    // The preview plays what was picked here, so leaving the guide stops it — except into full screen or
-    // the player's mini-player, as Live TV's preview.
+    // The preview plays what was picked here, so leaving the guide stops it — except into the player, opened
+    // from here or by a reminder, or its mini-player, as Live TV's preview.
     var tunedHere by remember { mutableStateOf(false) }
-    var toFullscreen by remember { mutableStateOf(false) }
     val miniRequested = LocalMiniRequested.current
-    DisposableEffect(Unit) { onDispose { if (tunedHere && !toFullscreen && !miniRequested.value) tuner.stop() } }
+    DisposableEffect(Unit) { onDispose { if (tunedHere && !playerOpen() && !miniRequested.value) tuner.stop() } }
     val streamOnScreen = LocalStreamOnScreen.current
     val previewShowing = mode == SettingsRepository.GuideView.GRID && showPreview && playing != null && playing?.id == picked?.first?.id
     DisposableEffect(previewShowing) {
@@ -219,16 +219,18 @@ fun GuideScreen(
             tunedHere = false
         }
     }
-    val openFullscreen = { toFullscreen = true; onOpenPlayer() }
     fun preview(channel: ChannelEntity) {
         if (!showPreview || playing?.id == channel.id) return
         tunedHere = true
         tuner.tune(channel.id)
     }
     fun watch(channel: ChannelEntity) {
-        tunedHere = true
-        if (playing?.id != channel.id) tuner.tune(channel.id)
-        openFullscreen()
+        if (playing?.id == channel.id && tuner.playsPast) return onOpenPlayer()
+        tuner.unlessExternal(channel.id) {
+            tunedHere = true
+            if (playing?.id != channel.id) tuner.tune(channel.id)
+            onOpenPlayer()
+        }
     }
 
     val reminderRows by vm.reminderRows.collectAsStateWithLifecycle()
@@ -288,7 +290,7 @@ fun GuideScreen(
                     tuner = tuner,
                     playing = showPreview && playing?.id == ch.id,
                     vm = vm,
-                    onVideo = { if (showPreview && playing?.id == ch.id) openFullscreen() else if (showPreview) preview(ch) else watch(ch) },
+                    onVideo = { if (showPreview && playing?.id != ch.id) preview(ch) else watch(ch) },
                     modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp),
                 )
             }
@@ -515,9 +517,10 @@ fun GuideScreen(
             vm = vm,
             onWatch = { watch(channel) },
             onWatchFromStart = {
-                tunedHere = true
-                vm.playCatchup(channel, programme)
-                openFullscreen()
+                vm.watchFromStart(channel, programme) {
+                    tunedHere = true
+                    onOpenPlayer()
+                }
             },
             onDismiss = { sheetFor = null },
         )
@@ -546,7 +549,13 @@ internal fun LiveGuideTools(guide: GuideViewModel, onGuideView: () -> Unit, modi
  * opens the programme sheet; the channel column plays the channel in Live TV's preview.
  */
 @Composable
-internal fun LiveGuideGrid(guide: GuideViewModel, category: LiveKey, onTune: (ChannelEntity) -> Unit, onOpenPlayer: () -> Unit) {
+internal fun LiveGuideGrid(
+    guide: GuideViewModel,
+    category: LiveKey,
+    onTune: (ChannelEntity) -> Unit,
+    onWatch: (ChannelEntity) -> Unit,
+    onOpenPlayer: () -> Unit,
+) {
     LaunchedEffect(category) {
         guide.useLiveList()
         guide.select(category)
@@ -559,7 +568,6 @@ internal fun LiveGuideGrid(guide: GuideViewModel, category: LiveKey, onTune: (Ch
     val nowMs by rememberClockTick()
     val listState = rememberLazyListState()
     val timeScroll = rememberScrollState()
-    val tuner: LiveTuner = koinInject()
     var sheetFor by remember { mutableStateOf<Pair<ChannelEntity, EpgProgrammeEntity>?>(null) }
     var channelMenuFor by remember { mutableStateOf<ChannelEntity?>(null) }
     val nowRequests by guide.nowRequests.collectAsStateWithLifecycle()
@@ -587,8 +595,8 @@ internal fun LiveGuideGrid(guide: GuideViewModel, category: LiveKey, onTune: (Ch
             isFavorite = channel.id in favorites,
             nowMs = nowMs,
             vm = guide,
-            onWatch = { if (tuner.channel.value?.id != channel.id) tuner.tune(channel.id); onOpenPlayer() },
-            onWatchFromStart = { guide.playCatchup(channel, programme); onOpenPlayer() },
+            onWatch = { onWatch(channel) },
+            onWatchFromStart = { guide.watchFromStart(channel, programme, onOpenPlayer) },
             onDismiss = { sheetFor = null },
         )
     }

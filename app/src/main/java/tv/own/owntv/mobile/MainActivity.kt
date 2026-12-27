@@ -40,6 +40,8 @@ import tv.own.owntv.core.i18n.LocaleStore
 import tv.own.owntv.core.settings.SettingsRepository
 import tv.own.owntv.mobile.cast.CastController
 import tv.own.owntv.mobile.playback.PipController
+import tv.own.owntv.mobile.playback.PipSkip
+import tv.own.owntv.mobile.playback.pipSkip
 import tv.own.owntv.mobile.ui.screens.live.LiveTuner
 import tv.own.owntv.mobile.ui.components.MobileSheetHost
 import tv.own.owntv.mobile.ui.shell.MobileShell
@@ -61,6 +63,7 @@ open class MainActivity : FragmentActivity() {
     private val tuner: LiveTuner by inject()
     private val pip: PipController by inject()
     private val cast: CastController by inject()
+    private val session: tv.own.owntv.player.PlaybackSession by inject()
     private val localeStore: LocaleStore by inject()
     private val settings: SettingsRepository by inject()
     private val autoRefresh: tv.own.owntv.core.sync.AutoRefresh by inject()
@@ -87,6 +90,9 @@ open class MainActivity : FragmentActivity() {
     private var audioOnScreenOff = true
     private var pausedForBackground = false
 
+    /** [tv.own.owntv.player.PlaybackSession.userCommands] when this class paused: a press since then stands. */
+    private var commandsAtPause = 0
+
     /** Set when *this* class dropped the picture on the way off screen, so returning restores it —
      *  and a sound-only mode the user chose themselves is left exactly as they left it. */
     private var droppedVideoForBackground = false
@@ -105,10 +111,65 @@ open class MainActivity : FragmentActivity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.getStringExtra(EXTRA_PIP_ACTION)) {
                 PIP_TOGGLE -> engine.togglePlayPause()
-                PIP_BACK -> engine.seekBy(-PIP_SEEK_MS)
-                PIP_FORWARD -> engine.seekBy(PIP_SEEK_MS)
+                PIP_BACK -> pipSkipBy(-1)
+                PIP_FORWARD -> pipSkipBy(1)
             }
         }
+    }
+
+    /** What the window's buttons beside Play do for what is on now; a catch-up programme seeks like a film. */
+    private fun pipSkip(): PipSkip =
+        pipSkip(live = tuner.channel.value != null && !tuner.replaying.value, channels = tuner.siblings.value.size)
+
+    private fun pipSkipBy(direction: Int) = when (pipSkip()) {
+        PipSkip.SEEK -> engine.seekBy(direction * PIP_SEEK_MS)
+        PipSkip.CHANNEL -> tuner.step(direction)
+        PipSkip.NONE -> Unit
+    }
+
+    /**
+     * Home, the recent apps or the screen going off while a system page this activity opened is in front:
+     * the activity is stopped by then and hears of none of it. Registered only while such a page is open.
+     */
+    private val leftFromOwnPage = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF || intent?.getStringExtra("reason") in LEFT_REASONS) {
+                relock.leftFromOwnPage()
+            }
+        }
+    }
+
+    /**
+     * Every page opened for an answer passes here: the file, folder and picture pickers. It is not the user
+     * leaving, so no category closes and a film from a locked one waits where it is. A page opened with a
+     * plain `startActivity` (another player, a website) has no request code, and is leaving as before.
+     */
+    @Deprecated("Deprecated in Java")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        if (requestCode < 0) {
+            @Suppress("DEPRECATION")
+            return super.startActivityForResult(intent, requestCode, options)
+        }
+        relock.openingOwnPage()
+        @Suppress("DEPRECATION") // sending this broadcast is what is closed to apps, not hearing it
+        ContextCompat.registerReceiver(
+            this,
+            leftFromOwnPage,
+            IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS).apply { addAction(Intent.ACTION_SCREEN_OFF) },
+            ContextCompat.RECEIVER_EXPORTED,
+        )
+        try {
+            @Suppress("DEPRECATION")
+            super.startActivityForResult(intent, requestCode, options)
+        } catch (e: RuntimeException) {
+            ownPageGone()
+            throw e
+        }
+    }
+
+    private fun ownPageGone() {
+        relock.backInFront()
+        runCatching { unregisterReceiver(leftFromOwnPage) }
     }
 
     /**
@@ -151,6 +212,12 @@ open class MainActivity : FragmentActivity() {
                     if (playing == null) emptyFlow() else playing.playRequestedUpdates()
                 }
                 .collectLatest { applyPipParams() }
+        }
+        // The buttons beside Play too, when a film turns into a channel or its channel list arrives.
+        lifecycleScope.launch {
+            combine(pip.inPip, tuner.channel, tuner.replaying, tuner.siblings) { inPip, _, _, _ -> if (inPip) pipSkip() else null }
+                .distinctUntilChanged()
+                .collect { if (it != null) applyPipParams() }
         }
         lifecycleScope.launch { settings.pipEnabled.collect { pipEnabled = it } }
         lifecycleScope.launch { settings.backgroundPlayback.collect { backgroundPlayback = it } }
@@ -215,13 +282,16 @@ open class MainActivity : FragmentActivity() {
      */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (!pipEnabled) return
+        if (!pipEnabled || relock.ownPageOpen) return
         if (!pip.playerOnScreen.value) return
         // Nothing to float while casting: the picture is on the television, and a little window here
         // would show a black rectangle with the receiver's transport buttons under it.
         if (cast.engine.value != null) return
         val playing = engine
-        if (!playing.isPlaying.value || playing.audioOnly.value || playing.audioOnlyMedia.value) return
+        // Asked to play, not only playing: a channel still opening goes along too, or it would start
+        // behind the launcher with no picture anywhere.
+        if (!playing.playRequested || playing.error.value != null || !(tuner.hasStream || tuner.opening)) return
+        if (playing.audioOnly.value || playing.audioOnlyMedia.value) return
         runCatching { enterPictureInPictureMode(pipParams()) }
     }
 
@@ -329,14 +399,20 @@ open class MainActivity : FragmentActivity() {
         if (pip.inPip.value) return
         // A preview is a glance, not watching: leaving the app ends it rather than playing on unseen.
         if (tuner.previewing.value) return tuner.stop()
+        // Said before the rest, so that a channel that opens from here on, the one opening now or one
+        // changed from a headset, does not decode a picture nobody sees.
+        tuner.soundOnlyOffScreen = backgroundPlayback && audioOnScreenOff
         // A channel still opening has no stream yet, but it would start behind the launcher all the same.
         if (!tuner.hasStream && (backgroundPlayback || !tuner.opening)) return
         val playing = engine
-        if (!backgroundPlayback) {
+        // A film whose player opened the file picker waits for the answer: it goes on where it was.
+        val filmWaits = relock.ownPageOpen && pip.playerOnScreen.value && !playing.isLiveContent
+        if (!backgroundPlayback || filmWaits) {
             // Remembered, so a stream the user paused themselves is not resumed for them on return.
             // Asked for, not only playing: one still buffering would start behind the launcher.
             if (playing.playRequested) {
                 pausedForBackground = true
+                commandsAtPause = session.userCommands
                 playing.togglePlayPause()
             }
             return
@@ -359,6 +435,7 @@ open class MainActivity : FragmentActivity() {
         if (tv.own.owntv.core.sports.MatchAlertHost.requestNotificationPermission === askPermission) {
             tv.own.owntv.core.sports.MatchAlertHost.requestNotificationPermission = null
         }
+        runCatching { unregisterReceiver(leftFromOwnPage) }
         super.onDestroy()
     }
 
@@ -366,21 +443,25 @@ open class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         wasInPipWindow = false
+        ownPageGone() // for a page that only covered part of this one, so nothing was stopped
     }
 
     override fun onStart() {
         super.onStart()
+        ownPageGone()
         // Back in the foreground: interval refreshes only; core throttles a quick in-and-out.
         lifecycleScope.launch { autoRefresh.check(includeStartup = false) }
         // Not before the relock check is done: what it found sealed must not come back first.
         relock.afterSealCheck {
+            tuner.soundOnlyOffScreen = false
             if (droppedVideoForBackground) {
                 droppedVideoForBackground = false
                 engine.exitAudioOnly()
             }
             if (pausedForBackground) {
                 pausedForBackground = false
-                if ((tuner.hasStream || tuner.opening) && !engine.playRequested) engine.togglePlayPause()
+                // Played and paused again from the card while away: it stays paused.
+                if (session.userCommands == commandsAtPause && (tuner.hasStream || tuner.opening) && !engine.playRequested) engine.togglePlayPause()
             }
         }
     }
@@ -421,6 +502,7 @@ open class MainActivity : FragmentActivity() {
     private fun pipParams(): PictureInPictureParams {
         val ctx = AppLocale.wrap(this, localeStore.currentTag.value)
         val playing = engine.playRequested
+        val skip = pipSkip()
         val builder = PictureInPictureParams.Builder()
             // The picture's own shape, not a fixed 16:9. A 2.35:1 film in a 16:9 window is a small
             // picture with black bands above and below it, inside a window that is already tiny.
@@ -428,22 +510,30 @@ open class MainActivity : FragmentActivity() {
             // and expressed in thousandths, because Rational takes integers.
             .setAspectRatio(pipAspect())
             .setActions(
-                listOf(
-                    pipAction(
-                        android.R.drawable.ic_media_rew,
-                        ctx.getString(R.string.player_skip_back),
-                        PIP_BACK,
-                    ),
+                listOfNotNull(
+                    when (skip) {
+                        PipSkip.SEEK -> pipAction(android.R.drawable.ic_media_rew, ctx.getString(R.string.player_skip_back), PIP_BACK)
+                        PipSkip.CHANNEL -> pipAction(
+                            android.R.drawable.ic_media_previous,
+                            ctx.getString(R.string.player_previous_channel_in_list),
+                            PIP_BACK,
+                        )
+                        PipSkip.NONE -> null
+                    },
                     pipAction(
                         if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
                         ctx.getString(R.string.settings_remote_action_play_pause),
                         PIP_TOGGLE,
                     ),
-                    pipAction(
-                        android.R.drawable.ic_media_ff,
-                        ctx.getString(R.string.player_skip_forward),
-                        PIP_FORWARD,
-                    ),
+                    when (skip) {
+                        PipSkip.SEEK -> pipAction(android.R.drawable.ic_media_ff, ctx.getString(R.string.player_skip_forward), PIP_FORWARD)
+                        PipSkip.CHANNEL -> pipAction(
+                            android.R.drawable.ic_media_next,
+                            ctx.getString(R.string.player_next_channel_in_list),
+                            PIP_FORWARD,
+                        )
+                        PipSkip.NONE -> null
+                    },
                 ),
             )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setAutoEnterEnabled(false)
@@ -491,6 +581,9 @@ open class MainActivity : FragmentActivity() {
     companion object {
         /** Set on the playback notification's own intent: "open the player, not wherever the app was". */
         const val EXTRA_OPEN_PLAYER = "open_player"
+
+        /** Why the system says it closes its panels: these two mean another app is coming to the front. */
+        private val LEFT_REASONS = setOf("homekey", "recentapps")
 
         private const val ACTION_PIP = "tv.own.owntv.mobile.PIP"
         private const val EXTRA_PIP_ACTION = "pip_action"

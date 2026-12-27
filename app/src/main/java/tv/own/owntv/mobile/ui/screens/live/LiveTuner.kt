@@ -21,17 +21,16 @@ import tv.own.owntv.core.customize.CustomizeKeys
 import tv.own.owntv.core.customize.sealsItemIn
 import tv.own.owntv.core.customize.SectionCustomizations
 import tv.own.owntv.core.database.dao.CategoryDao
-import tv.own.owntv.core.database.dao.FavoriteDao
 import tv.own.owntv.core.database.dao.ChannelDao
 import tv.own.owntv.core.database.dao.HistoryDao
 import tv.own.owntv.core.database.dao.ProfileDao
 import tv.own.owntv.core.database.dao.SourceDao
 import tv.own.owntv.core.database.entity.ChannelEntity
 import tv.own.owntv.core.database.entity.EpgProgrammeEntity
-import tv.own.owntv.core.database.entity.FavoriteEntity
 import tv.own.owntv.core.database.entity.WatchHistoryEntity
 import tv.own.owntv.core.epg.displayLogoUrl
 import tv.own.owntv.core.live.CatchupContinue
+import tv.own.owntv.core.live.CatchupPlayback
 import tv.own.owntv.core.live.EpgNowNext
 import tv.own.owntv.core.live.LiveArchiveUrls
 import tv.own.owntv.core.live.LiveEpgReader
@@ -40,6 +39,7 @@ import tv.own.owntv.core.customize.railCategories
 import tv.own.owntv.core.live.LiveKey
 import tv.own.owntv.core.model.MediaType
 import tv.own.owntv.core.player.AudioOnlyStore
+import tv.own.owntv.core.player.ExternalPlayerLauncher
 import tv.own.owntv.core.player.catchupPinKey
 import tv.own.owntv.core.player.enginePinKey
 import tv.own.owntv.core.repository.ActiveProfileSources
@@ -51,8 +51,10 @@ import tv.own.owntv.core.stalker.StreamUrlResolver
 import tv.own.owntv.mobile.cast.CastController
 import tv.own.owntv.mobile.cast.CastHandoff
 import tv.own.owntv.mobile.cast.CastRequest
+import tv.own.owntv.mobile.cast.castAddress
 import tv.own.owntv.mobile.R
 import tv.own.owntv.mobile.playback.DataSaverGate
+import tv.own.owntv.mobile.playback.OpeningEngine
 import tv.own.owntv.mobile.playback.PlaybackService
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -60,6 +62,7 @@ import tv.own.owntv.player.LiveProgramme
 import tv.own.owntv.player.EnginePair
 import tv.own.owntv.player.LiveTuneController
 import tv.own.owntv.player.LivePreviewEngine
+import tv.own.owntv.player.MediaMeta
 import tv.own.owntv.player.PlaybackEngine
 import tv.own.owntv.player.MpvPlaybackEngine
 import tv.own.owntv.player.OwnTVPlayer
@@ -84,8 +87,6 @@ class LiveTuner(
     private val customCategoryDao: tv.own.owntv.core.database.dao.CustomCategoryDao,
     private val historyDao: HistoryDao,
     private val profileDao: ProfileDao,
-    private val favoriteDao: FavoriteDao,
-    private val userDataWriter: tv.own.owntv.core.backup.UserDataWriter,
     private val sourceDao: SourceDao,
     private val settings: SettingsRepository,
     private val customize: CustomizationStore,
@@ -96,6 +97,7 @@ class LiveTuner(
     private val dataSaver: DataSaverGate,
     private val audioOnlyStore: AudioOnlyStore,
     private val cast: CastController,
+    private val externalPlayerLauncher: ExternalPlayerLauncher,
     private val recordings: tv.own.owntv.core.recording.RecordingManager,
     /**
      * The second live engine. Live played on mpv and nothing else here, which is why the HUD's
@@ -306,6 +308,9 @@ class LiveTuner(
     /** A channel is being opened and no engine has its stream yet; Play and Pause already count for it. */
     val opening: Boolean get() = live.opening
 
+    /** [opening] as it changes, for the player's waiting ring. */
+    val waitingForEngine: StateFlow<Boolean> = live.waitingForEngine
+
     /**
      * The shape of the picture, from whichever engine is drawing it, or null before one is known.
      *
@@ -323,10 +328,87 @@ class LiveTuner(
      * so every `play()` call can go through here.
      */
     private fun publishToSystem() {
+        _opening.value = null
         // Whichever engine actually holds the stream: a session published for the idle one would
         // answer the lockscreen and the headphone button for something that is not playing.
         session.attach(if (liveOnExo.value) exo else engine)
         PlaybackService.start(context)
+    }
+
+    private val _opening = MutableStateFlow<OpeningEngine?>(null)
+
+    /** The Multiview tile with the sound, while a grid is up. */
+    private val _multiviewSound = MutableStateFlow<PlaybackEngine?>(null)
+
+    /** A tile as the media card sees it: its picture stays the grid's business, so the card offers no "Sound only". */
+    private class TileOnCard(tile: PlaybackEngine) : PlaybackEngine by tile {
+        override val audioOnly: StateFlow<Boolean> = MutableStateFlow(true)
+        override fun enterAudioOnly() = Unit
+        override fun exitAudioOnly() = Unit
+    }
+
+    /** The channel being opened came over nothing, or over a preview, which has no media card. */
+    private var openingOverNothing = false
+
+    /**
+     * What the notification shows and drives: the channel being opened from the moment it is, then
+     * [activeEngine]. See [OpeningEngine].
+     */
+    val sessionEngine: StateFlow<PlaybackEngine> =
+        combine(_opening, _multiviewSound, activeEngine) { opening, tile, active -> opening ?: tile ?: active }
+            .stateIn(scope, SharingStarted.Eagerly, engine)
+
+    /** [sessionEngine] right now (see [currentEngine] for why the flow is not enough). */
+    val currentSessionEngine: PlaybackEngine get() = _opening.value ?: _multiviewSound.value ?: currentEngine
+
+    /** [multiviewSound] was told of a grid, and it has not closed since. */
+    private var multiviewUp = false
+
+    /**
+     * Multiview is up and [tile] has its sound (null: no tile has any). The session, and with it a call, the
+     * headphones, another app's sound and the media card, then belongs to that tile as it does to a single
+     * channel. Pausing it leaves the muted tiles playing.
+     */
+    fun multiviewSound(tile: PlaybackEngine?) {
+        multiviewUp = true
+        _multiviewSound.value = tile?.let(::TileOnCard)
+        session.attach(_multiviewSound.value ?: currentEngine)
+    }
+
+    /** Puts the open grid away, its streams with it; null while there is none. The player screen sets it. */
+    var closeMultiview: (() -> Unit)? = null
+
+    /** The grid is gone. Call it before anything else is tuned; after [stop] there is nothing left to do. */
+    fun multiviewClosed() {
+        if (!multiviewUp) return
+        multiviewUp = false
+        _multiviewSound.value = null
+        session.attach(currentEngine)
+    }
+
+    /** Put a channel being opened on the media card, while the app may still start its service. */
+    private fun publishOpening(channel: ChannelEntity, subtitle: String? = null, live: Boolean = true) {
+        if (_opening.value == null) openingOverNothing = !session.active.value
+        val opening = OpeningEngine(
+            currentEngine,
+            MediaMeta(title = channel.name, subtitle = subtitle, logoUrl = channel.displayLogoUrl),
+            isLiveContent = live,
+        )
+        _opening.value = opening
+        session.attach(opening)
+        PlaybackService.start(context)
+    }
+
+    /** The channel on the card did not open: the card goes back to what is still playing, or goes. */
+    private fun withdrawOpening() {
+        if (_opening.value == null) return
+        _opening.value = null
+        if (openingOverNothing) {
+            session.attach(null)
+            PlaybackService.stop(context)
+        } else {
+            session.attach(currentEngine)
+        }
     }
 
     private val ctx: StateFlow<ActiveProfileSources> = activeProfileSources(settings, sourceDao)
@@ -373,8 +455,9 @@ class LiveTuner(
     }
 
     init {
-        session.livePrevious = ::tunePrevious
-        session.liveNext = { step(1) }
+        // Over a grid neither has a channel to change: it would open one behind the tiles.
+        session.livePrevious = { if (!multiviewUp) tunePrevious() }
+        session.liveNext = { if (!multiviewUp) step(1) }
     }
 
     init {
@@ -463,6 +546,9 @@ class LiveTuner(
      */
     val replaying: StateFlow<Boolean> = _replaying
 
+    /** What plays is a past programme or a rewound channel, which only this app's player holds. */
+    val playsPast: Boolean get() = _replaying.value || (offsetSec.value ?: 0) > 0
+
     private val _timelineProgrammes = MutableStateFlow<List<LiveProgramme>>(emptyList())
 
     /**
@@ -471,25 +557,6 @@ class LiveTuner(
      * scrubbing must never re-query the guide, the whole window is already here.
      */
     val timelineProgrammes: StateFlow<List<LiveProgramme>> = _timelineProgrammes
-
-    /** Whether the channel playing is a favourite — the floating window's menu, which has no list
-     *  row behind it to ask. */
-    val isFavorite: StateFlow<Boolean> = _channel
-        .flatMapLatest { channel ->
-            val pid = ctx.value.profileId
-            if (channel == null || pid < 0) flowOf(false)
-            else favoriteDao.isFavorite(pid, MediaType.LIVE, channel.id)
-        }
-        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), false)
-
-    fun toggleFavorite() {
-        val channel = _channel.value ?: return
-        val pid = ctx.value.profileId.takeIf { it >= 0 } ?: return
-        scope.launch {
-            if (isFavorite.value) userDataWriter.removeFavorite(pid, MediaType.LIVE, channel.id)
-            else favoriteDao.add(FavoriteEntity(profileId = pid, mediaType = MediaType.LIVE, itemId = channel.id))
-        }
-    }
 
     private val _siblings = MutableStateFlow<List<ChannelEntity>>(emptyList())
 
@@ -592,6 +659,8 @@ class LiveTuner(
 
     /** Open [channelId]: read the row, start it, and fill the guide and the channel list around it. */
     fun tune(channelId: Long) {
+        // A reminder's channel would otherwise play unseen behind the tiles.
+        closeMultiview?.let { close -> close(); multiviewClosed() }
         // `hasStream`, not mpv's own: on live-on-ExoPlayer mpv always answers "nothing here", so
         // re-opening the channel you are already watching tore the stream down and rebuilt it —
         // a reconnection and a second of black for a screen you had just come back to.
@@ -651,7 +720,7 @@ class LiveTuner(
             }
             previewChannel = channel
             _previewing.value = true
-            _channel.value = custom.value.itemNames[CustomizeKeys.channel(channel)]?.let { channel.copy(name = it) } ?: channel
+            _channel.value = renamed(channel)
             live.preview(channel, muted = !settings.livePreviewAudio.first())
             loadNowNext(channel)
             loadSiblings(channel)
@@ -667,7 +736,6 @@ class LiveTuner(
         live.launch { open(channel) }
     }
 
-    /** Switch to another channel without leaving the screen — the Channels tab and the overlay. */
     /**
      * Make [channel] the current one **without playing it**, for a tap that is about to open
      * Multiview instead of the player.
@@ -683,6 +751,61 @@ class LiveTuner(
             ?.let { channel.copy(name = it) } ?: channel
     }
 
+    /** Settings › External player › Live TV; null until read. */
+    private val externalLive: StateFlow<Boolean?> = settings.externalPlayerLive
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /**
+     * Every way to watch a channel full screen asks here first. With "External player" on for Live TV the
+     * channel goes to that app and the player page is never opened ([outside] runs once it has started), as
+     * on the television. Otherwise [inApp] runs, at once when the setting is known to be off. A protected
+     * channel always plays here: no intent carries a licence. The preview, and a change of channel inside
+     * this app's own player, stay in the app.
+     */
+    fun unlessExternal(channelId: Long, outside: () -> Unit = {}, inApp: () -> Unit) {
+        if (externalLive.value == false) return inApp()
+        scope.launch {
+            val channel = if (settings.externalPlayerLive.first()) {
+                withContext(Dispatchers.IO) { channelDao.getById(channelId) }?.takeIf { it.drmConfig == null }
+            } else null
+            if (channel == null) inApp() else if (sendToExternalPlayer(channel)) outside()
+        }
+    }
+
+    /** Hand the channel to VLC, MX Player or whatever else is installed — the long-press action. */
+    fun playExternal(channel: ChannelEntity) {
+        scope.launch { sendToExternalPlayer(channel) }
+    }
+
+    /** Stalker channels store a portal command rather than a URL, so it is resolved first: an external app
+     *  cannot mint one. True when another app has opened. */
+    private suspend fun sendToExternalPlayer(channel: ChannelEntity): Boolean {
+        val pid = ctx.value.profileId.takeIf { it >= 0 } ?: return false
+        if (!allows(pid, channel.categoryId)) return false
+        val source = withContext(Dispatchers.IO) { sourceDao.getById(channel.sourceId) }
+        val url = if (streamUrlResolver.needsResolve(source)) {
+            runCatching { streamUrlResolver.resolve(source!!, channel.streamUrl) }.getOrNull()
+        } else {
+            channel.streamUrl
+        }
+        if (url == null) {
+            android.widget.Toast.makeText(context, R.string.player_external_could_not_open, android.widget.Toast.LENGTH_SHORT).show()
+            return false
+        }
+        val opened = externalPlayerLauncher.launch(
+            url = url,
+            title = renamed(channel).name,
+            userAgent = source?.userAgent,
+            httpHeaders = SourceOverrides.headersWithReferer(channel.httpHeaders, source),
+        )
+        if (!opened) return false
+        // A channel playing here would hold the one connection many playlists allow.
+        if (_channel.value != null) stop()
+        recordHistory(pid, channel.id)
+        return true
+    }
+
+    /** Switch to another channel without leaving the screen — the Channels tab and the overlay. */
     fun switchTo(channel: ChannelEntity) {
         if (channel.id == loadedId) return
         loadedId = channel.id
@@ -721,11 +844,17 @@ class LiveTuner(
      */
     private suspend fun open(channel: ChannelEntity) {
         val showing = _channel.value
-        val refuse = { loadedId = showing?.id }
+        val refuse = {
+            loadedId = showing?.id
+            withdrawOpening()
+        }
         if (!dataSaver.allowsStreaming()) return refuse()
         val pid = ctx.value.profileId.takeIf { it >= 0 } ?: return refuse()
         if (!allows(pid, channel.categoryId)) return refuse()
 
+        // A renamed channel keeps its new name on this screen too — the row the user tapped had it.
+        val named = renamed(channel)
+        if (cardNeeded()) publishOpening(named)
         val source = withContext(Dispatchers.IO) { sourceDao.getById(channel.sourceId) }
         // Stalker portals mint a play URL per tune; the stored "URL" is a portal command until then.
         val url = if (streamUrlResolver.needsResolve(source)) {
@@ -737,8 +866,6 @@ class LiveTuner(
         timeshift.clear() // a new channel is never still rewound into the old one's archive
         _replaying.value = false
         lastCatchup = null
-        // A renamed channel keeps its new name on this screen too — the row the user tapped had it.
-        val named = custom.value.itemNames[CustomizeKeys.channel(channel)]?.let { channel.copy(name = it) } ?: channel
         _channel.value = named
         _previewing.value = false
         previewChannel = null
@@ -749,7 +876,7 @@ class LiveTuner(
         val handedOver = cast.offer(
             this,
             CastRequest(
-                url = url,
+                url = if (streamUrlResolver.needsResolve(source)) url else castAddress(url, source?.hlsSupported),
                 freshLink = if (streamUrlResolver.needsResolve(source)) {
                     ReconnectUrlProvider { streamUrlResolver.resolve(source!!, channel.streamUrl) }
                 } else null,
@@ -757,9 +884,12 @@ class LiveTuner(
                 logoUrl = named.displayLogoUrl,
                 isLive = true,
                 httpHeaders = SourceOverrides.headersWithReferer(channel.httpHeaders, source),
+                drm = channel.drmConfig != null,
             ),
+            ::releaseEnginesToCast,
         )
         if (!handedOver) {
+            publishOpening(named)
             // Core decides which engine opens it, arms the ladder and starts it — the television's
             // order of authority (DRM, the pin, a learned panel refusal, the playlist, the setting).
             // The link minted above is reused for the first rung: minting ends the previous session.
@@ -773,6 +903,15 @@ class LiveTuner(
         _timelineProgrammes.value = catchupProgrammes()
             .map { LiveProgramme(it.startMs, it.stopMs, it.title) }
     }
+
+    /** The channel under the user's own name for it. */
+    private fun renamed(channel: ChannelEntity): ChannelEntity =
+        custom.value.itemNames[CustomizeKeys.channel(channel)]?.let { channel.copy(name = it) } ?: channel
+
+    /** The media card must name a channel before its address is known: nothing else is on the card, and
+     *  no receiver is about to take the channel. */
+    private fun cardNeeded(): Boolean =
+        (!session.active.value || _opening.value != null) && !cast.isConnected
 
     /**
      * The HUD's engine button on a live channel: flip this channel between ExoPlayer and mpv, and
@@ -820,19 +959,19 @@ class LiveTuner(
      * and, for a Stalker portal, a command that has to be resolved to a link per play. None of that
      * belongs in a grid, and a second copy of it would drift.
      *
-     * The system session is deliberately **not** published: the lockscreen, the audio focus and the
-     * foreground service belong to the one stream the user is watching, and a grid of four muted
-     * pictures is not four of those.
+     * The system session is not published here: it belongs to the one tile with the sound, whichever
+     * that is — see [multiviewSound].
      */
-    fun tuneTile(engine: tv.own.owntv.player.LivePreviewEngine, channel: ChannelEntity, muted: Boolean) {
-        scope.launch {
-            if (!dataSaver.allowsStreaming()) return@launch
-            val pid = ctx.value.profileId.takeIf { it >= 0 } ?: return@launch
-            if (!allows(pid, channel.categoryId)) return@launch
-            // Core builds the tile's URL, headers and per-playlist overrides exactly as a full-screen
-            // tune does — including "Prefer HLS", which the phone's own copy of this had left out.
-            live.playTile(engine, channel, muted)
+    suspend fun tuneTile(engine: tv.own.owntv.player.LivePreviewEngine, channel: ChannelEntity, muted: () -> Boolean) {
+        val pid = ctx.value.profileId
+        if (pid < 0 || !dataSaver.allowsStreaming() || !allows(pid, channel.categoryId)) {
+            // The tile says it cannot play the channel; it would otherwise stay black for good.
+            engine.abandon(channel.name)
+            return
         }
+        // Core builds the tile's URL, headers and per-playlist overrides exactly as a full-screen
+        // tune does — including "Prefer HLS", which the phone's own copy of this had left out.
+        live.playTile(engine, channel, muted)
     }
 
     /**
@@ -853,9 +992,25 @@ class LiveTuner(
         // and "Sound only on mobile data" quietly did nothing at all.
         val playing = currentEngine
         val soundOnly = remembered || onData
-        if (soundOnly) playing.enterAudioOnly() else playing.exitAudioOnly()
+        pictureDropped = !soundOnly && soundOnlyOffScreen
+        if (soundOnly || pictureDropped) playing.enterAudioOnly() else playing.exitAudioOnly()
         startsSoundOnly.value = soundOnly
     }
+
+    /**
+     * Set while the app is off screen and its picture should not be decoded: a channel that opens then
+     * starts with its sound alone, and gets its picture when this is cleared.
+     */
+    var soundOnlyOffScreen = false
+        set(value) {
+            field = value
+            if (!value && pictureDropped) {
+                pictureDropped = false
+                currentEngine.exitAudioOnly()
+            }
+        }
+
+    private var pictureDropped = false
 
     /**
      * The channel just opened starts without its picture ([applyAudioOnlyDefault]). Full screen always
@@ -981,27 +1136,37 @@ class LiveTuner(
      * a connection and the provider a session. Omitted, it is the channel already playing.
      */
     fun playCatchup(programme: EpgProgrammeEntity, on: ChannelEntity? = null) {
-        val channel = on ?: _channel.value ?: return
-        if (channel.id != loadedId) {
-            loadedId = channel.id
-            _channel.value = channel
-            _nowNext.value = null
-            _timelineProgrammes.value = emptyList()
-        }
+        val channel = renamed(on ?: _channel.value ?: return)
         // The controller's one tune job: a live tune of this channel still resolving is cancelled here
         // instead of starting over the replay a moment later (the Guide's race), and a later pick
         // cancels this in turn.
         live.launch {
-            if (!dataSaver.allowsStreaming()) return@launch
-            val pid = ctx.value.profileId.takeIf { it >= 0 } ?: return@launch
-            if (!allows(pid, channel.categoryId)) return@launch
+            // As in [open]: the screen claims the channel only once the replay can start, so a refusal
+            // leaves the name of the channel still playing where it is.
+            val refuse = {
+                loadedId = _channel.value?.id
+                withdrawOpening()
+            }
+            if (!dataSaver.allowsStreaming()) return@launch refuse()
+            val pid = ctx.value.profileId.takeIf { it >= 0 } ?: return@launch refuse()
+            if (!allows(pid, channel.categoryId)) return@launch refuse()
+            if (cardNeeded()) publishOpening(channel, programme.title, live = false)
             val url = archiveUrls.forProgramme(channel, programme) ?: run {
                 // Silence here is indistinguishable from a broken button: the tap did nothing, said
                 // nothing, and left the user to guess whether the app or the provider was at fault.
                 catchupUnavailable()
-                return@launch
+                return@launch refuse()
             }
             val source = withContext(Dispatchers.IO) { sourceDao.getById(channel.sourceId) }
+            loadedId = channel.id
+            if (_channel.value?.id != channel.id) {
+                _channel.value = channel
+                _nowNext.value = null
+                _timelineProgrammes.value = emptyList()
+            }
+            // The replay is on mpv: a preview still marked as one would keep ExoPlayer's surface on screen.
+            _previewing.value = false
+            previewChannel = null
             // isArchive: providers cut archive segments mid-GOP, and the engine needs to tolerate it.
             _replaying.value = true
             lastCatchup = programme
@@ -1016,7 +1181,9 @@ class LiveTuner(
                     logoUrl = channel.displayLogoUrl,
                     isLive = false,
                     httpHeaders = SourceOverrides.headersWithReferer(channel.httpHeaders, source),
+                    drm = channel.drmConfig != null,
                 ),
+                ::releaseEnginesToCast,
             )
             if (!handedOver) {
                 // A replay is an mpv stream, so the live ExoPlayer engine lets go of its channel —
@@ -1039,12 +1206,60 @@ class LiveTuner(
                     programmeLengthMs = (programme.stopMs - programme.startMs).takeIf { it > 0 },
                 )
                 publishToSystem()
+                if (soundOnlyOffScreen) {
+                    pictureDropped = true
+                    engine.enterAudioOnly()
+                }
             }
             recordHistory(pid, channel.id)
             // The clock over a replay says yesterday 13:00, not now — same as on the television.
             // Not while casting: the timeshift follows the LOCAL player's position, and there is no
             // local player to follow.
             if (!handedOver) timeshift.followArchiveFrom(programme.startMs)
+        }
+    }
+
+    private val catchupPlayback = CatchupPlayback(settings, sourceDao, archiveUrls, externalPlayerLauncher)
+
+    /** "Play catch-up in…" is on Always ask and a programme was picked: the question to put. */
+    data class CatchupQuestion(val onOwnPlayer: () -> Unit, val onExternalPlayer: () -> Unit)
+
+    private val _catchupQuestion = MutableStateFlow<CatchupQuestion?>(null)
+    val catchupQuestion: StateFlow<CatchupQuestion?> = _catchupQuestion
+
+    fun dismissCatchupQuestion() {
+        _catchupQuestion.value = null
+    }
+
+    /**
+     * "Watch from start", wherever the programme was picked: here or in another app, as Settings › "Play
+     * catch-up in" says. [inApp] runs once it plays here, for the screen to open the player. [on] as in
+     * [playCatchup]. "Go back to…" and what follows by itself stay in the app.
+     */
+    fun watchFromStart(programme: EpgProgrammeEntity, on: ChannelEntity? = null, inApp: () -> Unit = {}) {
+        val channel = on ?: _channel.value ?: return
+        val here = { playCatchup(programme, channel); inApp() }
+        val outside: () -> Unit = { scope.launch { sendCatchupToExternalPlayer(channel, programme) } }
+        scope.launch {
+            when (catchupPlayback.playerFor(channel)) {
+                SettingsRepository.CatchupPlayer.INTERNAL -> here()
+                SettingsRepository.CatchupPlayer.EXTERNAL -> outside()
+                SettingsRepository.CatchupPlayer.ASK -> _catchupQuestion.value = CatchupQuestion(here, outside)
+            }
+        }
+    }
+
+    private suspend fun sendCatchupToExternalPlayer(channel: ChannelEntity, programme: EpgProgrammeEntity) {
+        val pid = ctx.value.profileId.takeIf { it >= 0 } ?: return
+        if (!allows(pid, channel.categoryId)) return
+        when (catchupPlayback.openExternal(renamed(channel), programme)) {
+            CatchupPlayback.External.OPENED -> {
+                // A channel playing here would hold the one connection many playlists allow.
+                if (_channel.value != null) stop()
+                recordHistory(pid, channel.id)
+            }
+            CatchupPlayback.External.NO_ARCHIVE -> catchupUnavailable()
+            CatchupPlayback.External.NOT_OPENED -> Unit
         }
     }
 
@@ -1222,6 +1437,9 @@ class LiveTuner(
      * would start an engine behind the grid once the caller has stopped both.
      */
     fun releaseForMultiview() {
+        // The card is the grid's now, and full screen on this same channel has to open it again.
+        _opening.value = null
+        loadedId = null
         live.cancelTune()
         live.releaseForArchive()
     }
@@ -1237,6 +1455,9 @@ class LiveTuner(
         _channel.value = null
         _nowNext.value = null
         _timelineProgrammes.value = emptyList()
+        _opening.value = null
+        multiviewUp = false
+        _multiviewSound.value = null
         // Withdraw first: a session left published after the sound stops keeps answering the
         // lockscreen and the headphone button for a stream that no longer exists.
         cast.release(this)
@@ -1255,6 +1476,7 @@ class LiveTuner(
 
     override suspend fun releaseToCast() {
         timeshift.clear()
+        _opening.value = null
         session.attach(null)
         // BOTH engines. Tapping Cast while a live channel played stopped mpv only, so ExoPlayer went
         // on playing the same channel on the handset beside the television — two pictures, two
@@ -1263,6 +1485,14 @@ class LiveTuner(
         // The ladder goes with them: the channel is the television's now, and a give-up alarm or an
         // mpv watcher left armed would act on a stream that is playing perfectly well in another room.
         live.stopForHandoff()
+    }
+
+    /** [releaseToCast] for a tune going to the receiver itself: called from inside that tune, which goes on. */
+    private suspend fun releaseEnginesToCast() {
+        timeshift.clear()
+        _opening.value = null
+        live.releaseForArchive()
+        player.stopAndAwaitRelease()
     }
 
     /**

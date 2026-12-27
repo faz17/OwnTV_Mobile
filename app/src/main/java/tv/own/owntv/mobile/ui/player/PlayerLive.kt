@@ -29,6 +29,14 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.transformLatest
+import tv.own.owntv.mobile.ui.screens.live.LiveTuner
+import tv.own.owntv.player.PlaybackEngine
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,7 +78,8 @@ private const val CLOCK_TICK_MS = 10_000L
 private const val CARD_TICK_MS = 20_000L
 private const val PULSE_MS = 900
 
-/** Wide enough for the longest translation of "Go live", so the pill is one size in every language. */
+/** Wide enough for the longest translation of "Go live" at the normal text size, so the pill is one size in
+ *  every language; larger text widens it. */
 private val GoLiveSlot = 108.dp
 
 private val PlateShape = RoundedCornerShape(10.dp)
@@ -373,10 +382,36 @@ internal fun LiveStateBadge(offsetSec: Int?, modifier: Modifier = Modifier) {
     }
 }
 
+/** How long a channel may take to open before the ring says so: a quick zap does not flash one. */
+private const val OPENING_RING_MS = 500L
+
+/**
+ * Whether the player shows its waiting ring: the engine is loading, or a live channel is still on its way to
+ * one. A portal's link, the first data of a saved copy or mpv's own opening can take seconds, and no engine
+ * says "loading" for any of them.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@Composable
+internal fun rememberWaiting(tuner: LiveTuner, engine: PlaybackEngine): State<Boolean> {
+    val updates = remember(tuner, engine) {
+        val opening = combine(
+            tuner.waitingForEngine, tuner.liveOnExo, tuner.player.isPlaying, tuner.player.playbackStarted, tuner.channel,
+        ) { waiting, onExo, playing, started, channel ->
+            channel != null && liveStillOpening(waiting, onExo, playing, started)
+        }.distinctUntilChanged().transformLatest {
+            if (it) delay(OPENING_RING_MS)
+            emit(it)
+        }
+        // Said to be over at first, or the engine's own "loading" would wait for the delay too.
+        combine(engine.buffering, opening.onStart { emit(false) }) { loading, still -> loading || still }
+    }
+    return updates.collectAsStateWithLifecycle(engine.buffering.value)
+}
+
 /**
  * The way back to now — drawn only when there is somewhere to come back from.
  *
- * Its slot is a fixed width so that the tools beside it sit in the same place in every language, and
+ * Its slot has a least width so that the tools beside it sit in the same place in every language, and
  * it is absent rather than disabled at the live edge: a button that cannot do anything is one more
  * thing to read.
  */
@@ -385,7 +420,7 @@ internal fun GoLivePill(enabled: Boolean, onClick: () -> Unit, modifier: Modifie
     if (!enabled) return
     Row(
         modifier
-            .width(GoLiveSlot)
+            .widthIn(min = GoLiveSlot)
             .heightIn(min = 44.dp)
             .clip(SquircleShape(12.dp))
             .background(LiveRed.copy(alpha = 0.85f))

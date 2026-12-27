@@ -246,6 +246,7 @@ private fun EpgRow(
     // A guide being refreshed keeps showing what it holds (nothing is removed meanwhile): a count starting
     // again at zero reads as a guide that was wiped. The label on the right says it is syncing or queued.
     val stored = count != null && count!!.second > 0
+    val held = if (stored) listOfNotNull(channelsText(count!!.first), programmesText(count!!.second), catchupText).joinToString(sep) else null
     val status = when {
         active != null && !stored -> when {
             active.programmes > 0 -> channelsText(active.channels) + sep + programmesText(active.programmes)
@@ -256,8 +257,7 @@ private fun EpgRow(
             R.string.settings_epg_sources_error,
             classifySyncFailure(source.lastError, online = true).displayText(res),
         )
-        stored ->
-            listOfNotNull(channelsText(count!!.first), programmesText(count!!.second), catchupText).joinToString(sep)
+        held != null -> held
         source.lastSyncAt != null -> catchupText ?: stringResource(R.string.settings_epg_sources_status_synced)
         else -> stringResource(R.string.settings_epg_sources_not_synced)
     }
@@ -279,7 +279,8 @@ private fun EpgRow(
     StageSettingRow(
         title = source.name,
         icon = MobileIcons.Guide,
-        subtitle = listOf(first, second).filter { it.isNotBlank() }.joinToString("\n"),
+        // After a failed refresh the guide still holds its programmes: the counts stand under the error.
+        subtitle = listOfNotNull(first, held.takeIf { it != first }, second).filter { it.isNotBlank() }.joinToString("\n"),
         onClick = onClick,
         onLongClick = onClick,
     ) {

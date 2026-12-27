@@ -41,6 +41,8 @@ No file needed for the first one: on the television open **More → Local sync**
 mode** on, then pick **From another device** here. The phone finds it on the network or scans its
 code, you type the 6-digit PIN once, tick what to bring across, and see exactly what will change
 before it changes. A phone being set up only ever *receives* — nothing on the television is altered.
+The television's profile in use is created here with its name and its PIN; if it has a PIN, OwnTV asks
+for it before it opens.
 A backup made on the TV also restores here, encrypted ones included — and **Restore a backup** asks
 what to bring back before it applies anything, so you can take the playlists and leave the old
 device's settings behind. The app opens once the restore is complete and starts downloading the
@@ -75,8 +77,8 @@ to change category. Top right: the **playlist** button, **search** and **your av
 | Gesture | Does |
 |---|---|
 | **Tap** | Show or hide the controls |
-| **Double-tap left / right** | Skip back / forward by your seek step — on a live channel with catch-up, by your **Live rewind step** |
-| **Drag sideways** | Scrub. The bar shows where you will land before you let go |
+| **Double-tap left / right** | Skip back / forward by your seek step — on a live channel you can rewind, by your **Live rewind step** |
+| **Drag sideways** | Rewind or fast-forward, up to 3 minutes for the whole width of the screen. The bar shows where you will land before you let go. On live TV it works on channels you can rewind |
 | **Drag up/down, left third** | Brightness |
 | **Drag up/down, right third** | The phone's volume (same as the volume keys); past the top, a boost up to 150% |
 | **Swipe down, middle** | Shrink into the mini player, still playing |
@@ -85,13 +87,20 @@ to change category. Top right: the **playlist** button, **search** and **your av
 | **Press and hold** | 2× speed while your finger is down |
 | **Two-finger tap** | Mute / unmute |
 
+**The edges belong to Android:** a swipe that starts at the very edge of the screen is the system's (Back,
+the navigation bar, the notifications), and OwnTV ignores it. If Android takes a swipe over halfway,
+nothing is skipped. For a jump of more than 3 minutes, drag the seek bar itself.
+
 **Too sensitive?** **Settings → Watching & recording → Gesture sensitivity** changes how far a value
 moves per centimetre of finger, without changing how far you must travel to start a gesture.
 
 **Your own swipes**, in the same place: **Swipe left or right in Live TV** — rewind and fast-forward
-(as above) or **previous or next channel** (swipe left for the next one). **Swipe down** — the mini
-player (as above) or, in Live TV, **the channel list**; films always shrink. **Brightness and volume
-swipes** off — the whole width then swipes like the middle, and both stay on their buttons.
+(as above) or **previous or next channel** (swipe left for the next one). **Swipe left or right in
+movies and series** — on by default; off, a sideways swipe does nothing in films, episodes and
+catch-up programmes, and the seek bar, the buttons and the double-tap still work. **Swipe down** —
+the mini player (as above) or, in Live TV, **the channel list**; films always shrink. **Brightness
+and volume swipes** off — the whole width then swipes like the middle, and both stay on their
+buttons.
 
 **Screen lock:** the **lock** button in the player's top bar turns every gesture off and hides the
 controls — for watching in bed or handing the phone over. A tap shows **Hold to unlock**; press and hold
@@ -368,7 +377,8 @@ waits while something is playing.
 
 A refresh keeps the guide you have until the new one has arrived: if the server answers with an error
 page, an empty guide or half a file, nothing stored is lost. While a feed refreshes, its row keeps showing
-the channels and programmes it holds, with **Syncing** or **Queued…** beside it.
+the channels and programmes it holds, with **Syncing** or **Queued…** beside it. After a failed refresh the
+row shows the error and, under it, what the guide still holds.
 
 When two feeds list the same channel, the one higher on the list is used. Tap a feed and choose
 **Move up** or **Move down** to set the order; a lower feed still fills any hours the higher one
@@ -441,6 +451,9 @@ status pill shows one running even over the player.
 over; the missing minutes are missing in the file. While it records, OwnTV asks Android to keep Wi-Fi awake,
 also with the screen off.
 
+**If the storage fills up**, the recording ends there and what was recorded is kept: you can play it, and
+its row says **Stopped: no space left**.
+
 **The files.** Most channels are saved as `.ts`, some as `.mp4`, depending on how the channel is sent. Drives
 formatted as **FAT32** — many USB sticks and SD cards — take no file over 4 GB, so a long recording goes on
 there in a second file with an entry of its own, **Title (2)**. Play, export and delete it like any other.
@@ -469,7 +482,11 @@ there in a second file with an entry of its own, **Title (2)**. Play, export and
 
 Landscape puts two tiles per row; portrait stacks them, which is honest rather than clever. The
 Settings number is a **ceiling**, not a size — the grid opens with two and grows when you ask.
-Leaving the app stops the tiles.
+Leaving the app closes the grid. After a network drop each tile reconnects by itself.
+
+A call, unplugged headphones or another app's sound pause the tile you hear, and the media card shows it;
+tap a tile to go on. When a call covers the whole screen, the tiles stop and start again when you come
+back within a minute of hanging up. Dark mode and text size changes leave the grid running.
 
 ---
 
@@ -672,7 +689,7 @@ Every gesture above also has a button on the control bar:
 | **⏮ · ⏭** | Live: the previous or next channel in the list you are watching, wrapping round at both ends. Shown when the list has two or more channels. "Next" on a headset or the phone's media controls does the same as ⏭ |
 | **Aspect** | Fit · Fill · Stretch · Original · Force 16:9 · Force 4:3 · Force 20:9 |
 | **Quality** | Only when the stream offers several picture sizes. Auto, or one size for what is playing now |
-| **Favourite** | Adds what is playing |
+| **Favourite** | Adds what is playing; for an episode, its series. Not shown for a recording or a file on the phone |
 | **Catch-up** | *Go back to…* on archive channels |
 | **Sources** | Live: the same channel in another quality, category or playlist, the one playing ticked; tap one to switch. Locked and hidden channels are left out |
 | **Previous channel** | Back to the channel you watched before; tap again to flip back. Headphone "previous" does the same on live |
@@ -702,8 +719,14 @@ Sound-only and casting always use the docked bar: there is no picture for a wind
 
 ### 📱 Picture-in-Picture
 Press **Home** while watching full screen and the picture follows you into the system's own floating
-window, over other apps, with skip and play/pause buttons. Turn it off in
+window, over other apps, with skip and play/pause buttons; on a live channel the outer two go to the
+previous and next channel instead. A channel that is still loading comes along too. Turn it off in
 **Settings → Watching & recording → Picture-in-Picture**.
+
+### 🔔 The media notification
+Play, pause and skip from the notification or the lock screen. **Close** on it, swiping it away while
+paused, or swiping OwnTV out of the recent apps ends what is playing; a film or episode keeps its place
+for **Resume**. If you pause there while you are out of the app, it is still paused when you come back.
 
 ### 🎧 Sound only
 **Where:** the headphones button in the player, or the floating window's menu
@@ -718,11 +741,14 @@ there to see the picture. A **sleep timer** lives in the same menu — and on th
 
 **Where:** the cast button at the top right or the player
 Appears only when there is a receiver on your network. The television plays the stream itself, so
-the phone's lock screen and notification then drive *it*. When you cast during playback,
-OwnTV stops the local player first and requests a new link for Stalker streams.
+the phone's lock screen and notification then drive *it*. When you cast during playback, OwnTV first
+checks whether the receiver can play it, then stops the player on the phone and requests a new link for
+Stalker streams.
 
-> The receiver decodes the stream, and a Chromecast cannot play raw MPEG-TS — a large share of an
-> IPTV catalogue. OwnTV says so plainly rather than failing silently.
+> The receiver decodes the stream, and a Chromecast cannot play raw MPEG-TS. For a live channel OwnTV
+> therefore gives it the provider's HLS version, where there is one. What the receiver cannot play, a
+> protected (DRM) channel or a file on this phone included, plays on the phone instead, and OwnTV says so.
+
 If the connection to the receiver drops, OwnTV says that instead, so you know the stream itself may be fine.
 
 ---
@@ -860,6 +886,8 @@ finds any setting by its name, and **Quick** holds the rows you pin yourself by 
 | **Auto frame rate for films and series** · **for Live TV** | Picture | Two switches; an earlier single setting carries into both. Off by default; full screen, seamless switches only; warns where the display can't be asked |
 | **Film buffer** · **Network timeout** · **Reconnect attempts** | Player | Films, episodes and catch-up on a bad line. Auto / 1 = as before |
 | **Reset saved live TV player choices** | Player | Undo per-channel player choices |
+| **External player** | Player | Separate switches for **Live TV**, **Movies** and **Series**: watching opens VLC, MX Player or another app instead of OwnTV's player. Recordings follow Live TV, downloads follow Movies and Series. The Live TV preview and protected (DRM) channels stay in OwnTV |
+| **Catch-up** → **Play catch-up in** | Sources & guide | Which player opens **Watch from start**: OwnTV, another app, or ask each time. Protected (DRM) channels and **Go back to…** always play in OwnTV |
 | **Custom DNS** | App | ExoPlayer uses the custom resolver. mpv uses system DNS |
 | **Delay for this output** | Sound & subtitles | An audio delay for the output playing now — Bluetooth, the phone's speakers, headphones, HDMI — each saved on this device only |
 | **FFmpeg audio for ExoPlayer** | Sound & subtitles | Decode sound the phone has no decoder for. Off by default; applies after a restart |
@@ -875,7 +903,7 @@ finds any setting by its name, and **Quick** holds the rows you pin yourself by 
 | **Preferred audio / subtitle language** | Sound & subtitles | Per profile, 50 languages. **Original language** (audio) plays a film or series in the language it was made in, when the stream has it |
 | **Subtitle appearance** | Sound & subtitles | Size, **font**, colour, position, background |
 | **Gesture sensitivity** | Watching & recording | How far a value moves per centimetre of finger |
-| **Swipe left or right in Live TV** · **Swipe down** · **Brightness and volume swipes** | Watching & recording | Rewind or change channel; mini player or channel list; the edge swipes on or off |
+| **Swipe left or right in Live TV** · **Swipe left or right in movies and series** · **Swipe down** · **Brightness and volume swipes** | Watching & recording | Rewind or change channel; seek swipes on or off; mini player or channel list; the brightness and volume swipes on or off |
 | **Background playback** | Watching & recording | Keep the sound when the app leaves the screen |
 | **Data saver** | Player | Refuse to stream on mobile data |
 | **Check for updates** | App | On startup, or on demand |
@@ -909,7 +937,7 @@ needs only the backup password. A locked profile stays locked after a restore.
 | A series says "Could not load the episodes" | The provider refused the episode list; the code in brackets (e.g. HTTP 407) says why. Stop any other stream on the account and open the series again |
 | "OwnTV cannot save files in this folder" | The card or drive may be write-protected or full. Pick another folder; the old one stays in use until then |
 | Downloads won't start | Settings → App — **Download over Wi-Fi only** may be on |
-| Nothing casts | The receiver has to decode it; raw MPEG-TS channels cannot be cast |
+| It plays on the phone instead of the TV you cast to | The receiver cannot play that stream: raw MPEG-TS without an HLS version, a protected channel, or a file on the phone |
 | Update won't install | Android asks you to allow installs from OwnTV the first time |
 
 **Still stuck?** More → **Error log** exports a report. Bring it to

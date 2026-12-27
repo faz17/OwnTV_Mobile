@@ -450,7 +450,7 @@ class GuideViewModel(
         cust: SectionCustomizations,
         hidden: Set<Long>,
     ): PagingData<ChannelEntity> {
-        if (cust.hiddenItems.isEmpty() && cust.itemNames.isEmpty() && hidden.isEmpty() && cust.movedFromOrigin.isEmpty()) return this
+        if (cust.hiddenItems.isEmpty() && cust.itemNames.isEmpty() && hidden.isEmpty() && cust.movedFromOrigin.isEmpty() && cust.sealedCategories.isEmpty()) return this
         return filter { ch ->
             tv.own.owntv.core.live.isChannelVisible(ch, cust, hidden, key) &&
                 (cust.movedFromOrigin[CustomizeKeys.channel(ch)]?.let { origin ->
@@ -529,13 +529,8 @@ class GuideViewModel(
     suspend fun description(programmeId: Long): String? = guide.description(programmeId)
 
     /** Whether this programme can be replayed: an archive channel, already aired, still in window. */
-    fun canCatchup(channel: ChannelEntity, programme: EpgProgrammeEntity): Boolean {
-        if (!channel.catchup) return false
-        val now = System.currentTimeMillis()
-        if (programme.startMs > now) return false
-        val days = channel.catchupDays.takeIf { it > 0 } ?: tv.own.owntv.core.live.DEFAULT_CATCHUP_DAYS
-        return programme.startMs >= now - days * DAY_MS
-    }
+    fun canCatchup(channel: ChannelEntity, programme: EpgProgrammeEntity): Boolean =
+        tv.own.owntv.core.live.CatchupWindow.canReplay(channel, programme.startMs, System.currentTimeMillis())
 
     // --- Recording, from the guide. The television's own logic, phone-shaped. ---
 
@@ -637,9 +632,9 @@ class GuideViewModel(
     /** Watch the channel itself — the same tuner the Live screen and the mini player are showing. */
     fun watch(channel: ChannelEntity) = tuner.switchTo(channel)
 
-    /** Replay a programme from the provider's archive. */
-    fun playCatchup(channel: ChannelEntity, programme: EpgProgrammeEntity) =
-        tuner.playCatchup(programme, channel)
+    /** Replay a programme from the provider's archive; [inApp] runs when it plays in this app. */
+    fun watchFromStart(channel: ChannelEntity, programme: EpgProgrammeEntity, inApp: () -> Unit) =
+        tuner.watchFromStart(programme, channel, inApp)
 
     fun toggleFavorite(channel: ChannelEntity) {
         viewModelScope.launch {
@@ -1003,6 +998,5 @@ class GuideViewModel(
         // Accept-all can write a few hundred matches, so it gets longer than a single shift does.
         const val MATCH_WRITE_TIMEOUT_MS = 5_000L
         const val ON_NOW_LOOK_AHEAD_MS = 6L * 60 * 60 * 1000
-        const val DAY_MS = 24L * 60 * 60 * 1000
     }
 }

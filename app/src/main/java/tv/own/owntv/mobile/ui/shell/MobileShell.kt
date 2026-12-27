@@ -304,8 +304,10 @@ fun MobileShell(
             }
             // Start on a channel: it plays full screen, as on the television.
             is StartupTarget.Channel -> {
-                tuner.tune(target.id)
-                navController.openPlayer(tuner)
+                tuner.unlessExternal(target.id) {
+                    tuner.tune(target.id)
+                    navController.openPlayer(tuner)
+                }
             }
             is StartupTarget.ChannelIn -> {
                 startupLive.requestChannel(target)
@@ -321,7 +323,6 @@ fun MobileShell(
         if (addEpg) navController.navigate(tv.own.owntv.mobile.ui.screens.settings.SettingsLeaf.EPG_SOURCES.route)
     }
 
-    val favorite by tuner.isFavorite.collectAsStateWithLifecycle()
     var windowMenu by remember { mutableStateOf(false) }
     var sleepSheet by remember { mutableStateOf(false) }
 
@@ -645,8 +646,6 @@ fun MobileShell(
 
     if (windowMenu) {
         FloatingWindowMenu(
-            isFavorite = favorite,
-            onToggleFavorite = tuner::toggleFavorite,
             onAudioOnly = { tuner.setAudioOnly(true) },
             onSleepTimer = { sleepSheet = true },
             onExpand = { navController.openPlayer(tuner) },
@@ -692,8 +691,15 @@ fun MobileShell(
             tv.own.owntv.mobile.reminder.ReminderNotifier.cancel(context, r.id)
         }
         if (watch) {
-            tuner.tune(r.channelId)
-            navController.openPlayer(tuner)
+            val livePlaying = channel != null
+            tuner.unlessExternal(
+                r.channelId,
+                // The channel here was stopped for it, so its player page goes too.
+                outside = { if (livePlaying) navController.popBackStack(PLAYER_ROUTE, inclusive = true) },
+            ) {
+                tuner.tune(r.channelId)
+                navController.openPlayer(tuner)
+            }
         }
     }
     LaunchedEffect(dueReminder?.id, reminderMode) {

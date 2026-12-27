@@ -20,18 +20,22 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import tv.own.owntv.mobile.cast.CastController
 import tv.own.owntv.core.i18n.AppLocale
 import tv.own.owntv.core.i18n.LocaleStore
 import tv.own.owntv.mobile.MainActivity
 import tv.own.owntv.mobile.R
+import tv.own.owntv.mobile.ui.categorylock.SealedPlaybackHost
+import tv.own.owntv.mobile.ui.screens.library.VodTuner
 import tv.own.owntv.mobile.ui.screens.live.LiveTuner
 import tv.own.owntv.player.MediaMeta
 import tv.own.owntv.player.playRequestedUpdates
@@ -58,6 +62,8 @@ class PlaybackService : Service() {
 
     private val cast: CastController by inject()
     private val tuner: LiveTuner by inject()
+    private val vodTuner: VodTuner by inject()
+    private val playerPage: SealedPlaybackHost by inject()
     private val session: PlaybackSession by inject()
     private val localeStore: LocaleStore by inject()
 
@@ -78,10 +84,10 @@ class PlaybackService : Service() {
         // And on this device it is the ACTIVE engine, not mpv: live plays on ExoPlayer by default,
         // so reading mpv left the notification permanently showing "paused", with no channel name,
         // for the whole of Live TV.
-        cast.engine
+        val shownNow = cast.engine
             .flatMapLatest { remote ->
                 if (remote == null) {
-                    tuner.activeEngine.flatMapLatest { here ->
+                    tuner.sessionEngine.flatMapLatest { here ->
                         combine(here.currentMeta, here.playRequestedUpdates(), here.audioOnly) { meta, playing, audioOnly ->
                             Shown(meta, playing, audioOnly, here.isLiveContent)
                         }
@@ -93,11 +99,13 @@ class PlaybackService : Service() {
                 }
             }
             .distinctUntilChanged()
-            .onEach { shown ->
-                loadArt(shown.meta.logoUrl)
+        // The card first, its artwork after: a slow logo must not hold back the Play/Pause button.
+        scope.launch {
+            shownNow.collectLatest { shown ->
                 notify(build(shown))
+                if (loadArt(shown.meta.logoUrl)) notify(build(shown))
             }
-            .launchIn(scope)
+        }
     }
 
     /** What the notification is currently saying, from whichever engine is playing. */
@@ -117,7 +125,7 @@ class PlaybackService : Service() {
         val remote = cast.engine.value
         // The local fallback is the ACTIVE engine, not mpv — otherwise every one of these buttons
         // was a no-op throughout a live channel, on the notification and on the lock screen alike.
-        val local = tuner.currentEngine
+        val local = tuner.currentSessionEngine
         val engine = remote ?: local
         // Every startForegroundService request needs promotion, including a Cast takeover
         // while this service is already running. Notification actions use getService instead.
@@ -127,19 +135,21 @@ class PlaybackService : Service() {
                 remote == null && local.audioOnly.value, engine.isLiveContent,
                 castingTo = remote?.let { cast.deviceName.value },
             )
-            startForeground(build(shown))
+            val promoted = startForeground(build(shown))
             if (stopGate.inForeground()) {
                 stopSelf()
                 return START_NOT_STICKY
             }
+            if (!promoted) stopGate.leftForeground()
         }
         val step = engine.seekStepMs.value
         when (intent?.action) {
-            ACTION_TOGGLE -> remote?.togglePlayPause() ?: local.togglePlayPause()
+            // Through the session, which knows the engine on either device and counts it as the user's press.
+            ACTION_TOGGLE -> session.togglePlayPause()
             ACTION_BACK -> remote?.seekBy(-step) ?: local.seekBy(-step)
             ACTION_FORWARD -> remote?.seekBy(step) ?: local.seekBy(step)
             ACTION_AUDIO_ONLY -> local.enterAudioOnly()
-            ACTION_STOP -> tuner.stop() // which stops this service in turn
+            ACTION_STOP -> stopPlayback()
         }
         // Not sticky: a service the system restarts with no stream behind it would post a notification
         // for nothing playing, with no way for the user to make it go away.
@@ -148,11 +158,22 @@ class PlaybackService : Service() {
 
     /** Swiping the app out of Recents is not "keep playing in the background" — it is "close it". */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        tuner.stop()
+        stopPlayback()
         super.onTaskRemoved(rootIntent)
     }
 
+    /**
+     * End what is playing through the tuner that owns it: a film's place is saved, its session closed and
+     * its receiver released only by its own tuner. Stopping the live tuner alone stopped a film's sound and
+     * left the rest behind. The player page, when open, closes with it. This service stops in turn.
+     */
+    private fun stopPlayback() {
+        if (vodTuner.playing.value != null) vodTuner.stop() else tuner.stop()
+        playerPage.stopped.tryEmit(Unit)
+    }
+
     override fun onDestroy() {
+        stopGate.leftForeground()
         scope.cancel()
         super.onDestroy()
     }
@@ -189,6 +210,8 @@ class PlaybackService : Service() {
                 ),
             )
             .setOngoing(playing)
+            // Swiping the paused card away is closing it, not hiding it.
+            .setDeleteIntent(serviceIntent(ACTION_STOP))
             .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
         if (!live) {
@@ -235,7 +258,7 @@ class PlaybackService : Service() {
                 ACTION_STOP,
             ),
         )
-        art?.let { builder.setLargeIcon(it) }
+        art?.takeIf { artUrl == meta.logoUrl }?.let { builder.setLargeIcon(it) }
         // The token is what the lock screen reads: title, position and the seek bar all come from the
         // session, so they cannot drift from what the player is actually doing.
         // The collapsed row holds three: skip back, play/pause, skip forward — on live, play/pause alone.
@@ -249,23 +272,25 @@ class PlaybackService : Service() {
         Notification.Action.Builder(
             Icon.createWithResource(this, icon),
             label,
-            PendingIntent.getService(
-                this,
-                intentAction.hashCode(),
-                Intent(this, PlaybackService::class.java).setAction(intentAction),
-                PendingIntent.FLAG_IMMUTABLE,
-            ),
+            serviceIntent(intentAction),
         ).build()
 
-    private fun startForeground(notification: Notification) {
+    private fun serviceIntent(intentAction: String): PendingIntent = PendingIntent.getService(
+        this,
+        intentAction.hashCode(),
+        Intent(this, PlaybackService::class.java).setAction(intentAction),
+        PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    /** False when Android refused it. */
+    private fun startForeground(notification: Notification): Boolean =
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
-        }
-    }
+        }.isSuccess
 
     private fun notify(notification: Notification) {
         // Refusing POST_NOTIFICATIONS silences the notification but must never take playback with it.
@@ -274,17 +299,22 @@ class PlaybackService : Service() {
         }
     }
 
-    private suspend fun loadArt(url: String?) {
-        if (url == artUrl) return
-        artUrl = url
-        art = if (url.isNullOrBlank()) {
+    /** Load [url]'s picture unless it is the one kept. True when the card has a new picture to show. */
+    private suspend fun loadArt(url: String?): Boolean {
+        if (url == artUrl) return false
+        val loaded = if (url.isNullOrBlank()) {
             null
         } else {
             val result = runCatching {
                 SingletonImageLoader.get(this).execute(ImageRequest.Builder(this).data(url).size(ART_SIZE_PX).build())
             }.getOrNull()
+            // Cancelled by a newer card: this picture was not refused, so it is not remembered as missing.
+            currentCoroutineContext().ensureActive()
             (result as? SuccessResult)?.image?.toBitmap()
         }
+        artUrl = url
+        art = loaded
+        return loaded != null
     }
 
     private fun ensureChannel(localized: Context) {
@@ -314,8 +344,9 @@ class PlaybackService : Service() {
         private const val ACTION_AUDIO_ONLY = "tv.own.owntv.mobile.AUDIO_ONLY"
         private const val ACTION_STOP = "tv.own.owntv.mobile.STOP"
 
-        /** Called when a stream starts. Safe to call again for a stream already playing. */
+        /** Called when a stream starts. Safe to call again for a stream already playing, off screen too. */
         fun start(context: Context) {
+            if (!stopGate.startNeeded()) return
             runCatching {
                 context.startForegroundService(Intent(context, PlaybackService::class.java))
                 stopGate.startRequested()

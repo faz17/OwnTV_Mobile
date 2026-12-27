@@ -11,10 +11,23 @@
 ## v1.1.4 — unreleased
 
 ### ✨ New features
+- **A sideways swipe in movies, episodes and catch-up can be switched off** `ahXN00/OwnTV_Core@7eee1cf9`
 - **Settings: reset saved track choices, free frame timing, and no switch that does nothing** `77222d4e`
 - **Saved audio and subtitle choices can be counted and reset** `ahXN00/OwnTV_Core@f91ce3d9`
 
 ### 🐛 Fixes
+- **A swipe seeks at most three minutes and leaves the screen edges to Android** `611d91c2`
+- **The media card and small window work while a channel is still opening** `edb68a55` `ahXN00/OwnTV_Core@3653a609`
+- **Live TV, catch-up and downloaded films open in the player you chose** `0d2e86bf`
+- **Multiview pauses the tile you hear for calls and keeps the grid through a theme change** `07096c59` `ahXN00/OwnTV_Core@033a36df`
+- **Casting checks the stream first and gives it back if the TV cannot start it** `fe253c9b`
+- **Favourite follows what is playing and large text leaves room for the player buttons** `6be6f5a8`
+- **First setup asks for the other profile's PIN and a cancelled sync leaves Last synced alone** `4cabc2ba` `ahXN00/OwnTV_Core@ba914408`
+- **A short recording shows why it ended and a guide error leaves the stored counts in view** `6dc20f9b` `ahXN00/OwnTV_Core@e4ffa3cc`
+- **Watch from start and rewind agree on how many days a channel keeps** `ahXN00/OwnTV_Core@4d551e4c`
+- **The next episode can start a new season on Stalker and Jellyfin** `ahXN00/OwnTV_Core@e3497a97`
+- **Opening the file picker keeps a film from a locked category where it was** `ahXN00/OwnTV_Core@59a56a8e`
+- **Playlist addresses hide the login even in the short form of an M3U link** `ahXN00/OwnTV_Core@d1ed8d91`
 - **A busy video decoder no longer speaks of "this TV" on the phone** `5818473c`
 - **Settings: "Check certificates on mpv" and "Prefer SDR" say what they do and when** `7297f6a5`
 - **EPG sources keep showing the stored guide while it refreshes** `ddfc4e1c`
@@ -59,7 +72,7 @@
 - **Sound only stays on when a channel moves to the other engine by itself** `ahXN00/OwnTV_Core@f671e42d`
 - **mpv, films and engine switches: surface, speed, pause and place stay right; playlist links, RTSP and Dolby Vision 7 play** `ahXN00/OwnTV_Core@fba2f47d`
 
-**Closed:** issues #89
+**Closed:** issues #88, #89
 
 ## v1.1.3 — 2026-12-18
 

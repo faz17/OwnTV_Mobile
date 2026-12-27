@@ -21,11 +21,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,20 +41,27 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import org.koin.compose.koinInject
 import tv.own.owntv.core.database.entity.ChannelEntity
 import tv.own.owntv.core.live.displayText
 import tv.own.owntv.mobile.R
 import tv.own.owntv.mobile.ui.components.MobileIcons
 import tv.own.owntv.mobile.ui.player.describeOnPhone
+import tv.own.owntv.mobile.ui.screens.live.LiveTuner
 import tv.own.owntv.player.LivePreviewEngine
+import tv.own.owntv.player.MultiviewGrid
 import tv.own.owntv.player.PlaybackFailure
+import tv.own.owntv.player.PlaybackSession
 import tv.own.owntv.mobile.ui.stage.LocalStagePalette
 import tv.own.owntv.mobile.ui.stage.stageText
 import tv.own.owntv.mobile.ui.stage.stageAccent
@@ -75,7 +83,7 @@ import tv.own.owntv.mobile.ui.stage.stageAccent
 @UnstableApi
 @Composable
 fun MultiviewScreen(
-    state: MobileMultiviewState,
+    state: MultiviewGrid,
     onPickChannel: (tile: Int) -> Unit,
     onFullscreen: (ChannelEntity) -> Unit,
     /** Back. Takes no channel: leaving the grid now stops playback rather than promoting a tile. */
@@ -96,18 +104,13 @@ fun MultiviewScreen(
      * room — then could not have.
      *
      * `ON_STOP`, not `ON_PAUSE`: a notification shade or a permission dialog is not leaving. A
-     * rotation does not reach here at all, because the activity declares `configChanges` for it and
-     * is never recreated. Picture-in-Picture cannot reach here either — it needs a playing engine,
-     * and opening the grid stopped both of the single-stream ones.
+     * rotation, a new theme or text size does not reach here at all: the activity declares
+     * `configChanges` for them and is not recreated. Picture-in-Picture cannot reach here either — it
+     * needs a playing engine, and opening the grid stopped both of the single-stream ones.
+     *
+     * A phone call that covers the app is not leaving either, see [GridAndPhone].
      */
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) onExit()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    GridAndPhone(state, onExit)
     // Held while the grid is up. The activity's keep-screen-on follows only the single-stream
     // engines, which opening the grid stops — so the phone's own timeout turned the screen off, and
     // the ON_STOP above then closed the grid in the middle of the match.
@@ -159,10 +162,73 @@ fun MultiviewScreen(
     }
 }
 
+/**
+ * The grid and the rest of the phone: its audible tile is what a call, another app or the headphones pause,
+ * and leaving the app closes the grid.
+ *
+ * Except for a call whose own screen covers the app. The grid then frees its decoders and connections, and
+ * tunes its tiles again when the call is over and the app back in front, as a single channel comes back by
+ * itself. Someone who does not come back within [AFTER_CALL_MS] has left, and the grid closes after all.
+ */
+@UnstableApi
+@Composable
+private fun GridAndPhone(state: MultiviewGrid, onExit: () -> Unit) {
+    val tuner: LiveTuner = koinInject()
+    val session: PlaybackSession = koinInject()
+    val scope = rememberCoroutineScope()
+    val exit by rememberUpdatedState(onExit)
+    // Built here if need be, exactly as the tile itself does: a grid just opened has no engine yet.
+    val sounding = { state.audible.takeIf { state.tiles.getOrNull(it)?.channel != null }?.let(state.pool::engineFor) }
+    val audibleEngine = sounding()
+    LaunchedEffect(audibleEngine) { tuner.multiviewSound(audibleEngine) }
+
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        var hiddenByCall = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event != Lifecycle.Event.ON_STOP || hiddenByCall) return@LifecycleEventObserver
+            if (!session.inCall) return@LifecycleEventObserver exit()
+            hiddenByCall = true
+            // The tuner's own idle engine meanwhile, so the end of the call starts no tile in the background.
+            tuner.multiviewSound(null)
+            state.pool.onAppBackgrounded()
+            scope.launch {
+                while (session.inCall) delay(CALL_STEP_MS)
+                val back = withTimeoutOrNull(AFTER_CALL_MS) {
+                    lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) }
+                }
+                hiddenByCall = false
+                if (back == null) {
+                    // The grid goes first: in front again, the pool would have it tune its tiles.
+                    exit()
+                    state.pool.discardBackgroundRestore()
+                } else {
+                    state.pool.onAppForegrounded()
+                    tuner.multiviewSound(sounding())
+                }
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            if (hiddenByCall) {
+                state.releaseAll()
+                state.pool.discardBackgroundRestore()
+            }
+            tuner.multiviewClosed()
+        }
+    }
+}
+
+private const val CALL_STEP_MS = 500L
+
+/** How long after a call the grid waits for the app to be opened again. */
+private const val AFTER_CALL_MS = 60_000L
+
 @UnstableApi
 @Composable
 private fun Tile(
-    state: MobileMultiviewState,
+    state: MultiviewGrid,
     index: Int,
     onPickChannel: () -> Unit,
     onFullscreen: () -> Unit,
@@ -206,25 +272,6 @@ private fun Tile(
                     val engine = state.pool.engineFor(index)
                     val engineState by engine.state.collectAsStateWithLifecycle()
                     val failure by engine.error.collectAsStateWithLifecycle()
-                    // A tile whose picture stops while the rest of the grid plays on. The provider
-                    // was already asked and said yes, so this is the phone running out of what it
-                    // has — said in seconds, rather than the eighty the engine's own reconnect
-                    // ladder spends going black before it admits anything.
-                    LaunchedEffect(index, channel.id) {
-                        engine.isPlaying.collectLatest { playing ->
-                            if (playing) return@collectLatest
-                            delay(StreamLostGraceMs)
-                            // An engine that has diagnosed itself is left alone: its own words are
-                            // more specific than anything guessed here.
-                            if (engine.error.value != null) return@collectLatest
-                            if (!engine.isPlaying.value) state.refuseDeviceLimit(index)
-                        }
-                    }
-                    // The picture failing does not stop the audio track, so a tile showing its
-                    // failure went on making a noise from a channel nobody could see.
-                    LaunchedEffect(engineState, index) {
-                        if (engineState == LivePreviewEngine.State.ERROR) state.silenceFailed(index)
-                    }
                     if (engineState == LivePreviewEngine.State.ERROR) {
                         // Never a blank rectangle: with no explanation it is indistinguishable from
                         // the app being broken.
@@ -373,15 +420,6 @@ private fun tileFailureText(failure: PlaybackFailure?): String = when {
     }
     else -> stringResource(R.string.player_error_channel)
 }
-
-/**
- * How long a tile may be stopped before the grid calls it lost.
- *
- * Comfortably longer than the slowest tile open measured on real hardware, so a channel that is
- * merely slow to start is never mistaken for one the device could not carry — and far shorter than
- * the engine's eight-attempt ladder, which takes over eighty seconds to conclude anything.
- */
-private const val StreamLostGraceMs = 12_000L
 
 private val TileGap = 4.dp
 private val TileShape = RoundedCornerShape(10.dp)

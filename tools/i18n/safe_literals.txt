@@ -19,15 +19,21 @@
 # category protocol: Stable protocol or comparison identifier.
 # category technical: Reviewed non-user-facing technical literal.
 
+3	compiler	app/src/main/java/tv/own/owntv/mobile/MainActivity.kt	DEPRECATION
+1	compiler	app/src/main/java/tv/own/owntv/mobile/MainActivity.kt	Deprecated in Java
 1	technical	app/src/main/java/tv/own/owntv/mobile/MainActivity.kt	back
 1	technical	app/src/main/java/tv/own/owntv/mobile/MainActivity.kt	forward
+1	protocol	app/src/main/java/tv/own/owntv/mobile/MainActivity.kt	homekey
 1	uri	app/src/main/java/tv/own/owntv/mobile/MainActivity.kt	open_player
 1	protocol	app/src/main/java/tv/own/owntv/mobile/MainActivity.kt	pip_action
+1	protocol	app/src/main/java/tv/own/owntv/mobile/MainActivity.kt	reason
+1	protocol	app/src/main/java/tv/own/owntv/mobile/MainActivity.kt	recentapps
 1	protocol	app/src/main/java/tv/own/owntv/mobile/MainActivity.kt	toggle
 1	protocol	app/src/main/java/tv/own/owntv/mobile/MainActivity.kt	tv.own.owntv.mobile.PIP
 1	technical	app/src/main/java/tv/own/owntv/mobile/OwnTVMobileApp.kt	ahXN00/OwnTV_Mobile
 1	technical	app/src/main/java/tv/own/owntv/mobile/OwnTVMobileApp.kt	image_cache
 1	protocol	app/src/main/java/tv/own/owntv/mobile/cast/CastPlaybackEngine.kt	CAST
+1	empty	app/src/main/java/tv/own/owntv/mobile/cast/CastRequest.kt	\0
 1	file-path	app/src/main/java/tv/own/owntv/mobile/cast/CastRequest.kt	.aac
 1	file-path	app/src/main/java/tv/own/owntv/mobile/cast/CastRequest.kt	.m3u8
 1	file-path	app/src/main/java/tv/own/owntv/mobile/cast/CastRequest.kt	.m4a
@@ -42,6 +48,7 @@
 2	mime	app/src/main/java/tv/own/owntv/mobile/cast/CastRequest.kt	application/x-mpegurl
 1	mime	app/src/main/java/tv/own/owntv/mobile/cast/CastRequest.kt	audio/mp4
 1	mime	app/src/main/java/tv/own/owntv/mobile/cast/CastRequest.kt	audio/mpeg
+1	uri	app/src/main/java/tv/own/owntv/mobile/cast/CastRequest.kt	extension=ts
 2	mime	app/src/main/java/tv/own/owntv/mobile/cast/CastRequest.kt	video/mp4
 1	mime	app/src/main/java/tv/own/owntv/mobile/cast/CastRequest.kt	video/webm
 1	mime	app/src/main/java/tv/own/owntv/mobile/cast/CastRequest.kt	video/x-matroska
@@ -54,6 +61,7 @@
 1	technical	app/src/main/java/tv/own/owntv/mobile/reminder/ReminderNotifier.kt	owntv_reminders
 1	empty	app/src/main/java/tv/own/owntv/mobile/reminder/ReminderPrompt.kt	\0
 1	empty	app/src/main/java/tv/own/owntv/mobile/ui/LocalizedContent.kt	\0
+1	compiler	app/src/main/java/tv/own/owntv/mobile/ui/LocalizedContent.kt	Deprecated in Java
 1	empty	app/src/main/java/tv/own/owntv/mobile/ui/categorylock/CategoryLockPrompts.kt	\0
 1	technical	app/src/main/java/tv/own/owntv/mobile/ui/components/AirDateLabel.kt	yMMMd
 1	empty	app/src/main/java/tv/own/owntv/mobile/ui/components/CategoryPickerSheet.kt	\0
@@ -130,6 +138,10 @@
 1	log	app/src/main/java/tv/own/owntv/mobile/ui/player/PlayerScreen.kt	${res.getString(row.label.titleRes)}: ${row.value.displayText(res)}
 1	mime	app/src/main/java/tv/own/owntv/mobile/ui/player/PlayerScreen.kt	*/*
 1	log	app/src/main/java/tv/own/owntv/mobile/ui/player/PlayerScreen.kt	?
+1	compiler	app/src/main/java/tv/own/owntv/mobile/ui/player/PlayerScreen.kt	DiscouragedApi
+1	technical	app/src/main/java/tv/own/owntv/mobile/ui/player/PlayerScreen.kt	android
+1	technical	app/src/main/java/tv/own/owntv/mobile/ui/player/PlayerScreen.kt	config_screenBrightnessSettingMaximum
+1	technical	app/src/main/java/tv/own/owntv/mobile/ui/player/PlayerScreen.kt	integer
 1	file-path	app/src/main/java/tv/own/owntv/mobile/ui/player/PlayerScreen.kt	subtitles
 2	log	app/src/main/java/tv/own/owntv/mobile/ui/player/PlayerSeekBar.kt	rise
 2	log	app/src/main/java/tv/own/owntv/mobile/ui/player/PlayerSeekBar.kt	track
@@ -730,6 +742,7 @@
 1	preference-key	app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsPlayerRows.kt	vp_sw_above_1080p
 1	preference-key	app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsPlayerRows.kt	vp_swipe_down
 1	preference-key	app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsPlayerRows.kt	vp_swipe_levels
+1	preference-key	app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsPlayerRows.kt	vp_swipe_seek_vod
 1	preference-key	app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsPlayerRows.kt	vp_swipe_sideways_live
 1	preference-key	app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsPlayerRows.kt	vp_timeshift
 1	preference-key	app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsPlayerRows.kt	vp_timeshift_resume

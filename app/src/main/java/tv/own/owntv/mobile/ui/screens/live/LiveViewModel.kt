@@ -63,13 +63,10 @@ import tv.own.owntv.core.live.liveRestoreKey
 import tv.own.owntv.core.live.serialize
 import tv.own.owntv.core.model.MediaType
 import tv.own.owntv.core.parser.XtEpgEntry
-import tv.own.owntv.core.player.ExternalPlayerLauncher
 import tv.own.owntv.core.repository.ActiveProfileSources
 import tv.own.owntv.core.epg.GuideMatches
 import tv.own.owntv.core.repository.activeProfileSources
 import tv.own.owntv.core.settings.SettingsRepository
-import tv.own.owntv.core.settings.SourceOverrides
-import tv.own.owntv.core.stalker.StreamUrlResolver
 import tv.own.owntv.core.sync.work.CatalogSyncScheduler
 import tv.own.owntv.core.ui.stage.PlaylistMark
 import tv.own.owntv.core.util.throttleLatest
@@ -114,8 +111,7 @@ class LiveViewModel(
     private val settings: SettingsRepository,
     private val customize: CustomizationStore,
     private val guideMatches: GuideMatches,
-    private val externalPlayerLauncher: ExternalPlayerLauncher,
-    private val streamUrlResolver: StreamUrlResolver,
+    private val tuner: LiveTuner,
     private val syncScheduler: CatalogSyncScheduler,
     private val startupSelection: StartupLiveSelection,
     epgDao: EpgDao,
@@ -685,26 +681,8 @@ class LiveViewModel(
         }
     }
 
-    /** Hand the channel to VLC, MX Player or whatever else is installed. Stalker channels store a
-     *  portal command rather than a URL, so it is resolved first — an external app cannot mint one. */
-    fun playExternal(channel: ChannelEntity) {
-        viewModelScope.launch {
-            val pid = ctx.value.profileId.takeIf { it >= 0 } ?: return@launch
-            if (!AdultCategoryClassifier.allows(pid, channel.categoryId, profileDao, categoryDao) || customize.sealsCategory(pid, channel.categoryId)) return@launch
-            val source = sourceDao.getById(channel.sourceId)
-            val url = if (streamUrlResolver.needsResolve(source)) {
-                runCatching { streamUrlResolver.resolve(source!!, channel.streamUrl) }.getOrNull() ?: return@launch
-            } else {
-                channel.streamUrl
-            }
-            externalPlayerLauncher.launch(
-                url = url,
-                title = channel.name,
-                userAgent = source?.userAgent,
-                httpHeaders = SourceOverrides.headersWithReferer(channel.httpHeaders, source),
-            )
-        }
-    }
+    /** Hand the channel to an external player. */
+    fun playExternal(channel: ChannelEntity) = tuner.playExternal(channel)
 
     /** Take [channel] out of the custom category [key] only. If it had been moved out of its provider
      *  folder into here, it goes back there — the same as deleting the whole category does. */

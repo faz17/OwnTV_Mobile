@@ -281,11 +281,11 @@ private fun statusLine(recording: RecordingEntity): String {
             R.string.recording_scheduled_for,
             android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(recording.startMs)),
         )
-        RecordingStatus.COMPLETED -> pluralStringResource(
-            R.plurals.recording_minutes,
-            recordedMinutes(recording),
-            recordedMinutes(recording),
-        )
+        // One cut short by a full drive can be watched, and still says why it is short.
+        RecordingStatus.COMPLETED -> listOfNotNull(
+            pluralStringResource(R.plurals.recording_minutes, recordedMinutes(recording), recordedMinutes(recording)),
+            RecordingRules.displayTextOf(recording.failure, LocalResources.current),
+        ).joinToString(stringResource(R.string.content_epg_bits_separator))
         RecordingStatus.FAILED, RecordingStatus.MISSED ->
             RecordingRules.displayTextOf(recording.failure, LocalResources.current)
                 ?: stringResource(R.string.recording_failed_unknown)

@@ -104,7 +104,7 @@ and never a restart. It asks for landscape on arrival and then lets go of the or
 |---|---|
 | Tap | Controls on/off |
 | Double-tap left/right | Skip by the seek step (or the live rewind step) |
-| Drag sideways | Scrub, with the target shown before you let go |
+| Drag sideways | Scrub, at most 3 minutes per screen width, with the target shown before you let go |
 | Drag vertically, outer thirds | Brightness (left) · volume (right) |
 | Swipe down/up, middle third | Mini player · channel list |
 | Pinch | Zoom — fit or fill |
@@ -113,10 +113,12 @@ and never a restart. It asks for landscape on arrival and then lets go of the or
 
 Gestures are classified **once per gesture** in a single pointer loop, rather than stacked detectors
 that consume each other's events. **Gesture sensitivity** scales how far a value moves, not how far
-the finger must travel to be recognised, so a drag is still a drag at 50%.
+the finger must travel to be recognised, so a drag is still a drag at 50%. A touch that starts in the
+strips along the screen's edges is Android's and is ignored; a gesture Android takes over seeks nothing.
 
-Three choices in Watching & recording change what a swipe does, each defaulting to the table above:
-sideways in Live TV can **change channel** instead of scrubbing (left = next), swipe down can open
+Four choices in Watching & recording change what a swipe does, each defaulting to the table above:
+sideways in Live TV can **change channel** instead of scrubbing (left = next), sideways in films, episodes
+and catch-up can be switched off, swipe down can open
 the **channel list** instead of the mini player (films always dock), and the **brightness and volume
 swipes** can be switched off so the whole width swipes like the middle.
 
@@ -129,7 +131,8 @@ than growing.
 ### 2.3 The mobility layer — what only a phone has
 
 - **Picture-in-Picture** — leaving the app while the picture is full screen carries it into the
-  system's own floating window, shaped to the picture, with skip and play/pause.
+  system's own floating window, shaped to the picture, with skip and play/pause; on a live channel the skip
+  buttons step through its channel list. A channel still opening goes along too.
 - **The app's own floating window** — draggable, pinch-resizable across three sizes, edge-snapping,
   double-tap to expand, long-press for its menu, swipe down to stop. Its position is deliberately not
   stored: a window the user drags has no setting to set.
@@ -143,18 +146,24 @@ than growing.
   token, so the lock screen, the notification and the media buttons are the session's own rather than
   a second copy that can disagree with it. Rewind and fast-forward use the configured Seek step.
   On phones that show Previous and Next for standalone films, those buttons also seek by that step.
-  Queues and live channels keep their navigation controls.
+  Queues and live channels keep their navigation controls. The card is up from the moment a channel starts
+  to open. Closing it, or swiping the app away, ends a film through its own player, so its place is saved.
 - **Audio focus for a phone** — a call **pauses** the film rather than playing it quietly under the
   caller. Playback resumes when the call ends unless the user paused again or changed titles.
   This includes WhatsApp and other internet calls from Android 12. A notification sound only turns
   it down for a moment. Unplugging headphones stops it
   instead of switching to the loudspeaker. Play after a live pause of over a minute goes back to the
-  live edge rather than resuming old pictures. These differ from the television's defaults on purpose.
+  live edge rather than resuming old pictures. In Multiview all this acts on the tile with the sound; a
+  call that covers the screen frees the streams and tunes them again on return. These differ from the television's defaults on purpose.
 - **Casting (Google Cast)** — sender-side only, and absent from the television by nature: an Android
   TV box *is* a receiver. `CastPlaybackEngine` is another `PlaybackEngine`, so the lock screen and
-  notification followed it for free. A stream a receiver cannot decode gets a readable, translated
-  refusal rather than a silent failure. During takeover the phone waits briefly for local
-  playback to stop and requests a fresh Stalker link.
+  notification followed it for free. A live channel is offered in its HLS form. What a receiver cannot
+  play is checked before anything on the phone stops, and plays on the phone with a readable, translated
+  message; a receiver that refuses a stream before showing it hands it back. During takeover the phone
+  waits briefly for local playback to stop and requests a fresh Stalker link.
+- **External player** — per section (Live TV, Movies, Series), and from the long-press menus. Files on the
+  phone are lent to the other app for reading only, one at a time. The preview and protected channels stay
+  in OwnTV.
 - **Playback preferences** — saved zoom, volume and track-choice counts and resets follow the active
   profile. All profiles share saved audio sync for a stream, and a remembered delay outranks the global
   **Audio sync**. Output latency stays on the device. Both engines
@@ -260,7 +269,7 @@ catch-up channels. Mobile-specific shapes:
   waits out a network drop and goes on, and keeps a Wi-Fi lock while it runs. Channels are saved as `.ts`
   or `.mp4`, separate picture and sound are put into one file, and on a FAT32 drive a long recording
   continues in a second entry, **Title (2)**. A record-every-showing timer follows its programme when the
-  guide moves it. Sound that cannot be put together, like scrambling, is refused with a reason.
+  guide moves it. One cut short by full storage is kept, plays, and says why it is short. Sound that cannot be put together, like scrambling, is refused with a reason.
 - **Multiview** — up to four tiles, drawn through a **TextureView** rather than a SurfaceView,
   because a device has very few hardware video planes and a second SurfaceView gets audio and no
   picture. Landscape puts two per row; portrait stacks them.

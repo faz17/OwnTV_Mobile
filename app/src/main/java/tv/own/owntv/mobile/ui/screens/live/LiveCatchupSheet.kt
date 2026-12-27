@@ -24,6 +24,8 @@ import tv.own.owntv.mobile.ui.stage.LocalStagePalette
 import tv.own.owntv.mobile.ui.stage.StageMenuItem
 import tv.own.owntv.mobile.ui.stage.StageSheetHeader
 import tv.own.owntv.mobile.ui.stage.stageText
+import org.koin.compose.koinInject
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.DateFormat
 import java.util.Date
 
@@ -44,7 +46,7 @@ internal fun CatchupSheet(
     // Programme clocks follow the phone's own locale, so 20:00 and 8:00 PM are both right somewhere.
     val locales = LocalConfiguration.current.locales
     val times = remember(locales) { DateFormat.getTimeInstance(DateFormat.SHORT) }
-    val dates = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
+    val dates = remember(locales) { DateFormat.getDateInstance(DateFormat.MEDIUM) }
     val separator = stringResource(R.string.content_epg_bits_separator)
     val title = stringResource(R.string.content_catchup_title, channelName)
 
@@ -75,6 +77,31 @@ internal fun CatchupSheet(
                     icon = MobileIcons.Schedule,
                 )
             }
+        }
+    }
+}
+
+/**
+ * "Play catch-up in…" on Always ask: which player takes the programme just picked. One for the whole app,
+ * because the programme is picked in the guide, in Live TV and in a channel's archive alike.
+ */
+@Composable
+internal fun CatchupPlayerQuestion(tuner: LiveTuner = koinInject()) {
+    val question by tuner.catchupQuestion.collectAsStateWithLifecycle()
+    question?.let { asked ->
+        val title = stringResource(R.string.settings_catchup_player)
+        MobileBottomSheet(onDismissRequest = tuner::dismissCatchupQuestion, title = title) {
+            StageSheetHeader(title = title, subtitle = stringResource(R.string.content_epg_player_choice_description))
+            StageMenuItem(
+                stringResource(R.string.content_epg_own_player),
+                onClick = { tuner.dismissCatchupQuestion(); asked.onOwnPlayer() },
+                icon = MobileIcons.PlayCircle,
+            )
+            StageMenuItem(
+                stringResource(R.string.content_epg_external_player),
+                onClick = { tuner.dismissCatchupQuestion(); asked.onExternalPlayer() },
+                icon = MobileIcons.OpenInNew,
+            )
         }
     }
 }

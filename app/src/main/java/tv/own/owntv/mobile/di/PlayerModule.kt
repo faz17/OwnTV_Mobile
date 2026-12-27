@@ -77,6 +77,7 @@ val playerModule = module {
             context = androidContext(),
             session = get(),
             seekStepMs = get<tv.own.owntv.player.OwnTVPlayer>().seekStepMs,
+            localeStore = get(),
         )
     }
     single { ownTVPlayer() }

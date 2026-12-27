@@ -76,8 +76,13 @@ fun MobileNavHost(
     // image on the next be understood as the same picture rather than two pictures crossfading.
     val tuner: LiveTuner = koinInject()
     tv.own.owntv.mobile.ui.screens.downloads.DownloadDestinationDialogs()
+    tv.own.owntv.mobile.ui.screens.live.CatchupPlayerQuestion()
     // A channel opened from Home, Favourites or History plays full screen, as on the television.
-    val playChannel = { channelId: Long -> tuner.tune(channelId); navController.openPlayer(tuner) }
+    val playChannel = { channelId: Long ->
+        tuner.unlessExternal(channelId) { tuner.tune(channelId); navController.openPlayer(tuner) }
+    }
+    // Live TV and the Guide end their preview when they close, except under the player, whoever opened it.
+    val playerOpen = { navController.currentDestination?.route == PLAYER_ROUTE }
     val previewOn by koinInject<SettingsRepository>().livePreviewEnabled.collectAsStateWithLifecycle(true)
     // A goal alert, reminder or live score card was tapped: open that match (MainActivity reads the extra).
     val sportsPlayback: SportsPlayback = koinInject()
@@ -150,11 +155,13 @@ fun MobileNavHost(
                     MobileDestination.GUIDE -> GuideScreen(
                         scrollToTop = scrollToTop,
                         onOpenPlayer = { navController.openPlayer(tuner) },
+                        playerOpen = playerOpen,
                         onAddEpg = { navController.navigate(SettingsLeaf.EPG_SOURCES.route) },
                     )
                     MobileDestination.LIVE -> LiveScreen(
                         scrollToTop = scrollToTop,
                         onOpenPlayer = { navController.openPlayer(tuner) },
+                        playerOpen = playerOpen,
                     )
                     MobileDestination.DOWNLOADS -> DownloadsScreen(
                         onPlayerOpened = { navController.openPlayer(tuner) },

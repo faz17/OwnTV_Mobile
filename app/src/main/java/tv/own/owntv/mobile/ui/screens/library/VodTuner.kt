@@ -250,6 +250,8 @@ class VodTuner(
         saveProgress()
         liveTuner.stop()
         val reconnect = reconnectFor(source, movie.streamUrl, movieId = movie.remoteId)
+        // Never offered, so the title cast or offered before it is let go of here.
+        if (jellyfin) cast.release(this)
         val handedOver = !jellyfin && cast.offer(
             this,
             CastRequest(
@@ -262,6 +264,7 @@ class VodTuner(
                 httpHeaders = SourceOverrides.headersWithReferer(movie.httpHeaders, source),
                 drm = movie.drmConfig != null,
             ),
+            { player.stopAndAwaitRelease() },
         )
         if (!handedOver) {
             player.play(
@@ -325,7 +328,11 @@ class VodTuner(
         // The receiver takes one item, not the season. Auto-advance to the next episode is one of the
         // things casting costs, along with the fallback ladder and the subtitle rendering — there is
         // no queue on a default receiver to hand the rest of the series to.
-        val castUrl = resolve(source, episode.streamUrl, episode = episode.episodeNumber, report = false)
+        // A portal link is asked for only when there is a receiver to use it: the phone's queue asks for
+        // its own, and each new link ends the one before. A receiver picked later asks through [freshLink].
+        if (jellyfin) cast.release(this)
+        val castUrl = if (needsResolve && !cast.isConnected) episode.streamUrl
+        else resolve(source, episode.streamUrl, episode = episode.episodeNumber, report = false)
         val handedOver = !jellyfin && castUrl != null && cast.offer(
             this,
             CastRequest(
@@ -342,6 +349,7 @@ class VodTuner(
                 httpHeaders = SourceOverrides.headersWithReferer(episode.httpHeaders, source),
                 drm = episode.drmConfig != null,
             ),
+            { player.stopAndAwaitRelease() },
         )
         if (!handedOver) player.playEpisodes(
             items = episodes.map { ep ->
@@ -375,6 +383,9 @@ class VodTuner(
             userAgent = source?.userAgent,
             vodEngineOverride = SourceOverrides.vodEngineOf(source),
         )
+        // Nothing follows a cast episode, so there is no queue to follow either — and a queue kept
+        // here would have the player's advance callback re-pointing a stream it is not driving.
+        playingQueue = if (handedOver) null else PlayingQueue(show, episodes, pid, null)
         began(pid, VodPlayback(MediaType.EPISODE, episode.id, title, subtitle, show.posterUrl, show.id, show.sourceId, show.categoryId), handedOver)
         // The show's details, after playback has started: its title art for the player bar (keyed on
         // the show, so it stays for the whole queue) and its TMDB id for the subtitle search.
@@ -383,10 +394,17 @@ class VodTuner(
             player.setTitleLogo(showKey, MetadataImages.logo(showDetails?.logoPath))
         }
         val parentTmdbId = showDetails?.tmdbId?.toLong()
-        subtitleController.setEpisode(pid, show, episode, parentTmdbId)
-        // Nothing follows a cast episode, so there is no queue to follow either — and a queue kept
-        // here would have the player's advance callback re-pointing a stream it is not driving.
-        playingQueue = if (handedOver) null else PlayingQueue(show, episodes, pid, parentTmdbId)
+        if (handedOver) {
+            subtitleController.setEpisode(pid, show, episode, parentTmdbId)
+        } else {
+            // Unless something else was started while the details were looked up; the player may also have
+            // moved on to another episode of this queue.
+            playingQueue?.takeIf { it.episodes === episodes }?.let { q ->
+                playingQueue = q.copy(parentTmdbId = parentTmdbId)
+                val current = episodes.find { it.id == _playing.value?.itemId } ?: episode
+                subtitleController.setEpisode(pid, show, current, parentTmdbId)
+            }
+        }
         return true
     }
 

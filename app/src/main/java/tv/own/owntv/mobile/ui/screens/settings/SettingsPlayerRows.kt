@@ -524,6 +524,7 @@ internal fun watchingSections(vm: SettingsViewModel): List<SettingSection> {
     val resume = s.resumeMode.pref(SettingsRepository.ResumeMode.ASK)
     val gesture = s.gestureSensitivityPct.pref(100)
     val sideways = s.swipeSidewaysLive.pref(SettingsRepository.SwipeSidewaysLive.SEEK)
+    val swipeSeek = s.swipeSeekVod.pref(true)
     val swipeDown = s.swipeDownAction.pref(SettingsRepository.SwipeDownAction.MINI_PLAYER)
     val swipeLevels = s.swipeLevels.pref(true)
     // What the profile in use keeps and may do. Here rather than in the profile editor, which holds
@@ -599,6 +600,10 @@ internal fun watchingSections(vm: SettingsViewModel): List<SettingSection> {
                     ),
                     sideways, SettingsRepository.SwipeSidewaysLive.SEEK, { m -> vm.edit { setSwipeSidewaysLive(m) } },
                 ),
+                switchItem(
+                    "vp_swipe_seek_vod", MobileIcons.FastForward, stringResource(R.string.settings_swipe_seek_vod),
+                    stringResource(R.string.settings_swipe_seek_vod_description), swipeSeek,
+                ) { vm.edit { setSwipeSeekVod(it) } },
                 choiceItem(
                     "vp_swipe_down", MobileIcons.LiveTv, g, stringResource(R.string.settings_swipe_down),
                     stringResource(R.string.settings_swipe_down_description), null,

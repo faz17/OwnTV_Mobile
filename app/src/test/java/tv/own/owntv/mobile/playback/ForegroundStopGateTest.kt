@@ -43,4 +43,27 @@ class ForegroundStopGateTest {
     fun `a stop with nothing started goes through`() {
         assertTrue(gate.mayStopNow())
     }
+
+    @Test
+    fun `a service in the foreground needs no second start until it stops`() {
+        assertTrue(gate.startNeeded())
+        gate.startRequested()
+        assertTrue(gate.startNeeded())
+        gate.inForeground()
+        assertFalse(gate.startNeeded())
+        gate.mayStopNow()
+        assertTrue(gate.startNeeded())
+    }
+
+    @Test
+    fun `a service that ended with a queued stop or was refused the foreground is started again`() {
+        gate.startRequested()
+        gate.mayStopNow()
+        gate.inForeground()
+        assertTrue(gate.startNeeded())
+        gate.startRequested()
+        gate.inForeground()
+        gate.leftForeground()
+        assertTrue(gate.startNeeded())
+    }
 }

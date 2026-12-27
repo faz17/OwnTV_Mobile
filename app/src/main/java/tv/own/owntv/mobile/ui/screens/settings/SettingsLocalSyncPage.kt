@@ -587,7 +587,8 @@ private fun SectionsSheet(
             verticalArrangement = Arrangement.spacedBy(MobileDimens.GapTiny),
         ) {
             SyncNote(stringResource(R.string.local_sync_sections_hint))
-            SyncNote(stringResource(R.string.local_sync_profile_note, profileName))
+            // Empty while a new device is being set up: it has no profile to name yet.
+            if (profileName.isNotEmpty()) SyncNote(stringResource(R.string.local_sync_profile_note, profileName))
             SyncCheckRow(
                 label = stringResource(R.string.local_sync_everything),
                 description = null,

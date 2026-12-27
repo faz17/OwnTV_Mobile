@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -136,7 +138,8 @@ fun PlayerControls(
     onAudioOnly: () -> Unit,
     /** Whether what is playing is one of this profile's favourites. */
     favorite: Boolean,
-    onToggleFavorite: () -> Unit,
+    /** Null hides the button: a recording or a file on the phone has nothing to mark. */
+    onToggleFavorite: (() -> Unit)?,
     /** Opens "Go back to…", or null when this channel's provider keeps no archive. */
     onCatchup: (() -> Unit)?,
     /** Back to the channel watched before this one; null hides the button. */
@@ -156,6 +159,8 @@ fun PlayerControls(
     onToast: (String) -> Unit,
     /** The screen-wide scrub gesture's running total, in media milliseconds, while it is happening. */
     gestureScrubMs: Long?,
+    /** A tap on a dock beside its buttons: what a tap on the picture does. */
+    onDockTap: () -> Unit,
     /** Whether the Info sheet is open — Report is offered only while it is. */
     infoOpen: Boolean = false,
     // Live only, and only once "Record what I'm watching" is switched on. Null hides it.
@@ -192,7 +197,7 @@ fun PlayerControls(
                     .systemBarsPadding()
                     .padding(horizontal = MobileDimens.GapSmall, vertical = MobileDimens.GapTiny),
             ) {
-                PlayerDock {
+                PlayerDock(Modifier.keepsTouches(onDockTap)) {
                     TopRow(
                         player = engine,
                         title = title,
@@ -235,7 +240,7 @@ fun PlayerControls(
                     .systemBarsPadding()
                     .padding(horizontal = MobileDimens.GapSmall, vertical = MobileDimens.GapTiny),
             ) {
-                PlayerDock {
+                PlayerDock(Modifier.keepsTouches(onDockTap)) {
                     if (isLive) {
                         LiveBar(
                             offsetSec = offsetSec,
@@ -243,6 +248,7 @@ fun PlayerControls(
                             programmes = timelineProgrammes,
                             onScrubLive = onScrubLive,
                             gaps = liveGaps,
+                            gestureScrubMs = gestureScrubMs,
                         )
                     } else {
                         SeekBar(player, gestureScrubMs)
@@ -534,12 +540,12 @@ private fun SeekBar(player: OwnTVPlayer, gestureDeltaMs: Long?) {
             accent = accent,
             // While the value is moving, say where it will land and by how much.
             bubbleTargetMs = targetMs.takeIf { dragging || gestureDeltaMs != null },
-            bubbleDeltaMs = gestureDeltaMs ?: (targetMs - position).takeIf { dragging },
+            bubbleDeltaMs = (targetMs - position).takeIf { dragging || gestureDeltaMs != null },
             onSeekTo = { player.seekBy((it * duration).toLong() - player.position.value) },
             onDrag = { dragging = true; dragValue = it },
-            onDragEnd = {
+            onDragEnd = { finished ->
                 dragging = false
-                player.seekBy((dragValue * duration).toLong() - player.position.value)
+                if (finished) player.seekBy((dragValue * duration).toLong() - player.position.value)
             },
             modifier = Modifier.weight(1f).padding(horizontal = MobileDimens.GapSmall),
         )
@@ -561,6 +567,7 @@ private fun LiveBar(
     programmes: List<LiveProgramme>,
     onScrubLive: (Int) -> Unit,
     gaps: () -> List<LongRange>,
+    gestureScrubMs: Long?,
 ) {
     val liveEdgeMs by rememberClockTick()
     // Read once here: this bar already ticks on its own clock, so the archive tick costs it
@@ -579,6 +586,7 @@ private fun LiveBar(
                 onScrub = onScrubLive,
                 modifier = Modifier.weight(1f).padding(end = MobileDimens.GapSmall),
                 gaps = gaps,
+                swipeOffsetSec = gestureScrubMs?.let { (offset ?: 0) + liveSwipeDeltaSec(it, offset ?: 0, archiveWindowSec) },
             )
         } else {
             Spacer(Modifier.weight(1f))
@@ -611,7 +619,7 @@ private fun ToolBar(
     audioOnly: Boolean,
     onAudioOnly: () -> Unit,
     favorite: Boolean,
-    onToggleFavorite: () -> Unit,
+    onToggleFavorite: (() -> Unit)?,
     onCatchup: (() -> Unit)?,
     onPreviousChannel: (() -> Unit)? = null,
     // Live only, and only once Multiview is switched on in Settings. Null hides the button.
@@ -693,14 +701,16 @@ private fun ToolBar(
             )
             // Adding what is on to Favourites without leaving it. From here there is no list row
             // to hold down, so the player has to carry the toggle itself.
-            PlayerControl.FAVOURITE -> CtrlButton(
-                icon = if (favorite) MobileIcons.Favorite else MobileIcons.FavoriteBorder,
-                label = stringResource(
-                    if (favorite) R.string.content_favorited else R.string.content_favorite,
-                ),
-                onClick = onToggleFavorite,
-                active = favorite,
-            )
+            PlayerControl.FAVOURITE -> if (onToggleFavorite != null) {
+                CtrlButton(
+                    icon = if (favorite) MobileIcons.Favorite else MobileIcons.FavoriteBorder,
+                    label = stringResource(
+                        if (favorite) R.string.content_favorited else R.string.content_favorite,
+                    ),
+                    onClick = onToggleFavorite,
+                    active = favorite,
+                )
+            }
             // The television's catch-up glyph, not History.
             PlayerControl.CATCH_UP -> if (onCatchup != null) {
                 CtrlButton(MobileIcons.Catchup, stringResource(R.string.content_catchup_jump), onCatchup)
@@ -831,22 +841,27 @@ private fun ToolBar(
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     if (landscape) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+        // At least the bar's width, which keeps the two clusters apart. With large text they can need more:
+        // the bar then scrolls, as in portrait, rather than squeezing its last buttons.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
             Row(
+                Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MobileDimens.GapTiny),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                media.forEach { render(it) }
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MobileDimens.GapTiny),
-            ) {
-                tools.forEach { render(it) }
+                Row(
+                    Modifier.padding(end = MobileDimens.GapTiny),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MobileDimens.GapTiny),
+                ) {
+                    media.forEach { render(it) }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MobileDimens.GapTiny),
+                ) {
+                    tools.forEach { render(it) }
+                }
             }
         }
     } else {
