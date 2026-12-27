@@ -1,0 +1,35 @@
+name: Check customized client
+on:
+  push:
+    branches: [integration/verify-dec27]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: faz17/OwnTV_Core
+          ref: b2e7a7c85dd42fd5cf4fef229dcd49ab7f2d379d
+          path: OwnTV_Core
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Inventory
+        run: python3 tools/i18n/check_hardcoded_strings.py verify --bootstrap
+      - name: Compile
+        if: always()
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:compileStandardDebugKotlin -Powntv.corePath=$GITHUB_WORKSPACE/OwnTV_Core
+      - name: Tests and APK
+        run: ./gradlew :app:testStandardDebugUnitTest :app:assembleStandardDebug -Powntv.corePath=$GITHUB_WORKSPACE/OwnTV_Core
+      - name: Lint
+        run: ./gradlew :app:lintStandardDebug -Powntv.corePath=$GITHUB_WORKSPACE/OwnTV_Core
