@@ -10,6 +10,7 @@ import androidx.paging.filter
 import androidx.paging.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -141,7 +142,8 @@ class GuideViewModel(
             if (c.profileId < 0) flowOf(SectionCustomizations())
             else customize.observeVisible(c.profileId, MediaType.LIVE)
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SectionCustomizations())
+        // Eagerly: a channel's day list over the player reads it with no guide on screen to collect it.
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SectionCustomizations())
 
     private val epgOffset: StateFlow<Int> = settings.epgOffsetMinutes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
@@ -412,6 +414,7 @@ class GuideViewModel(
                             customCategoryDao = customCategoryDao,
                             contextKey = { folderContextKeys.value[it] },
                             hasManualOrder = { it in orderedContexts.value },
+                            linkedFolders = cust::foldersOf,
                         )
                     }.flow.map { paging ->
                         paging.applyCustomizations(key, cust, hidden).applyGuideSort(sort, favorites)
@@ -495,6 +498,27 @@ class GuideViewModel(
         val rows = guide.row(channel, custom.value, epgOffset.value, w.start, w.end)
         synchronized(rowCache) { rowCache[channel.id] = rows }
         return rows
+    }
+
+    /** How many past days [channel]'s own day list offers: the week the guide keeps, where there is catch-up to replay it. */
+    fun pastDaysOf(channel: ChannelEntity): Int = if (channel.catchup) PAST_DAYS else 0
+
+    /**
+     * The whole of one day of [channel], midnight to midnight, [dayOffset] days from today, read again when its
+     * match, a time shift or the guide's data changes. It leaves the day the guide itself stands on alone: this
+     * is for a channel's own day list, opened over the player. The first read waits for the profile's matches.
+     */
+    fun dayProgrammes(channel: ChannelEntity, dayOffset: Int): Flow<List<EpgProgrammeEntity>> {
+        fun midnight(offset: Int) = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, offset)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val matches = ctx.filter { it.profileId >= 0 }.flatMapLatest { customize.observeVisible(it.profileId, MediaType.LIVE) }
+        return combine(matches, settings.epgOffsetMinutes, revision) { cust, shift, _ -> cust to shift }
+            .mapLatest { (cust, shift) -> guide.row(channel, cust, shift, midnight(dayOffset), midnight(dayOffset + 1)) }
     }
 
     private val _onNow = MutableStateFlow<Map<Long, GuideSlot>>(emptyMap())

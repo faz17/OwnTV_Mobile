@@ -89,6 +89,8 @@ Scan to join from your phone:
 - **Sound-only mode** with artwork, volume to 150 % and a sleep timer; it can switch itself on when
   the screen goes off or you leave Wi-Fi, and it remembers your choice per channel.
 - **Catch-up TV**, **rewind live TV** into your provider's archive, and **Go live** again.
+- **Go live** when a live HLS or DASH channel has fallen behind, and a channel's programmes from the
+  player's channel list without leaving the picture.
 - **Multiview** — several live channels at once, with sound on the one you choose.
 - Notification skip buttons follow **Seek step**, including during Google Cast playback.
 - After a call, a film stays paused if you paused it yourself or changed titles.
@@ -102,6 +104,8 @@ Scan to join from your phone:
   continue-watching rows for films and shows.
 - **Live TV, Movies and Series** with categories, sorting, grid or list, and **pinch to resize** the
   posters.
+- **Several playlists** in your own order, and categories of your own that can follow whole provider
+  folders.
 - **TV guide in three shapes** — On now, Grid and Timeline — with day chips, jump-to-now, search and
   a category filter.
 - **Film and show details** with the cast, the trailer, seasons, episode progress and Resume; a show

@@ -428,7 +428,7 @@ fun MobileShell(
     // The playlist pill belongs to the browse places: in full on Live TV, Guide, Movies, Series and Downloads,
     // as the layers icon on Home (its hero needs the width). Settings and More pages leave it out.
     val activePlaylist = playlists.firstOrNull { it.id == activePlaylistId }
-    val activeIndex = playlists.indexOf(activePlaylist)
+    val activeName = activePlaylist?.displayName().orEmpty()
     val clusterPlaylist = if (playlists.isEmpty()) null else when {
         // A title page has Home's layers pill.
         headerRoute == MobileDestination.HOME.route || onTitlePage -> ClusterPlaylist(
@@ -444,11 +444,11 @@ fun MobileShell(
         ) -> ClusterPlaylist(
             label = when {
                 playlists.size == 1 -> playlists.first().displayName()
-                activePlaylist != null -> activePlaylist.displayName()
+                activePlaylist != null -> activeName
                 else -> stringResource(tv.own.owntv.mobile.R.string.content_all_playlists)
             },
             // A playlist's own mark only means something next to the others'.
-            mark = if (activePlaylist != null && playlists.size > 1) PlaylistMark.of(activePlaylist.displayName(), activeIndex) else null,
+            mark = if (activePlaylist != null && playlists.size > 1) PlaylistMark.forSources(playlists) { if (it.id == activePlaylist.id) activeName else it.name }[activePlaylist.id] else null,
             switchable = playlists.size > 1,
             iconOnly = false,
         )

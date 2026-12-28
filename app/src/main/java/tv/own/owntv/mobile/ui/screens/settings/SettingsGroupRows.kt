@@ -554,7 +554,7 @@ private fun contentSections(vm: SettingsViewModel): List<SettingSection> {
                     "tab_METADATA", MobileIcons.Info, stringResource(R.string.settings_tmdb), stringResource(R.string.settings_line_metadata),
                     if (mode == MetadataMode.PROVIDER) stringResource(R.string.common_off) else stringResource(
                         when (tier) {
-                            MetadataConfig.Tier.DEFAULT_WORKER -> R.string.settings_shared
+                            MetadataConfig.Tier.BUILT_IN -> R.string.settings_metadata_built_in
                             MetadataConfig.Tier.OWN_KEY -> R.string.settings_tier_key
                             MetadataConfig.Tier.SELF_HOST -> R.string.settings_tier_self_host
                         },

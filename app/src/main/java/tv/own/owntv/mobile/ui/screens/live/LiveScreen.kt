@@ -1,5 +1,6 @@
 package tv.own.owntv.mobile.ui.screens.live
 
+import tv.own.owntv.mobile.ui.components.LinkFolderSheet
 import tv.own.owntv.mobile.ui.components.peekOrNull
 import tv.own.owntv.mobile.ui.nav.windowHeightDp
 import androidx.compose.foundation.layout.widthIn
@@ -141,6 +142,7 @@ fun LiveScreen(
     var categoryPicker by remember { mutableStateOf(false) }
     var categoryMenuFor by remember { mutableStateOf<LiveCategory?>(null) }
     var restoreFor by remember { mutableStateOf<LiveCategory?>(null) }
+    var linkFor by remember { mutableStateOf<LiveCategory?>(null) }
     var catchupFor by remember { mutableStateOf<ChannelEntity?>(null) }
     var jumpBackOpen by remember { mutableStateOf(false) }
     // Wide: the list on the left, the preview and its programme on the right — the same preview
@@ -424,6 +426,16 @@ fun LiveScreen(
             onDismiss = { categoryMenuFor = null },
             locked = tv.own.owntv.mobile.ui.categorylock.lockMenuState(category.key, category.locked),
             onToggleLock = { lock.toggleLock(category.key) },
+            onLinkFolder = if (category.key is LiveKey.Folder && !category.sealed) ({ linkFor = category }) else null,
+        )
+    }
+    linkFor?.let { category ->
+        LinkFolderSheet(
+            folderName = remember(category) { ProviderTags.parse(category.title.orEmpty()).name },
+            targets = vm.customCategories.collectAsStateWithLifecycle().value,
+            onNewCategory = vm::createCustomCategory,
+            onLink = { id -> (category.key as? LiveKey.Folder)?.let { vm.linkFolder(it, id) } },
+            onDismiss = { linkFor = null },
         )
     }
     catchupFor?.let { channel ->

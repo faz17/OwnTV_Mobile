@@ -1,5 +1,9 @@
 package tv.own.owntv.mobile.ui.player
 
+import tv.own.owntv.mobile.ui.stage.StageIcon
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.size
 import tv.own.owntv.mobile.ui.nav.windowWidthDp
 import tv.own.owntv.mobile.ui.nav.windowHeightDp
 import tv.own.owntv.mobile.ui.stage.stageGlass
@@ -116,6 +120,9 @@ fun PlayerSheetHost(
     programmeEndMs: Long? = null,
     /** The category the channel list shows, for its header; null names it "Channels". */
     channelsTitle: String? = null,
+    /** Set where a channel's programmes may be opened from the channel list: "Watch from start" was chosen
+     *  there. Null (Multiview's picker) leaves the list without them. */
+    onProgrammeFromGuide: (() -> Unit)? = null,
 ) {
     when (sheet) {
         PlayerSheet.VOLUME -> VolumeSheet(player, onDismiss)
@@ -135,7 +142,7 @@ fun PlayerSheetHost(
         PlayerSheet.QUALITY -> QualitySheet(player, onDismiss)
         PlayerSheet.SPEED -> SpeedSheet(player, onDismiss)
         PlayerSheet.INFO -> StreamInfoSheet(player, onDismiss)
-        PlayerSheet.CHANNELS -> ChannelSheet(channelsTitle, channels, onTuneToNumber, onPickChannel, onDismiss)
+        PlayerSheet.CHANNELS -> ChannelSheet(channelsTitle, channels, onTuneToNumber, onPickChannel, onProgrammeFromGuide, onDismiss)
         PlayerSheet.CATCHUP -> catchup?.let { CatchupSheet(it, onDismiss) } ?: onDismiss()
         PlayerSheet.SLEEP_TIMER -> SleepTimerSheet(programmeEndMs = programmeEndMs, onDismiss = onDismiss)
     }
@@ -465,6 +472,7 @@ private fun ChannelSheet(
     channels: List<ChannelEntity>,
     onTuneToNumber: (suspend (Int) -> DirectTune)?,
     onPick: (ChannelEntity) -> Unit,
+    onProgrammeFromGuide: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     // The category · count · Live TV, "Now playing · 256 · name", then Live TV's
@@ -487,7 +495,12 @@ private fun ChannelSheet(
     val nowMs by rememberClockTick()
     val sep = stringResource(R.string.content_epg_bits_separator)
     val heading = title?.let { ProviderTags.parse(it).name } ?: stringResource(R.string.content_channel_overlay_title)
-    val body: @Composable (Boolean) -> Unit = { side -> ChannelSheetBody(heading, channels, playing, now, nowMs, sep, side, onTuneToNumber, onPick, onDismiss) }
+    // A channel's programmes open over this list. The list's place is held here, because a sheet opened over a
+    // sheet takes the lower one's content off the screen.
+    var guideFor by remember { mutableStateOf<ChannelEntity?>(null) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val onGuide: ((ChannelEntity) -> Unit)? = if (onProgrammeFromGuide != null) { { guideFor = it } } else null
+    val body: @Composable (Boolean) -> Unit = { side -> ChannelSheetBody(heading, channels, playing, now, nowMs, sep, side, listState, onTuneToNumber, onPick, onGuide, onDismiss) }
     // Held sideways: a glass panel down the left of the picture, over a wash from that side, instead of
     // a sheet that would cover the whole short screen.
     if (windowWidthDp() > windowHeightDp()) {
@@ -512,9 +525,17 @@ private fun ChannelSheet(
                     .padding(horizontal = 8.dp, vertical = 12.dp),
             ) { body(true) }
         }
-        return
+    } else {
+        MobileBottomSheet(onDismissRequest = onDismiss, title = heading) { body(false) }
     }
-    MobileBottomSheet(onDismissRequest = onDismiss, title = heading) { body(false) }
+    guideFor?.let { ch ->
+        tv.own.owntv.mobile.ui.screens.guide.ChannelDaySheet(
+            channel = ch,
+            onWatch = { onPick(ch); onDismiss() },
+            onWatchFromStart = { onProgrammeFromGuide?.invoke() },
+            onDismiss = { guideFor = null },
+        )
+    }
 }
 
 @Composable
@@ -526,8 +547,11 @@ private fun ChannelSheetBody(
     nowMs: Long,
     sep: String,
     side: Boolean,
+    listState: androidx.compose.foundation.lazy.LazyListState,
     onTuneToNumber: (suspend (Int) -> DirectTune)?,
     onPick: (ChannelEntity) -> Unit,
+    /** Opens a channel's programmes: its row held, or the guide button at the row's end. Null leaves both out. */
+    onGuide: ((ChannelEntity) -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     run {
@@ -543,24 +567,41 @@ private fun ChannelSheetBody(
             },
         )
         if (onTuneToNumber != null) DirectTuneField(onTuneToNumber, onDismiss)
-        LazyColumn(if (side) Modifier.fillMaxHeight() else Modifier.heightIn(max = sheetListHeight())) {
+        LazyColumn(state = listState, modifier = if (side) Modifier.fillMaxHeight() else Modifier.heightIn(max = sheetListHeight())) {
             items(channels, key = { it.id }) { channel ->
                 val current = channel.id == playing?.id
-                Box(if (current) Modifier.stageSelectedBar() else Modifier) {
-                    LiveChannelRow(
-                        channel = channel,
-                        showNumber = true,
-                        now = now[channel.id],
-                        nowMs = nowMs,
-                        mark = null,
-                        isFavorite = false,
-                        onClick = { onPick(channel); onDismiss() },
-                        onLongClick = {},
-                    )
+                Row(if (current) Modifier.stageSelectedBar() else Modifier, verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        LiveChannelRow(
+                            channel = channel,
+                            showNumber = true,
+                            now = now[channel.id],
+                            nowMs = nowMs,
+                            mark = null,
+                            isFavorite = false,
+                            onClick = { onPick(channel); onDismiss() },
+                            onLongClick = { onGuide?.invoke(channel) },
+                        )
+                    }
+                    if (onGuide != null) GuideButton { onGuide(channel) }
                 }
             }
         }
     }
+}
+
+/** The guide glyph at a channel row's end, with a full-size touch target. */
+@Composable
+private fun GuideButton(onClick: () -> Unit) {
+    val name = stringResource(R.string.settings_player_ok_guide)
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .clickable(onClickLabel = name, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .semantics { contentDescription = name },
+        contentAlignment = Alignment.Center,
+    ) { StageIcon(MobileIcons.Guide, 18.dp, LocalStagePalette.current.muted) }
 }
 
 @Composable

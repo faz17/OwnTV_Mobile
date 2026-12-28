@@ -168,7 +168,7 @@ fun ChannelMenu(
                 add(SheetAction("move", stringResource(R.string.content_move), MobileIcons.Move, group = organise) { dialog = ChannelDialog.MOVE })
                 add(SheetAction("move_to_category", stringResource(R.string.content_move_to_category), MobileIcons.Folder, group = organise) { dialog = ChannelDialog.MOVE_TO_CATEGORY })
             }
-            if (selected is LiveKey.Custom) {
+            if (selected is LiveKey.Custom && vm.canRemoveFromCategory(channel, selected)) {
                 add(SheetAction("remove_from_category", stringResource(R.string.content_remove_from_category), MobileIcons.Close, group = organise) { vm.removeFromCustomCategory(channel, selected) })
             }
         }

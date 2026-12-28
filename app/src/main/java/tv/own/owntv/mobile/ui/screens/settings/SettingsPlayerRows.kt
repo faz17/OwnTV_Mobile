@@ -726,10 +726,11 @@ fun PerPlaylistPage(leaf: SettingsLeaf, modifier: Modifier = Modifier, vm: Setti
     var customFor by remember { mutableStateOf<Long?>(null) }
     var lowWarning by remember { mutableStateOf<(() -> Unit)?>(null) }
 
+    val marks = remember(sources) { tv.own.owntv.core.ui.stage.PlaylistMark.forSources(sources) }
     SettingsStagePage(modifier) {
-        sources.forEachIndexed { index, src ->
+        sources.forEach { src ->
             item(key = src.id) {
-                StageSettingRowFor(src, index, sourceValue(leaf, src, follow)) { editing = src.id }
+                StageSettingRowFor(src, marks.getValue(src.id), sourceValue(leaf, src, follow)) { editing = src.id }
             }
         }
     }
@@ -829,10 +830,10 @@ fun PerPlaylistPage(leaf: SettingsLeaf, modifier: Modifier = Modifier, vm: Setti
 
 /** A playlist row of a per-playlist page: its mark, its name, its value with ▾. */
 @Composable
-private fun StageSettingRowFor(src: SourceEntity, index: Int, value: String, onClick: () -> Unit) {
+private fun StageSettingRowFor(src: SourceEntity, mark: tv.own.owntv.core.ui.stage.PlaylistMark, value: String, onClick: () -> Unit) {
     tv.own.owntv.mobile.ui.stage.StageSettingRow(
         title = src.name,
-        leading = { StagePlaylistMark(tv.own.owntv.core.ui.stage.PlaylistMark.of(src.name, index)) },
+        leading = { StagePlaylistMark(mark) },
         onClick = onClick,
     ) { tv.own.owntv.mobile.ui.stage.StageRowValue(value, tv.own.owntv.mobile.ui.stage.StageChevron.DOWN) }
 }

@@ -141,7 +141,7 @@ fun CustomizeItemsPane(
                 null
             },
             onMoveTo = { menuFor = null; movingTo = row },
-            onRemoveFromCategory = if (catInfo?.isCustom == true) ({ menuFor = null; vm.removeFromCategory(row) }) else null,
+            onRemoveFromCategory = if (catInfo?.isCustom == true && !row.fromLinkedFolder) ({ menuFor = null; vm.removeFromCategory(row) }) else null,
         )
     }
 

@@ -125,7 +125,7 @@ fun PlayerControls(
      */
     onToggleLiveEngine: (() -> Unit)? = null,
     onBack: () -> Unit,
-    onGoLive: () -> Unit,
+    goLive: PlayerGoLive,
     onScrubLive: (deltaSec: Int) -> Unit,
     /** The saved copy's holes, for the live bar. */
     liveGaps: () -> List<LongRange> = { emptyList() },
@@ -241,9 +241,12 @@ fun PlayerControls(
                     .padding(horizontal = MobileDimens.GapSmall, vertical = MobileDimens.GapTiny),
             ) {
                 PlayerDock(Modifier.keepsTouches(onDockTap)) {
+                    // Here, inside the visible controls: the delay is asked for only while it can be seen.
+                    val behindLiveMs = collectBehindLive(goLive.takeIf { isLive })
                     if (isLive) {
                         LiveBar(
                             offsetSec = offsetSec,
+                            behindLiveMs = behindLiveMs,
                             archiveWindowSec = archiveWindowSec,
                             programmes = timelineProgrammes,
                             onScrubLive = onScrubLive,
@@ -257,7 +260,7 @@ fun PlayerControls(
                         player = player,
                         engine = engine,
                         isLive = isLive,
-                        goLive = if (isLive && behindLive) onGoLive else null,
+                        goLive = if (isLive) goLiveAction(goLive, offsetSec, behindLiveMs) else null,
                         onOpenSheet = onOpenSheet,
                         onMini = onMini,
                         audioOnly = audioOnly,
@@ -563,6 +566,7 @@ private fun SeekBar(player: OwnTVPlayer, gestureDeltaMs: Long?) {
 @Composable
 private fun LiveBar(
     offsetSec: State<Int?>,
+    behindLiveMs: State<Long?>,
     archiveWindowSec: Int,
     programmes: List<LiveProgramme>,
     onScrubLive: (Int) -> Unit,
@@ -591,7 +595,7 @@ private fun LiveBar(
         } else {
             Spacer(Modifier.weight(1f))
         }
-        LiveStateBadge(offset)
+        LiveDelayBadge(offset, behindLiveMs)
     }
 }
 

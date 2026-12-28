@@ -34,9 +34,11 @@ import tv.own.owntv.core.database.entity.TrendingSnapshotEntity
 import tv.own.owntv.core.database.entity.nameKeyOf
 import tv.own.owntv.core.metadata.MetadataBudget
 import tv.own.owntv.core.metadata.MetadataBudgetStatus
+import tv.own.owntv.core.metadata.TmdbRoutes
 import tv.own.owntv.core.metadata.MetadataConfig
 import tv.own.owntv.core.metadata.MetadataProvider
 import tv.own.owntv.core.metadata.profileAllowsAdultMetadata
+import tv.own.owntv.core.model.HomeRow
 import tv.own.owntv.core.model.MediaType
 import tv.own.owntv.core.model.SourceType
 import tv.own.owntv.core.parser.XtreamClient
@@ -87,6 +89,7 @@ class SettingsViewModel(
     private val playbackPrefs: PlaybackPrefsStore,
     private val metadataProvider: MetadataProvider,
     private val metadataBudget: MetadataBudget,
+    private val tmdbRoutes: TmdbRoutes,
     private val xtreamClient: XtreamClient,
     private val stalkerClient: StalkerClient,
     private val stalkerAuth: StalkerAuthManager,
@@ -108,6 +111,17 @@ class SettingsViewModel(
         viewModelScope.launch { settings.block() }
     }
 
+    fun setHomeRowShown(profileId: Long, row: HomeRow, shown: Boolean) {
+        if (profileId < 0) return
+        viewModelScope.launch {
+            settings.updateHomeConfig(profileId) { it.copy(hidden = if (shown) it.hidden - row else it.hidden + row) }
+            // A TMDB row has nothing to show until its list was matched with the playlists once.
+            if (shown && row in HomeRow.tmdbLists) {
+                sourceDao.sourceIdsForProfile(profileId).forEach { catalogSync.enqueueTmdbLists(it) }
+            }
+        }
+    }
+
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val sources: StateFlow<List<SourceEntity>> = settings.activeProfileId
         .flatMapLatest { profileId ->
@@ -117,6 +131,11 @@ class SettingsViewModel(
 
     val profiles: StateFlow<List<ProfileEntity>> = profileDao.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Moves a playlist one place in its group; every list that shows or merges playlists follows. */
+    fun movePlaylist(source: SourceEntity, up: Boolean) {
+        viewModelScope.launch { sourceRepository.move(settings.activeProfileId.first(), source.id, up) }
+    }
 
     fun syncState(sourceId: Long): Flow<CatalogSyncState> = catalogSync.observeSync(sourceId)
 
@@ -520,13 +539,16 @@ class SettingsViewModel(
 
     val metadataTier: StateFlow<MetadataConfig.Tier> = settings.metadataConfigFlow
         .map { it.tier }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MetadataConfig.Tier.DEFAULT_WORKER)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MetadataConfig.Tier.BUILT_IN)
 
     /**
      * What is left of this install's allowance. Only meaningful on the shared default Worker — an own
      * key or a self-hosted server is the user's own resource and is never metered, so the page hides
      * this on those two rather than showing a limit that does not exist.
      */
+    /** The built-in service is on the shared Worker right now, the one route with an allowance. */
+    val metadataOnWorker: StateFlow<Boolean> = tmdbRoutes.onWorker
+
     private val _metadataBudgetStatus = MutableStateFlow<MetadataBudgetStatus?>(null)
     val metadataBudgetStatus: StateFlow<MetadataBudgetStatus?> = _metadataBudgetStatus.asStateFlow()
 

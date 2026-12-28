@@ -141,7 +141,9 @@ it to unlock. Back only shows it too. The volume keys and the next-episode card 
   Sports → My teams**: the next match (Match page, Remind me), the last five, the table place (tap it
   for the table), then **Fixtures · Results** by month, cups included, with W / D / L.
 - **A match** — the league name at the top opens that league in Leagues; score, venue, and the tabs **Watch live · Timeline · Stats · Line-ups · Table · Form ·
-  Broadcasts**. In **Watch live**, **Find channels** lists the channels in your guide that show it, from
+  Broadcasts**. In **Watch live**, if the last channel you watched for this competition is still
+  available, **Watch on &lt;channel&gt;** appears before **Find channels**.
+  **Find channels** lists the channels in your guide that show it, from
   30 minutes before kick-off, then the channels that usually show the competition — named after it by
   any name it goes by ("Sky Sport F1", "EPL 3", "DAZN LaLiga"), never a look-alike such as Formula E.
   **Filter channels** narrows them by language, country, picture and playlist; **Show "likely"
@@ -292,6 +294,10 @@ The backup stores locations and account details. Media files stay in their folde
 Show them all merged, or narrow the whole app to one. Rows carry the provider's name when more than
 one is loaded.
 
+**Order:** Settings → Sources & guide → **Playlists** → tap a playlist → **Move up** / **Move down**. Every
+list that shows several playlists follows this order, the TV Guide, search and favourites included. A
+playlist keeps the colour of its mark when you move it. Jellyfin servers have an order of their own.
+
 ### 📡 Stalker portals
 Behave like any other playlist once added. A portal that asks for a login on top of the MAC takes it
 in **Username** and **Password** under the MAC. If the portal refuses the login, re-check the MAC **and
@@ -327,6 +333,11 @@ list at all. The
 last category is remembered per profile (only the ones you pick); **TV Guide follows Live TV** makes the
 TV Guide open on it and share it. A channel tapped in **Search** opens Live TV on that channel's own
 category, scrolled to it.
+**Linked folders:** a category of your own can follow whole provider folders, and what the provider adds
+later shows up by itself. Hold a folder → **Add to a category of mine**, or in Customize use **Linked
+folders** on your category and tick the folders. This works for films and series too. A followed folder may
+be hidden; a locked one stays locked. A single item of a followed folder can't be taken out of the
+category by itself. The links are kept in backups.
 **Long-press a category** to hide or move it, or **Restore to playlist default** — hidden channels
 come back, moved ones return and the order resets; it tells you what will change first.
 
@@ -521,8 +532,10 @@ TMDB details · Trailer · Check TheIntroDB · Play in another app.
 Posters, plots, cast and trailers. **Metadata source** picks provider-only, provider + TMDB, or TMDB
 only; **Language** sets the language of plots and artwork, separately from the app's own language.
 
-**Your own key** removes the shared allowance — the page shows what is left of it and has a **Test
-connection** so you can prove a key or a self-hosted server works.
+OwnTV asks TMDB directly. If your network can’t reach TMDB, OwnTV uses its relay.
+Only requests through the relay count towards your daily allowance.
+
+You can still use your own key or server. Tap **Test connection** to check it.
 
 ---
 
@@ -648,6 +661,9 @@ covers online** in **Settings → Content & metadata**.
 ### Downloads
 
 **Where:** More → **Downloads**
+Open a recording’s menu to see the programme’s description, category, episode,
+year, rating and length when available.
+
 Three tabs — **Recordings** (opens first), **Movies**, **Series** — with a free-space bar, a
 measured transfer rate, and pause · resume · retry · delete per item. Downloads keep running when you
 leave the app. A download adds connections, up to eight, while each makes it faster, never more than
@@ -676,6 +692,9 @@ refuses to start a stream on mobile data.
 
 ## 🎛️ The player
 
+mpv lists teletext subtitles by language, one entry per language. **SDH** marks subtitles for the
+hard of hearing. ExoPlayer can’t show teletext subtitles. Switch the channel to mpv to see them.
+
 Every gesture above also has a button on the control bar:
 
 | Button | What |
@@ -694,7 +713,7 @@ Every gesture above also has a button on the control bar:
 | **Sources** | Live: the same channel in another quality, category or playlist, the one playing ticked; tap one to switch. Locked and hidden channels are left out |
 | **Previous channel** | Back to the channel you watched before; tap again to flip back. Headphone "previous" does the same on live |
 | **⇄** | Swap the player engine |
-| **Channels** | The channel list, categories first |
+| **Channels** | The channel list, categories first. Hold a channel, or tap its guide icon, for its programmes without leaving the picture |
 | **Mini player** | Shrink and keep browsing |
 | **Sound only** | Drop the picture, keep the sound |
 | **Record · Multiview** | Once enabled in Settings |
@@ -706,6 +725,10 @@ Every gesture above also has a button on the control bar:
 **Pause works while a channel or film is still loading**: it then stays paused until you press Play. **Retry** on
 the error screen tunes a live channel again from the start, with every engine your settings
 allow; after a failed rewind it goes on from the moment you had reached.
+
+**Behind live.** Without **Pause and rewind live TV**, after a pause or a stall the live badge can read
+**12s behind live**, and **Go live** brings you back. It works on HLS and DASH channels. A plain TS channel
+on ExoPlayer shows nothing, because there is no way to know how far behind it is.
 
 **Turning the picture.** With the phone's auto-rotate on, the player turns sideways and follows the phone. With auto-rotate off, every video opens the way the app is shown (upright on a phone, sideways on a tablet) and the app returns that way when you leave it. Hold the phone the other way for a moment and a **rotate** button appears in the bottom-left corner for a few seconds; tap it to turn the picture, and again later to turn it back.
 
@@ -846,7 +869,7 @@ Six font families for the interface and for popups, and interface zoom. Text siz
 **Where:** Settings → Content & metadata → **Customize categories & items**
 Hide, rename, reorder and regroup categories and items, with **bulk rename** (rules, automatic
 cleanup, a review step and restore-originals — for category names too, from the categories page),
-**custom categories**, span selection, and the **category lock PIN** (**⋯ → Set category lock PIN**;
+**custom categories** (with **Linked folders**, see Live TV → Categories), span selection, and the **category lock PIN** (**⋯ → Set category lock PIN**;
 **Change** and **Remove** ask for the current one first). It is the PIN locked categories ask for, and
 nothing else: it does not open Settings.
 
@@ -863,6 +886,10 @@ removing the category lock PIN unlocks every category. 5 wrong PINs → a 30 s w
 Reorder or hide Home rows — including **Favourite movies** and **Favourite series**, which open the
 film or show — switch channel rows between cards and *On now*, and choose whether Now
 Trending is the detailed hero or a plain poster row.
+
+**Popular**, **Top rated** and **New in cinemas and on TV** show only films and series from your
+playlists. They’re off until you switch them on in **Settings → Layout → Home screen** and update only when OwnTV
+can reach TMDB directly.
 
 ---
 
@@ -951,5 +978,5 @@ needs only the backup password. A locked profile stays locked after a restore.
 - **Swipe down** in the player keeps the stream; **Back** stops it. That is the whole difference.
 - Turn the phone **sideways** on a channel screen to go full screen without reaching for a button.
 - **Pin your own Quick toggles** — long-press any switch in Settings.
-- A **free personal TMDB key** removes the shared metadata limit.
+- Use **Test connection** to check your own TMDB key or server.
 - If you also use the television, **Local sync** saves setting everything up twice.

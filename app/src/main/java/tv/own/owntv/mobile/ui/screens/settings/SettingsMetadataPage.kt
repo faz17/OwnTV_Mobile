@@ -53,9 +53,10 @@ fun SettingsMetadataPage(
     val context = LocalContext.current
     val tier by vm.metadataTier.collectAsStateWithLifecycle()
     val budget by vm.metadataBudgetStatus.collectAsStateWithLifecycle()
+    val onWorker by vm.metadataOnWorker.collectAsStateWithLifecycle()
     val testState by vm.metadataTest.collectAsStateWithLifecycle()
-    LaunchedEffect(tier) {
-        if (tier == MetadataConfig.Tier.DEFAULT_WORKER) vm.refreshMetadataBudget()
+    LaunchedEffect(tier, onWorker) {
+        if (tier == MetadataConfig.Tier.BUILT_IN && onWorker) vm.refreshMetadataBudget()
     }
 
     var modeSheet by remember { mutableStateOf(false) }
@@ -110,17 +111,17 @@ fun SettingsMetadataPage(
                 StageSettingRow(
                     title = stringResource(R.string.settings_metadata_active_source),
                     subtitle = when (tier) {
-                        MetadataConfig.Tier.DEFAULT_WORKER ->
-                            stringResource(R.string.settings_metadata_shared_worker_description)
+                        MetadataConfig.Tier.BUILT_IN ->
+                            stringResource(if (onWorker) R.string.settings_metadata_worker_description else R.string.settings_metadata_direct_description)
                         MetadataConfig.Tier.OWN_KEY -> maskSecret(storedKey)
                         MetadataConfig.Tier.SELF_HOST -> storedUrl
                     },
                 ) { StageRowValue(stringResource(tier.labelRes()), StageChevron.NONE) }
             }
 
-            // The allowance only exists on the shared service. An own key or a self-hosted server is
-            // the user's own resource and is never metered, so showing a limit there would be a lie.
-            if (tier == MetadataConfig.Tier.DEFAULT_WORKER) {
+            // The allowance only exists on the shared Worker, which is used while TMDB cannot be reached.
+            // TMDB itself, an own key and a self-hosted server have none, so a limit there would be a lie.
+            if (tier == MetadataConfig.Tier.BUILT_IN && onWorker) {
                 budget?.let { b ->
                     val resetTime = DateFormat.getTimeFormat(context).format(Date(b.resetAtMs))
                     settingsSection(R.string.settings_metadata_allowance) {
@@ -284,7 +285,7 @@ private fun maskSecret(secret: String): String {
 }
 
 private fun MetadataConfig.Tier.labelRes() = when (this) {
-    MetadataConfig.Tier.DEFAULT_WORKER -> R.string.settings_tier_default
+    MetadataConfig.Tier.BUILT_IN -> R.string.settings_tier_default
     MetadataConfig.Tier.OWN_KEY -> R.string.settings_tier_key
     MetadataConfig.Tier.SELF_HOST -> R.string.settings_tier_self_host
 }

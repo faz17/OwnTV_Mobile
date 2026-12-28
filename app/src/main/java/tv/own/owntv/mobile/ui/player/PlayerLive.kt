@@ -1,5 +1,9 @@
 package tv.own.owntv.mobile.ui.player
 
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.Flow
+import androidx.compose.runtime.key
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -439,4 +443,60 @@ internal fun GoLivePill(enabled: Boolean, onClick: () -> Unit, modifier: Modifie
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/**
+ * What the controls need to say how far a live channel is behind and to bring it back: [behindLiveMs] is the
+ * player's own measured delay (null = at the live edge, or unknown), [leaveRewind] ends a rewind into the
+ * archive or the saved copy, [jump] moves the playing stream to its live edge.
+ */
+class PlayerGoLive(
+    val behindLiveMs: Flow<Long?>,
+    val leaveRewind: () -> Unit,
+    val jump: () -> Unit,
+)
+
+/** The measured delay, asked for only while this is composed. */
+@Composable
+internal fun collectBehindLive(goLive: PlayerGoLive?): State<Long?> = key(goLive) {
+    (goLive?.behindLiveMs ?: emptyFlow()).collectAsStateWithLifecycle(null)
+}
+
+/** What "Go live" does now, or null while the picture is live: it leaves a rewind, else it moves a stream that
+ *  fell behind. Only that choice is read here, so the counting seconds do not redraw the tools. */
+@Composable
+internal fun goLiveAction(goLive: PlayerGoLive, offsetSec: State<Int?>, behindLiveMs: State<Long?>): (() -> Unit)? {
+    val rewound by remember(offsetSec) { derivedStateOf { (offsetSec.value ?: 0) > 1 } }
+    val behind by remember(offsetSec, behindLiveMs) { derivedStateOf { offsetSec.value == null && behindLiveMs.value != null } }
+    return when {
+        rewound -> goLive.leaveRewind
+        behind -> goLive.jump
+        else -> null
+    }
+}
+
+/** The state at the end of the live bar: the rewind's own counter while rewound, "12s behind live" when the
+ *  stream itself fell behind, else LIVE. Never two of them. */
+@Composable
+internal fun LiveDelayBadge(rewindOffsetSec: Int?, behindLiveMs: State<Long?>) {
+    val behind = behindLiveMs.value
+    if (rewindOffsetSec != null || behind == null) {
+        LiveStateBadge(rewindOffsetSec)
+        return
+    }
+    val sec = (behind / 1000).toInt()
+    Text(
+        stringResource(
+            R.string.player_behind_live,
+            if (sec < 60) stringResource(R.string.settings_live_buffer_seconds, sec) else formatTimestamp(behind),
+        ),
+        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+        color = Color.White,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .background(BehindAmber.copy(alpha = 0.85f), RoundedCornerShape(7.dp))
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+    )
 }

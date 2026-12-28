@@ -68,6 +68,7 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import tv.own.owntv.core.database.entity.ChannelEntity
 import tv.own.owntv.core.database.entity.EpgProgrammeEntity
+import tv.own.owntv.core.parser.EpgDetails
 import tv.own.owntv.core.epg.displayLogoUrl
 import tv.own.owntv.core.categorylock.SealedCategoryAction
 import tv.own.owntv.core.live.LiveKey
@@ -75,6 +76,7 @@ import tv.own.owntv.core.live.ProviderTags
 import tv.own.owntv.core.model.RecordingStatus
 import tv.own.owntv.core.settings.SettingsRepository
 import tv.own.owntv.mobile.R
+import tv.own.owntv.mobile.ui.components.LinkFolderSheet
 import tv.own.owntv.mobile.ui.components.ChannelLogoImage
 import tv.own.owntv.mobile.ui.components.MobileBottomSheet
 import tv.own.owntv.mobile.ui.components.MobileIcons
@@ -187,6 +189,7 @@ fun GuideScreen(
     var categoryMenuFor by remember { mutableStateOf<LiveCategory?>(null) }
     val lock = tv.own.owntv.mobile.ui.categorylock.rememberCategoryLock(tv.own.owntv.core.model.MediaType.LIVE)
     var restoreFor by remember { mutableStateOf<LiveCategory?>(null) }
+    var linkFor by remember { mutableStateOf<LiveCategory?>(null) }
     var dayOpen by remember { mutableStateOf(false) }
     var orderOpen by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(query.isNotEmpty()) }
@@ -442,6 +445,16 @@ fun GuideScreen(
             onDismiss = { categoryMenuFor = null },
             locked = tv.own.owntv.mobile.ui.categorylock.lockMenuState(category.key, category.locked),
             onToggleLock = { lock.toggleLock(category.key) },
+            onLinkFolder = if (category.key is LiveKey.Folder && !category.sealed) ({ linkFor = category }) else null,
+        )
+    }
+    linkFor?.let { category ->
+        LinkFolderSheet(
+            folderName = remember(category) { ProviderTags.parse(category.title.orEmpty()).name },
+            targets = live.customCategories.collectAsStateWithLifecycle().value,
+            onNewCategory = live::createCustomCategory,
+            onLink = { id -> (category.key as? LiveKey.Folder)?.let { live.linkFolder(it, id) } },
+            onDismiss = { linkFor = null },
         )
     }
     restoreFor?.let { category ->
@@ -604,7 +617,7 @@ internal fun LiveGuideGrid(
 
 /** "Today", "Tomorrow", "Yesterday", else "Wed 14 Oct" in the locale's own order. */
 @Composable
-private fun dayLabel(offset: Int): String {
+internal fun dayLabel(offset: Int): String {
     val locale = LocalConfiguration.current.locales[0]
     return when (offset) {
         0 -> stringResource(R.string.content_epg_today)
@@ -724,7 +737,7 @@ private fun GuideTopBlock(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
             )
-            programmeDetailsLine(full)?.let {
+            programmeDetailsLine(full.details)?.let {
                 Text(it, style = stageText(11f, 500), color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -827,9 +840,8 @@ internal fun programmeEyebrow(p: EpgProgrammeEntity, now: Long, channelName: Str
 
 /** "Animation · Family · 2023 · FSK 0" — only what the feed provides (the length is in the eyebrow). */
 @Composable
-private fun programmeDetailsLine(p: EpgProgrammeEntity): String? {
-    val d = p.details
-    return (d.categoryList + listOfNotNull(d.episode, d.year?.let(::formatYear), d.rating))
+internal fun programmeDetailsLine(d: EpgDetails, length: String? = null): String? {
+    return (d.categoryList + listOfNotNull(d.episode, d.year?.let(::formatYear), d.rating, length))
         .takeIf { it.isNotEmpty() }?.joinToString(stringResource(R.string.content_epg_bits_separator))
 }
 

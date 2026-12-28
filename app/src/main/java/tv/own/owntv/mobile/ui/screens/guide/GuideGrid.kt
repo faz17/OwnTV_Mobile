@@ -460,22 +460,29 @@ internal fun GuideTimeline(
         }
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 6.dp)) {
             items(rows.orEmpty(), key = { it.id }) { p ->
-                val onNow = p.startMs <= nowMs && nowMs < p.stopMs
-                StageRow(onClick = { onOpen(channel, p) }, onLongClick = { onOpen(channel, p) }, current = onNow, minHeight = 56.dp) {
-                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                        Text(p.title, style = stageText(14.5f, 700), color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            stringResource(R.string.content_live_time_range_plain, times.format(Date(p.startMs)), times.format(Date(p.stopMs))),
-                            style = stageText(12f, 400),
-                            color = if (onNow) palette.body else palette.muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (channel.catchup && p.startMs <= nowMs) StageIcon(MobileIcons.Catchup, 14.dp, palette.dim)
-                }
+                ProgrammeDayRow(channel, p, nowMs, times) { onOpen(channel, p) }
             }
         }
+    }
+}
+
+/** One programme of a channel's day: the title, its times, ↺ where the archive has it; the one on now in the fx look. */
+@Composable
+internal fun ProgrammeDayRow(channel: ChannelEntity, p: EpgProgrammeEntity, nowMs: Long, times: java.text.DateFormat, onOpen: () -> Unit) {
+    val palette = LocalStagePalette.current
+    val onNow = p.startMs <= nowMs && nowMs < p.stopMs
+    StageRow(onClick = onOpen, onLongClick = onOpen, current = onNow, minHeight = 56.dp) {
+        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            Text(p.title, style = stageText(14.5f, 700), color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(R.string.content_live_time_range_plain, times.format(Date(p.startMs)), times.format(Date(p.stopMs))),
+                style = stageText(12f, 400),
+                color = if (onNow) palette.body else palette.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (channel.catchup && p.startMs <= nowMs) StageIcon(MobileIcons.Catchup, 14.dp, palette.dim)
     }
 }
 

@@ -94,7 +94,7 @@ fun SettingsHomePage(
                     else stringResource(row.descriptionRes()),
                     checked = row !in home.hidden,
                     onCheckedChange = { show ->
-                        editHome { it.copy(hidden = if (show) it.hidden - row else it.hidden + row) }
+                        vm.setHomeRowShown(profileId, row, show)
                     },
                     canMoveUp = index > 0,
                     canMoveDown = index < order.lastIndex,
@@ -167,7 +167,7 @@ private fun ReorderableSwitchRow(
     }
 }
 
-private fun HomeRow.titleRes() = when (this) {
+internal fun HomeRow.titleRes() = when (this) {
     HomeRow.TRENDING -> R.string.home_row_now_trending
     HomeRow.HERO -> R.string.settings_keep_watching
     HomeRow.LIVE_SPORTS -> R.string.sports_home_row
@@ -177,6 +177,9 @@ private fun HomeRow.titleRes() = when (this) {
     HomeRow.FAVORITE_SERIES -> R.string.home_row_favorite_series
     HomeRow.CONTINUE_MOVIES -> R.string.home_row_continue_movies
     HomeRow.CONTINUE_SERIES -> R.string.home_row_continue_series
+    HomeRow.TMDB_POPULAR -> R.string.home_row_popular
+    HomeRow.TMDB_TOP_RATED -> R.string.home_row_top_rated
+    HomeRow.TMDB_NEW -> R.string.home_row_new
 }
 
 private fun HomeRow.descriptionRes() = when (this) {
@@ -189,6 +192,9 @@ private fun HomeRow.descriptionRes() = when (this) {
     HomeRow.FAVORITE_SERIES -> R.string.home_row_favorite_series_description
     HomeRow.CONTINUE_MOVIES -> R.string.home_row_continue_movies_description
     HomeRow.CONTINUE_SERIES -> R.string.home_row_continue_series_description
+    HomeRow.TMDB_POPULAR -> R.string.home_row_popular_description
+    HomeRow.TMDB_TOP_RATED -> R.string.home_row_top_rated_description
+    HomeRow.TMDB_NEW -> R.string.home_row_new_description
 }
 
 /** Which of the two channel rows this is, and the shape it is currently drawn in. */

@@ -37,6 +37,7 @@ val settingsModule = module {
             playbackPrefs = get(),
             metadataProvider = get(),
             metadataBudget = get(),
+            tmdbRoutes = get(),
             xtreamClient = get(),
             stalkerClient = get(),
             stalkerAuth = get(),

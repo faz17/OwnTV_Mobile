@@ -14,6 +14,16 @@
 - **A sideways swipe in movies, episodes and catch-up can be switched off** `ahXN00/OwnTV_Core@7eee1cf9`
 - **Settings: reset saved track choices, free frame timing, and no switch that does nothing** `77222d4e`
 - **Saved audio and subtitle choices can be counted and reset** `ahXN00/OwnTV_Core@f91ce3d9`
+- **Sports: a match page offers "Watch on <channel>" first** `b3942ee2` `ahXN00/OwnTV_Core@719f4d47`
+- **Recordings show the details of their programme** `f139a85e` `ahXN00/OwnTV_Core@71253840`
+- **Film and series details come straight from TMDB, no longer through OwnTV's server** `ahXN00/OwnTV_Core@96a90155`
+- **Settings show whether TMDB is asked directly, and a daily limit only when there is one** `c3700ba4`
+- **Home rows for TMDB's popular, top rated and new titles** `12e6d60d` `ahXN00/OwnTV_Core@0d2596f1`
+- **Teletext subtitles are named in the subtitle list** `8d21c5bb` `ahXN00/OwnTV_Core@51142653`
+- **The player says how far a live channel is behind and offers "Go live"** `3eef3420` `ahXN00/OwnTV_Core@07daad19`
+- **A channel's programmes open from the channel list in the player** `c4f63b90`
+- **Playlists can be moved up and down** `04534154` `ahXN00/OwnTV_Core@31f86fe9`
+- **A category of your own can follow whole provider folders** `4d9f8f0f` `ahXN00/OwnTV_Core@31f86fe9`
 
 ### 🐛 Fixes
 - **A swipe seeks at most three minutes and leaves the screen edges to Android** `611d91c2`
@@ -71,6 +81,9 @@
 - **A radio channel opened from the muted preview plays at once** `ahXN00/OwnTV_Core@64b7554c`
 - **Sound only stays on when a channel moves to the other engine by itself** `ahXN00/OwnTV_Core@f671e42d`
 - **mpv, films and engine switches: surface, speed, pause and place stay right; playlist links, RTSP and Dolby Vision 7 play** `ahXN00/OwnTV_Core@fba2f47d`
+- **A rewind after a break in the stream shows how far behind live it really is** `ahXN00/OwnTV_Core@09f657b5`
+- **A recording to a Windows share survives a short loss of the network** `ahXN00/OwnTV_Core@da282dd9`
+- **Long menus of playlists and own categories scroll in landscape** `d2d43a4f`
 
 **Closed:** issues #88, #89
 

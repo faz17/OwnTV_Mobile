@@ -880,7 +880,7 @@ fun PlayerScreen(
                 isLive && (atLiveEdge || hasLocalCopy) && channel?.drmConfig == null
             },
             onBack = stopAndExit,
-            onGoLive = tuner::goToLive,
+            goLive = tuner.goLive,
             onScrubLive = tuner::scrubLive,
             onSkipLive = tuner::skipLive.takeIf { archiveWindowSec > 0 },
             liveGaps = tuner::timeshiftGaps,
@@ -1266,6 +1266,8 @@ fun PlayerScreen(
             // the numbers at all.
             onTuneToNumber = if (showChannelNumbers) tuner::tuneByNumber else null,
             catchup = catchup,
+            // "Watch from start" there closes the list too, categories included: the programme takes the picture.
+            onProgrammeFromGuide = { sheet = null },
             programmeEndMs = if (channel != null) nowNext?.now?.stopMs else null,
             // Back out of a channel list returns to the categories, not out of the player's sheets.
             onDismiss = { if (open == PlayerSheet.CHANNELS) playerCategory = null else sheet = null },
