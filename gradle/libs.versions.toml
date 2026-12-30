@@ -2,19 +2,19 @@
 # --- Build toolchain ---
 # Kept in lockstep with OwnTV_Core and the TV app: all three compile the same core sources through a
 # composite build during local development, and Gradle cannot mix two AGP/Kotlin versions there.
-agp = "9.4.0"
-kotlin = "2.4.20"
+agp = "9.5.3"
+kotlin = "2.5.0"
 
 # --- AndroidX / Jetpack ---
 coreKtx = "1.19.0"
 splashscreen = "1.2.0"
 activityCompose = "1.13.0"
-composeBom = "2026.09.00"
+composeBom = "2026.12.00"
 # Window size classes / adaptive layouts — a phone-and-tablet concern the TV app has no use for, and
 # the one dependency here that the TV catalog does not carry. Versioned separately from the BOM.
 adaptive = "1.3.0"
 lifecycle = "2.11.0"
-navigationCompose = "2.10.1"
+navigationCompose = "2.10.2"
 work = "2.11.2"
 
 # --- Paging ---
