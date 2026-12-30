@@ -1,7 +1,10 @@
 package tv.own.owntv.mobile.ui.screens.sports
 
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -11,7 +14,12 @@ import tv.own.owntv.core.database.dao.SourceDao
 import tv.own.owntv.core.repository.activeProfileSources
 import tv.own.owntv.core.settings.SettingsRepository
 import tv.own.owntv.core.sports.FollowedTeam
+import tv.own.owntv.core.sports.LeagueCheck
+import tv.own.owntv.core.sports.LeagueSearch
 import tv.own.owntv.core.sports.RebuildState
+import tv.own.owntv.core.sports.SportsGate
+import tv.own.owntv.core.sports.SportsLeagueFinder
+import tv.own.owntv.core.sports.model.League
 import tv.own.owntv.core.sports.SportsActivityTracker
 import tv.own.owntv.core.sports.SportsAlertsSetup
 import tv.own.owntv.core.sports.SportsCalendar
@@ -39,6 +47,7 @@ class SportsSettingsViewModel(
     sourceDao: SourceDao,
     private val alerts: SportsAlertsSetup,
     private val calendar: SportsCalendar,
+    private val gate: SportsGate,
 ) : ViewModel() {
     val config: StateFlow<SportsConfig> = settings.activeSportsConfig
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SportsConfig())
@@ -68,7 +77,7 @@ class SportsSettingsViewModel(
         val leagues = config.value.followedLeagues().mapNotNull(SportsCatalog::league).filter { it.sport == team.sport }
         val league = team.league?.let(SportsCatalog::league)
             ?: leagues.firstOrNull { l -> board.standings[l.key]?.groups?.any { g -> g.rows.any { it.team.id == team.id } } == true }
-            ?: leagues.firstOrNull() ?: SportsCatalog.leaguesOf(team.sport).firstOrNull() ?: return null
+            ?: leagues.firstOrNull() ?: config.value.leaguesOf(team.sport).firstOrNull() ?: return null
         return teamRefOf(league, Team(team.id, team.name, abbreviation = team.abbreviation))
     }
 
@@ -81,6 +90,8 @@ class SportsSettingsViewModel(
 
     /** Goal alerts on or off; on asks for notification permission once (core's hook). */
     fun setAlerts(on: Boolean) = viewModelScope.launch { alerts.enable(settings.activeProfileIdNow(), on) }
+
+    fun leagueSearch() = LeagueSearchPage(source, gate, settings, viewModelScope)
 
     fun toggleLeague(key: String) = update { c -> c.copy(leagues = if (key in c.leagues) c.leagues - key else c.leagues + key) }
 
@@ -100,4 +111,40 @@ class SportsSettingsViewModel(
     private val teamSearch = SportsTeamSearch(source)
 
     suspend fun searchTeams(query: String): List<FollowedTeam> = teamSearch.search(config.value, query)
+}
+
+/**
+ * What the "Add league" page has asked for since it was opened. Not nested in the view model: the shrinker then
+ * drops a field Compose reads from it, and the page crashes in a release build.
+ */
+class LeagueSearchPage(
+    source: SportsSource,
+    gate: SportsGate,
+    private val settings: SettingsRepository,
+    private val scope: CoroutineScope,
+) {
+    private val finder = SportsLeagueFinder(source, gate)
+    // A pending check has a key but no result yet.
+    val checks = mutableStateMapOf<String, LeagueCheck?>()
+
+    suspend fun search(term: String): LeagueSearch {
+        delay(400)
+        return finder.search(term)
+    }
+
+    fun add(league: League) {
+        val key = league.key
+        if (key in checks && checks[key] == null) return
+        checks[key] = null
+        scope.launch {
+            val profile = settings.activeProfileIdNow()
+            when (val result = finder.check(league)) {
+                LeagueCheck.OK -> {
+                    settings.updateSportsConfig(profile) { it.withLeague(league) }
+                    checks.remove(key)
+                }
+                else -> checks[key] = result
+            }
+        }
+    }
 }

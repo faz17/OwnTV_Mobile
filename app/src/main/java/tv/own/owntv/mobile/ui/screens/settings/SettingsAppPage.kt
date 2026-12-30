@@ -61,6 +61,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import tv.own.owntv.core.companion.CompanionLink
+import tv.own.owntv.core.goback.GoBackManager
 import tv.own.owntv.core.i18n.SupportedLocales
 import tv.own.owntv.mobile.BuildConfig
 import tv.own.owntv.mobile.R
@@ -83,6 +84,9 @@ fun AboutPage(onOpenLanguage: () -> Unit, modifier: Modifier = Modifier) {
     val updateState by updates.state.collectAsStateWithLifecycle()
     val checkedAt by settings.lastUpdateCheckAt.collectAsStateWithLifecycle(initialValue = null)
     var updateSheet by remember { mutableStateOf(false) }
+    val goBack: GoBackManager = koinInject()
+    val offer = remember(goBack) { goBack.offer }
+    var goBackSheet by remember { mutableStateOf(false) }
     val sep = stringResource(R.string.content_epg_bits_separator)
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 35.dp, bottom = 24.dp)) {
@@ -162,8 +166,12 @@ fun AboutPage(onOpenLanguage: () -> Unit, modifier: Modifier = Modifier) {
             val languages = tv.own.owntv.core.i18n.SupportedLocales.all.count { it.packaged }
             StageTool(onClick = onOpenLanguage, label = pluralStringResource(R.plurals.more_about_languages, languages, languages), icon = MobileIcons.Translate)
             StageTool(onClick = { updateSheet = true }, label = stringResource(R.string.settings_check_updates), icon = MobileIcons.Refresh)
+            if (offer != GoBackManager.Offer.NONE) {
+                StageTool(onClick = { goBackSheet = true }, label = stringResource(R.string.goback_title), icon = MobileIcons.Restore)
+            }
         }
     }
+    if (goBackSheet) GoBackSheet(goBack, offer) { goBackSheet = false }
     if (updateSheet) UpdateSheet(onDismiss = { updateSheet = false }, checkOnOpen = true)
 }
 

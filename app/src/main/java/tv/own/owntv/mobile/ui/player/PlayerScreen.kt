@@ -92,6 +92,7 @@ import tv.own.owntv.mobile.ui.screens.live.LiveTuner
 import tv.own.owntv.player.ErrorInfo
 import tv.own.owntv.player.PlaybackErrorLog
 import tv.own.owntv.player.PlaybackFailure
+import tv.own.owntv.player.mayConflictWithRecording
 import tv.own.owntv.player.ZoomMode
 import tv.own.owntv.player.displayText
 import tv.own.owntv.player.titleRes
@@ -823,7 +824,15 @@ fun PlayerScreen(
 
         val failure = error
         if (failure != null) {
-            ErrorPanel(failure = failure, info = errorInfo, onRetry = tuner::retryPlayback)
+            val failedChannel = channel
+            val failedEngine = activeEngine
+            androidx.compose.runtime.key(failedChannel?.id, failure, failedEngine) {
+                ErrorPanel(failure, errorInfo, failedChannel?.sourceId?.takeIf { isLive }, stopAndExit) {
+                    if (tuner.activeEngine.value === failedEngine && failedEngine.error.value == failure &&
+                        tuner.channel.value?.id == failedChannel?.id
+                    ) tuner.retryPlayback()
+                }
+            }
         } else if (buffering && !noPicture) {
             // On the same material as every other message over the picture, rather than a bare ring.
             PlayerToast(Modifier.align(Alignment.Center)) {
@@ -1329,10 +1338,40 @@ private fun brightnessSettingMax(): Int {
 }
 
 @Composable
-private fun ErrorPanel(failure: PlaybackFailure, info: ErrorInfo?, onRetry: () -> Unit) {
+private fun ErrorPanel(
+    failure: PlaybackFailure,
+    info: ErrorInfo?,
+    sourceId: Long?,
+    onClose: () -> Unit,
+    onRetry: () -> Unit,
+) {
     val res = LocalResources.current
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         PlayerToast {
+            if (sourceId != null && failure.mayConflictWithRecording()) {
+                val manager = koinInject<tv.own.owntv.core.recording.RecordingManager>()
+                val active by koinInject<tv.own.owntv.core.recording.RecordingActivityTracker>().active.collectAsStateWithLifecycle()
+                val running by remember(manager) { manager.observeRunning() }.collectAsStateWithLifecycle(emptyList())
+                val ids = running.filter { it.sourceId == sourceId && it.id in active }.map { it.id }
+                val retryScope = rememberCoroutineScope()
+                var stopping by remember { mutableStateOf(false) }
+                if (ids.isNotEmpty() || stopping) {
+                    Text(stringResource(R.string.player_recording_conflict), color = Color.White, textAlign = TextAlign.Center)
+                    TextButton(
+                        enabled = !stopping,
+                        onClick = {
+                            stopping = true
+                            retryScope.launch {
+                                manager.stopForPlayback(ids)
+                                stopping = false
+                                onRetry()
+                            }
+                        },
+                    ) { Text(stringResource(R.string.player_keep_watching_stop_recording)) }
+                    TextButton(onClick = onClose) { Text(stringResource(R.string.settings_close)) }
+                    return@PlayerToast
+                }
+            }
             Text(
                 // Core owns the wording, so the phone and the television explain a failure alike.
                 text = failure.describeOnPhone(res),

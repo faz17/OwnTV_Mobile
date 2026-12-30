@@ -226,10 +226,7 @@ class DownloadsViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     fun setDownloadRoot(path: String) {
-        viewModelScope.launch {
-            val previous = settings.downloadRoot.first()
-            adopt(path, previous)
-        }
+        viewModelScope.launch { adopt(path) }
     }
 
     private val _pickedFolder = MutableStateFlow<PickedFolder?>(null)
@@ -241,13 +238,14 @@ class DownloadsViewModel(
         _pickedFolder.value = null
     }
 
-    /** Whether [picked] is the download folder now. The [previous] one's grant is given back only then. */
-    private suspend fun adopt(picked: String, previous: String): Boolean {
+    /**
+     * Whether [picked] is the download folder now. The grant of the folder before it is kept: Files and
+     * finished downloads may still read from it.
+     */
+    private suspend fun adopt(picked: String): Boolean {
         val result = downloadManager.setDeviceRoot(picked)
         _pickedFolder.value = result
-        if (result == PickedFolder.REFUSED) return false
-        if (previous.isNotBlank() && previous != picked) StorageAccess.releaseTree(context, previous)
-        return true
+        return result != PickedFolder.REFUSED
     }
 
     /**
@@ -260,11 +258,12 @@ class DownloadsViewModel(
      */
     fun setDownloadTree(tree: Uri) {
         viewModelScope.launch {
-            if (!StorageAccess.persistAccess(context, tree)) return@launch
             val stored = tree.toString()
-            val previous = settings.downloadRoot.first()
-            if (!adopt(stored, previous)) {
-                if (stored != previous) StorageAccess.releaseTree(context, stored)
+            val heldBefore = StorageAccess.hasTree(context, stored, readOnly = true)
+            if (!StorageAccess.persistAccess(context, tree)) return@launch
+            if (!adopt(stored)) {
+                // A grant Files or the current folder already held is not given back.
+                if (!heldBefore) StorageAccess.releaseTree(context, stored)
                 return@launch
             }
             withContext(Dispatchers.IO) { MediaRoot.of(context, stored).ensureFolders() }
@@ -332,9 +331,10 @@ class DownloadsViewModel(
      * — the row keeps pointing at a file that definitely plays, rather than at one that would stop
      * working the next time the app starts.
      */
-    fun export(download: DownloadEntity, target: Uri) {
-        val source = MediaTarget.of(context, download.filePath) ?: return
+    fun export(downloadId: Long, target: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
+            val download = downloadDao.getById(downloadId) ?: return@launch
+            val source = MediaTarget.of(context, download.filePath) ?: return@launch
             val copied = runCatching {
                 context.contentResolver.openOutputStream(target)?.use { out ->
                     source.openInput().use { it.copyTo(out) }

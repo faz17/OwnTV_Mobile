@@ -84,19 +84,12 @@ internal fun ScheduleRecordingSheet(
     var end by remember { mutableStateOf(clockText((first.get(Calendar.HOUR_OF_DAY) + 1) % 24, first.get(Calendar.MINUTE))) }
     var day by remember { mutableIntStateOf(if (first.get(Calendar.DAY_OF_YEAR) == Calendar.getInstance().get(Calendar.DAY_OF_YEAR)) 0 else 1) }
 
-    fun instantOf(dayOffset: Int, minutes: Int): Long = Calendar.getInstance().apply {
-        timeInMillis = nowMs
-        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        add(Calendar.DAY_OF_YEAR, dayOffset)
-        add(Calendar.MINUTE, minutes)
-    }.timeInMillis
-
     val startMin = parseClock(start)
     val endMin = parseClock(end)
-    val startMs = startMin?.let { instantOf(day, it) }
-    // An end at or before the start is the next day (core's manualWindow adds it).
+    val times = if (startMin != null && endMin != null) RecordingSchedule.manualTimes(nowMs, day, startMin, endMin) else null
+    val startMs = times?.first
+    val stopMs = times?.second
     val nextDay = startMin != null && endMin != null && endMin <= startMin
-    val stopMs = endMin?.let { instantOf(day, it) }
     val window = if (startMs != null && stopMs != null) RecordingSchedule.manualWindow(startMs, stopMs, nowMs) else null
     val clashes by produceState(emptyList<RecordingEntity>(), startMs, stopMs) {
         value = if (startMs != null && stopMs != null) clashesFor(startMs, stopMs) else emptyList()
@@ -132,7 +125,7 @@ internal fun ScheduleRecordingSheet(
             (0..DAYS_AHEAD).forEach { offset ->
                 StageTool(
                     onClick = { day = offset },
-                    label = if (offset == 0) stringResource(R.string.content_epg_today) else dayFormat.format(instantOf(offset, 0)),
+                    label = if (offset == 0) stringResource(R.string.content_epg_today) else dayFormat.format(RecordingSchedule.clockTime(nowMs, offset, 0)),
                     on = offset == day,
                 )
             }

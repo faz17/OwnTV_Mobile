@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
+import tv.own.owntv.core.goback.StartGuard
 import tv.own.owntv.core.i18n.AppLocale
 import tv.own.owntv.core.i18n.LocaleStore
 import tv.own.owntv.core.settings.SettingsRepository
@@ -146,7 +147,7 @@ open class MainActivity : FragmentActivity() {
      */
     @Deprecated("Deprecated in Java")
     override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
-        if (requestCode < 0) {
+        if (StartGuard.tripped || requestCode < 0) {
             @Suppress("DEPRECATION")
             return super.startActivityForResult(intent, requestCode, options)
         }
@@ -194,6 +195,7 @@ open class MainActivity : FragmentActivity() {
         installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (StartGuard.divert(this)) return
         askForNotifications()
         // Turning Sports goal alerts on asks here (core calls it; only an activity can ask).
         tv.own.owntv.core.sports.MatchAlertHost.requestNotificationPermission = askPermission
@@ -282,7 +284,7 @@ open class MainActivity : FragmentActivity() {
      */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (!pipEnabled || relock.ownPageOpen) return
+        if (StartGuard.tripped || !pipEnabled || relock.ownPageOpen) return
         if (!pip.playerOnScreen.value) return
         // Nothing to float while casting: the picture is on the television, and a little window here
         // would show a black rectangle with the receiver's transport buttons under it.
@@ -297,6 +299,7 @@ open class MainActivity : FragmentActivity() {
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (StartGuard.tripped) return
         pip.inPip.value = isInPictureInPictureMode
         if (isInPictureInPictureMode) {
             wasInPipWindow = true
@@ -357,6 +360,7 @@ open class MainActivity : FragmentActivity() {
      *  does the moving — see [PipController.openPlayerRequested]. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (StartGuard.tripped) return
         setIntent(intent)
         readOpenPlayerRequest(intent)
     }
@@ -386,7 +390,7 @@ open class MainActivity : FragmentActivity() {
      */
     override fun onStop() {
         super.onStop()
-        if (isChangingConfigurations) return
+        if (StartGuard.tripped || isChangingConfigurations) return
         // The relock first: it reads what is playing before anything below pauses or drops it.
         relock.leftApp()
         // Stopped after the floating window was up, without ever resuming in between: the window was
@@ -442,12 +446,14 @@ open class MainActivity : FragmentActivity() {
     /** Back on screen at full size, so the window was tapped rather than closed. */
     override fun onResume() {
         super.onResume()
+        if (StartGuard.tripped) return
         wasInPipWindow = false
         ownPageGone() // for a page that only covered part of this one, so nothing was stopped
     }
 
     override fun onStart() {
         super.onStart()
+        if (StartGuard.tripped) return
         ownPageGone()
         // Back in the foreground: interval refreshes only; core throttles a quick in-and-out.
         lifecycleScope.launch { autoRefresh.check(includeStartup = false) }

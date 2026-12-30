@@ -55,6 +55,12 @@ Stalker/Ministra portal.
 sideloaded, so nothing else can tell a user a new version exists. If the app ever ships on Google
 Play, that permission and the two update rows in Settings come out together.
 
+**Go back one version** — Settings → App, and the "OwnTV does not start" screen (shown after three
+failed starts in a row), install the version before this one over it. Every release carries that
+version again as a file of its own with a higher internal number, so Android accepts it. An update that
+changes the database keeps a copy of the old one for 30 days; going back puts it in place and then adds
+what changed since. Nothing is uninstalled and no user data is lost.
+
 ---
 
 ## 2. Playback
@@ -220,7 +226,7 @@ top. Predictive back is on.
 - **Home** — a snapping full-width hero rail, **Now Trending** as either the detailed hero or a plain
   poster row, continue-watching rows, favourite movie and series rows, and favourite/recent channel rails in **Cards** or **On now**.
   **Popular**, **Top rated** and **New in cinemas and on TV** show only films and series from the user’s
-  playlists. They default to off in **Settings → Layout → Home screen** and update only when OwnTV
+  playlists. They are on by default (**Settings → Layout → Home screen**) and update only when OwnTV
   can reach TMDB directly.
   Anything part-watched started from here obeys core's **Resume playback** mode — Always, Ask or
   Never — through one shared gate, so the six routes into a saved position cannot disagree.
@@ -230,7 +236,7 @@ top. Predictive back is on.
   screen — the television's preview. A channel on Home, in Favourites or History plays full screen;
   one from Search opens in Live TV's preview.
 - **Sports** — the television's Sports section as built: Scores · Calendar · Leagues tabs sharing one set
-  of sport and league buttons, team pages, ESPN scores for followed leagues, match
+  of sport and league buttons, team pages, leagues added by name from ESPN (**Add league**), ESPN scores for followed leagues, match
   pages with **Watch on &lt;channel&gt;** before **Find channels** when the last channel used for that
   competition is available (all others are searched only on request), a filter sheet, Broadcasts, a Home row, the
   score and Other channels in the player, and — phone only — goal alerts and a live score card that
@@ -393,9 +399,9 @@ eye and to nothing else, so selection is announced.
 
 | Area | Choice |
 |---|---|
-| Language | Kotlin 2.4.20 |
-| Build | AGP 9.4.0 / Gradle 9.8.2, JDK 25 |
-| UI | Jetpack Compose, Material 3, Compose BOM 2026.09.00, adaptive layouts |
+| Language | Kotlin 2.5.0 |
+| Build | AGP 9.5.3 / Gradle 9.9.4, JDK 25 |
+| UI | Jetpack Compose, Material 3, Compose BOM 2026.12.00, adaptive layouts |
 | Engine | `tv.own.owntv:core` + `:player-core` — Room, sync, EPG, backup, libmpv and Media3 |
 | Media | Media3 1.11.1 (the subtitle view only; the player itself is core's) |
 | DI | Koin 4.2.2 |

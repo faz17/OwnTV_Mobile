@@ -54,6 +54,7 @@ import tv.own.owntv.core.files.LocalFileProgressStore
 import tv.own.owntv.core.files.RemoteFiles
 import tv.own.owntv.core.files.labelRes
 import tv.own.owntv.core.settings.SettingsRepository
+import tv.own.owntv.mobile.ui.components.SheetScroll
 import tv.own.owntv.mobile.R
 import tv.own.owntv.mobile.ui.components.MobileBottomSheet
 import tv.own.owntv.mobile.ui.components.MobileIcons
@@ -77,7 +78,10 @@ internal data class RemoteRoot(
     val jellyfinFolder: String? = null,
     /** The WebDAV folder's path inside its server. */
     val webdavPath: List<String> = emptyList(),
-)
+) {
+    /** Names the folder itself, so removing another one from the list does not move the tab. */
+    val key: String get() = listOf(jellyfin?.id, jellyfinFolder, webdav?.id, webdavPath.joinToString("/")).joinToString("|")
+}
 
 /** The starting points of a server tab, from the profile's added folders on servers that are still there. */
 internal fun remoteRoots(kind: FilePlaceKind, places: FilePlaces, jellyfin: List<SourceEntity>, webdav: List<DownloadServerProfile>): List<RemoteRoot> =
@@ -123,10 +127,10 @@ internal fun RemoteFilesPane(
     val progress by progressFlow.collectAsStateWithLifecycle(emptyMap())
 
     // Where the tab is: a starting point and the folders opened inside it (id, name), or the list of starting points.
-    var rootIndex by rememberSaveable(kind) { mutableIntStateOf(-1) }
+    var rootKey by rememberSaveable(kind) { mutableStateOf<String?>(null) }
     // Saved, so coming back from the player opens the folder that was playing, not the top of the server.
     var trail by rememberSaveable(kind, stateSaver = TrailSaver) { mutableStateOf(listOf<Pair<String, String>>()) }
-    val root = roots.getOrNull(rootIndex)
+    val root = roots.firstOrNull { it.key == rootKey }
     var refresh by remember { mutableIntStateOf(0) }
     // Back from the player: Jellyfin's resume points may have moved, so the folder is read again.
     LifecycleResumeEffect(root) { if (root?.jellyfin != null) refresh++; onPauseOrDispose { } }
@@ -146,7 +150,7 @@ internal fun RemoteFilesPane(
         }
     }
     val listing = contents?.getOrNull()
-    var query by rememberSaveable(rootIndex, trail.size) { mutableStateOf("") }
+    var query by rememberSaveable(rootKey, trail.size) { mutableStateOf("") }
     val entries = if (root == null) roots.mapIndexed { index, it -> LocalFile("root:$index", it.name, LocalFileKind.FOLDER) }
         else listing?.second.orEmpty().filter { it.name.contains(query.trim(), ignoreCase = true) }
     var sorting by remember { mutableStateOf(false) }
@@ -155,7 +159,7 @@ internal fun RemoteFilesPane(
     var resume by remember { mutableStateOf<Pair<LocalFile, Long>?>(null) }
 
     fun goUp() {
-        if (trail.isNotEmpty()) trail = trail.dropLast(1) else rootIndex = -1
+        if (trail.isNotEmpty()) trail = trail.dropLast(1) else rootKey = null
     }
 
     fun start(file: LocalFile, position: Long) {
@@ -180,7 +184,7 @@ internal fun RemoteFilesPane(
 
     fun open(file: LocalFile) {
         when {
-            root == null -> { rootIndex = file.location.removePrefix("root:").toInt(); trail = emptyList() }
+            root == null -> { rootKey = roots.getOrNull(file.location.removePrefix("root:").toInt())?.key; trail = emptyList() }
             file.kind == LocalFileKind.FOLDER -> trail = trail + ((RemoteFiles.jellyfinId(file) ?: file.name) to file.name)
             else -> play(file)
         }
@@ -275,17 +279,19 @@ internal fun RemoteFilesPane(
     if (sorting) {
         MobileBottomSheet(onDismissRequest = { sorting = false }) {
             StageSheetHeader(stringResource(R.string.content_epg_sort_button, stringResource(sort.first.labelRes)))
-            FileSort.entries.forEach { choice ->
-                StageMenuItem(stringResource(choice.labelRes), onClick = {
-                    sorting = false
-                    scope.launch { settings.setFilesSort(choice, sort.second) }
-                }, checked = sort.first == choice)
-            }
-            listOf(R.string.files_sort_ascending to false, R.string.files_sort_descending to true).forEach { (label, descending) ->
-                StageMenuItem(stringResource(label), onClick = {
-                    sorting = false
-                    scope.launch { settings.setFilesSort(sort.first, descending) }
-                }, checked = sort.second == descending)
+            SheetScroll(gap = 0.dp) {
+                FileSort.entries.forEach { choice ->
+                    StageMenuItem(stringResource(choice.labelRes), onClick = {
+                        sorting = false
+                        scope.launch { settings.setFilesSort(choice, sort.second) }
+                    }, checked = sort.first == choice)
+                }
+                listOf(R.string.files_sort_ascending to false, R.string.files_sort_descending to true).forEach { (label, descending) ->
+                    StageMenuItem(stringResource(label), onClick = {
+                        sorting = false
+                        scope.launch { settings.setFilesSort(sort.first, descending) }
+                    }, checked = sort.second == descending)
+                }
             }
         }
     }

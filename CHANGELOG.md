@@ -24,6 +24,11 @@
 - **A channel's programmes open from the channel list in the player** `c4f63b90`
 - **Playlists can be moved up and down** `04534154` `ahXN00/OwnTV_Core@31f86fe9`
 - **A category of your own can follow whole provider folders** `4d9f8f0f` `ahXN00/OwnTV_Core@31f86fe9`
+- **Go back to the previous version, and a way out when OwnTV does not start** `7e680b87` `ahXN00/OwnTV_Core@b743a4d8`
+- **Popular, top rated and new titles are on Home by default** `ahXN00/OwnTV_Core@27d23f8e`
+- **Settings: add a league from ESPN, and choose how early Find channels works** `938421aa` `ahXN00/OwnTV_Core@ad839e74`
+- **Hebrew is a shipped language** `ahXN00/OwnTV_Core@e1af7725`
+- **The exported error log says why the app was closed** `ahXN00/OwnTV_Core@a341ba2b`
 
 ### 🐛 Fixes
 - **A swipe seeks at most three minutes and leaves the screen edges to Android** `611d91c2`
@@ -84,8 +89,29 @@
 - **A rewind after a break in the stream shows how far behind live it really is** `ahXN00/OwnTV_Core@09f657b5`
 - **A recording to a Windows share survives a short loss of the network** `ahXN00/OwnTV_Core@da282dd9`
 - **Long menus of playlists and own categories scroll in landscape** `d2d43a4f`
+- **The guide's timeline follows the day, the category and the time offset** `d94b1c62`
+- **Downloads and server folders say what really happened** `93e6670e` `ahXN00/OwnTV_Core@5a736c62`
+- **Downloaded subtitles stay with their own film or episode** `81f927bb` `ahXN00/OwnTV_Core@257b930f`
+- **Reminders, catch-up times and long lists behave on small screens** `45445df6` `ahXN00/OwnTV_Core@9303c560`
+- **Two recordings of one name keep their files in order on every system** `ahXN00/OwnTV_Core@4c65155d`
+- **A guide that never writes its closing tag is loaded once, not twice** `ahXN00/OwnTV_Core@44792322`
+- **A recording or downloaded episode opens in the player chosen for its section** `ahXN00/OwnTV_Core@f31b19c6`
+- **A restore never gives data to the wrong profile, guide or subtitle** `ahXN00/OwnTV_Core@5063ded9`
+- **Leaving a screen stops its download at once** `ahXN00/OwnTV_Core@fa2b46dc`
+- **"New in cinemas and on TV" no longer repeats the titles of Popular** `ahXN00/OwnTV_Core@d2980079`
+- **Steady volume and brightness display, toasts without a shadow** `73c53b91`
+- **Offer to stop a recording when it holds the connection, and show finished recordings in the guide** `86e6d0df`
+- **Recordings: late DASH pieces, archives cut short, later joins, a file clock that starts at zero** `ahXN00/OwnTV_Core@003a3287`
+- **A recording whose channel set its clock back shows how long it ran** `ahXN00/OwnTV_Core@77ef6346`
+- **A lost connection is named as one, and a channel that stands still comes back by itself** `ahXN00/OwnTV_Core@863988c1`
+- **A recording gets the only connection, and waiting for a channel shows the loading ring** `ahXN00/OwnTV_Core@8709fbe0`
+- **A channel blocked by a recording says so instead of "Couldn't play this channel"** `ahXN00/OwnTV_Core@e7f845ea`
+- **Auto-match asks first when two channel names differ by a word** `ahXN00/OwnTV_Core@e4cbee41`
+- **A Stalker portal whose redirect lacks its last slash connects** `ahXN00/OwnTV_Core@c9fbeb7c`
 
-**Closed:** issues #88, #89
+**Closed:** issues #88, #89 · PRs #91
+
+**Thanks:** @Zangetsu-Sama, @Claniel
 
 ## v1.1.3 — 2026-12-18
 

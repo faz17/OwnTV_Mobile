@@ -14,7 +14,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tv.own.owntv.core.database.entity.ReminderEntity
 import tv.own.owntv.core.customize.CustomizationStore
@@ -45,6 +48,11 @@ object ReminderNotifier {
 
     private val notified = HashSet<Long>()
 
+    private val _unposted = MutableStateFlow<Set<Long>>(emptySet())
+
+    /** Reminders set to notify that could not: the shell asks about these in the app instead. */
+    val unposted: StateFlow<Set<Long>> = _unposted
+
     fun start(
         app: Application,
         scope: CoroutineScope,
@@ -62,8 +70,7 @@ object ReminderNotifier {
                 if (started == 0) scope.launch {
                     reminders.due.value.filter { it.id !in notified }.forEach { r ->
                         if (sealed(r)) return@forEach
-                        post(app, r)
-                        notified += r.id
+                        if (post(app, r)) notified += r.id
                     }
                 }
             }
@@ -79,12 +86,14 @@ object ReminderNotifier {
                 due.filter { it.id !in notified }.forEach { r ->
                     if (sealed(r)) return@forEach
                     if (mode == SettingsRepository.ReminderMode.NOTIFY) {
-                        post(app, r)
-                        notified += r.id
-                        reminders.dismiss(r.id)
+                        if (post(app, r)) {
+                            notified += r.id
+                            reminders.dismiss(r.id)
+                        } else {
+                            _unposted.update { it + r.id }
+                        }
                     } else if (!inForeground) {
-                        post(app, r)
-                        notified += r.id
+                        if (post(app, r)) notified += r.id
                     }
                 }
             }
@@ -94,8 +103,9 @@ object ReminderNotifier {
     /** The prompt was answered in the app: its notification goes too. */
     fun cancel(context: Context, id: Long) = NotificationManagerCompat.from(context).cancel(id.toInt())
 
-    private fun post(context: Context, r: ReminderEntity) {
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+    /** False when the system would not show it. */
+    private fun post(context: Context, r: ReminderEntity): Boolean {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, context.getString(R.string.settings_reminders), NotificationManager.IMPORTANCE_HIGH),
         )
@@ -119,7 +129,12 @@ object ReminderNotifier {
         // Refused notification permission: the reminder still comes up in the app when it is opened.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        NotificationManagerCompat.from(context).notify(r.id.toInt(), notification)
+        ) return false
+        val compat = NotificationManagerCompat.from(context)
+        if (!compat.areNotificationsEnabled() ||
+            manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
+        ) return false
+        compat.notify(r.id.toInt(), notification)
+        return true
     }
 }

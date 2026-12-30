@@ -144,7 +144,8 @@ it to unlock. Back only shows it too. The volume keys and the next-episode card 
   Broadcasts**. In **Watch live**, if the last channel you watched for this competition is still
   available, **Watch on &lt;channel&gt;** appears before **Find channels**.
   **Find channels** lists the channels in your guide that show it, from
-  30 minutes before kick-off, then the channels that usually show the competition — named after it by
+  30 minutes before kick-off (**Settings → App → Sports → Find channels before kick-off** makes it earlier, up
+  to a day), then the channels that usually show the competition — named after it by
   any name it goes by ("Sky Sport F1", "EPL 3", "DAZN LaLiga"), never a look-alike such as Formula E.
   **Filter channels** narrows them by language, country, picture and playlist; **Show "likely"
   channels** turns those usual channels on or off; **Strict filtering** hides the rest, and **Remember
@@ -154,6 +155,9 @@ it to unlock. Back only shows it too. The volume keys and the next-episode card 
 - **Live score card** on a match keeps its score in your notifications until full time.
 - **In the player** — the score shows under the channel name while the controls are up, and
   **Other channels** switches to another channel showing the same match.
+- **Add a league** — **Settings → App → Sports → Add league**: type a name ("EPL", "Eredivisie") and choose a
+  result. When ESPN has matches or a table for it, it works like a built-in league. Leagues you added are
+  listed under **Added leagues**; the switch there removes one again.
 - **Your own order** — in Sports and leagues, **long-press** a sport or a switched-on league →
   **Move**, then the arrows and **Save**. The Sports page and the Home row follow it.
 - **Settings → App → Sports** — auto rebuild, **Calendar refresh** (how often saved months of this
@@ -888,7 +892,8 @@ film or show — switch channel rows between cards and *On now*, and choose whet
 Trending is the detailed hero or a plain poster row.
 
 **Popular**, **Top rated** and **New in cinemas and on TV** show only films and series from your
-playlists. They’re off until you switch them on in **Settings → Layout → Home screen** and update only when OwnTV
+playlists. What **Popular** shows is not repeated under
+**New in cinemas and on TV**. Switch any of them off in **Settings → Layout → Home screen**. They update only when OwnTV
 can reach TMDB directly.
 
 ---
@@ -966,6 +971,8 @@ needs only the backup password. A locked profile stays locked after a restore.
 | Downloads won't start | Settings → App — **Download over Wi-Fi only** may be on |
 | It plays on the phone instead of the TV you cast to | The receiver cannot play that stream: raw MPEG-TS without an HLS version, a protected channel, or a file on the phone |
 | Update won't install | Android asks you to allow installs from OwnTV the first time |
+| A new version causes trouble | **Settings → App → Go back to the previous version**. Playlists, favorites, history and settings stay, also what you changed since the update. One version back, not further |
+| "OwnTV does not start" | OwnTV closed three times in a row while starting. **Go back** installs the version before, with your data; **Try again** starts this one once more |
 
 **Still stuck?** More → **Error log** exports a report. Bring it to
 [t.me/owntvplayer](https://t.me/owntvplayer).

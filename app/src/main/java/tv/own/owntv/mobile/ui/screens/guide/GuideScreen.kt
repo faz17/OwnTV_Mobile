@@ -61,7 +61,10 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -182,6 +185,9 @@ fun GuideScreen(
     listState.ObeyScrollToTop(route = "guide", scrollToTop = scrollToTop)
     val timeScroll = rememberScrollState()
 
+    val sources by vm.ctx.collectAsStateWithLifecycle()
+    val sourceIds = sources.liveSourceIds
+    val revision by vm.revision.collectAsStateWithLifecycle()
     var picked by remember { mutableStateOf<Pair<ChannelEntity, EpgProgrammeEntity>?>(null) }
     var sheetFor by remember { mutableStateOf<Pair<ChannelEntity, EpgProgrammeEntity>?>(null) }
     var channelMenuFor by remember { mutableStateOf<ChannelEntity?>(null) }
@@ -208,6 +214,13 @@ fun GuideScreen(
     var tunedHere by remember { mutableStateOf(false) }
     val miniRequested = LocalMiniRequested.current
     DisposableEffect(Unit) { onDispose { if (tunedHere && !playerOpen() && !miniRequested.value) tuner.stop() } }
+    // Another playlist: what was picked and is previewing here belongs to the old one.
+    LaunchedEffect(Unit) {
+        vm.ctx.filter { it.profileId >= 0 }.map { it.liveSourceIds }.distinctUntilChanged().drop(1).collect {
+            picked = null
+            if (tunedHere) { tuner.stop(); tunedHere = false }
+        }
+    }
     val streamOnScreen = LocalStreamOnScreen.current
     val previewShowing = mode == SettingsRepository.GuideView.GRID && showPreview && playing != null && playing?.id == picked?.first?.id
     DisposableEffect(previewShowing) {
@@ -248,14 +261,14 @@ fun GuideScreen(
     }
 
     // Before a pick, the top block shows what is on the first channel now.
-    val first = channels.itemSnapshotList.items.firstOrNull()
-    val fallback by produceState<Pair<ChannelEntity, EpgProgrammeEntity>?>(null, first?.id, day, nowMs / NOW_STEP_MS) {
+    val first = channels.itemSnapshotList.items.firstOrNull()?.takeIf { it.sourceId in sourceIds }
+    val fallback by produceState<Pair<ChannelEntity, EpgProgrammeEntity>?>(null, first?.id, window.start, revision, nowMs / NOW_STEP_MS) {
         val ch = first ?: return@produceState run { value = null }
         val rows = vm.row(ch)
         val p = rows.firstOrNull { it.startMs <= nowMs && nowMs < it.stopMs } ?: rows.firstOrNull { it.stopMs > nowMs }
         value = p?.let { ch to it }
     }
-    val top = picked ?: fallback
+    val top = picked ?: fallback?.takeIf { it.first.id == first?.id }
 
     // "Start on: Last channel · TV Guide": its category, its row scrolled to, and what is on it now picked
     // and previewing, as a tap on the channel does. Only the grid has the preview; other views just show it.
@@ -750,6 +763,7 @@ private fun GuideTopBlock(
                 }
                 if (vm.canRecord(channel, programme) || recording != null) {
                     StageButton(
+                        enabled = recording?.status != RecordingStatus.COMPLETED,
                         onClick = {
                             when (recording?.status) {
                                 RecordingStatus.RECORDING -> vm.stopRecording(recording)
@@ -795,6 +809,7 @@ private fun ReminderButton(set: Boolean, onClick: () -> Unit) {
 
 /** Record, or what stops or cancels the recording already there — "Record from catch-up" once it has aired. */
 private fun recordLabel(status: RecordingStatus?, programme: EpgProgrammeEntity, nowMs: Long): Int = when (status) {
+    RecordingStatus.COMPLETED -> R.string.recording_group_completed
     RecordingStatus.RECORDING -> R.string.recording_stop
     RecordingStatus.SCHEDULED -> R.string.common_cancel
     else -> if (programme.stopMs <= nowMs) R.string.recording_from_archive else R.string.recording_record
@@ -807,20 +822,12 @@ private fun recordLabel(status: RecordingStatus?, programme: EpgProgrammeEntity,
 @Composable
 private fun rememberReminderRequest(): (alreadySet: Boolean, toggle: () -> Unit) -> Unit {
     val context = LocalContext.current
-    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        pending?.invoke()
-        pending = null
-    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     return { alreadySet, toggle ->
         val needs = !alreadySet && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        if (needs) {
-            pending = toggle
-            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            toggle()
-        }
+        toggle()
+        if (needs) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 }
 
@@ -1032,6 +1039,7 @@ internal fun ProgrammeSheet(
                     StageGroupLabel(stringResource(R.string.content_menu_group_record).uppercase(locale))
                     StageMenuItem(
                         stringResource(recordLabel(recording?.status, programme, nowMs)),
+                        enabled = recording?.status != RecordingStatus.COMPLETED,
                         onClick = {
                             when (recording?.status) {
                                 RecordingStatus.RECORDING -> vm.stopRecording(recording)

@@ -73,7 +73,8 @@ fun RecordingsScreen(
 
     var menuFor by remember { mutableStateOf<Long?>(null) }
     var seriesMenuFor by remember { mutableStateOf<SeriesRecording?>(null) }
-    var savingCopyOf by remember { mutableStateOf<RecordingEntity?>(null) }
+    // Saved: Android may end the app while the system's save dialog is in front.
+    var savingCopyOf by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
     // Delete takes the file off the device for good, so it asks first.
     var confirmDelete by remember { mutableStateOf<RecordingEntity?>(null) }
 
@@ -82,9 +83,9 @@ fun RecordingsScreen(
     val saveCopy = androidx.activity.compose.rememberLauncherForActivityResult(
         ExportDocument("video/*"),
     ) { uri ->
-        val recording = savingCopyOf
+        val id = savingCopyOf
         savingCopyOf = null
-        if (uri != null && recording != null) vm.export(recording, uri)
+        if (uri != null && id != null) vm.export(id, uri)
     }
 
     LaunchedEffect(playing) {
@@ -151,7 +152,7 @@ fun RecordingsScreen(
             gone = recording.filePath in missing,
             vm = vm,
             onSaveCopy = {
-                savingCopyOf = recording
+                savingCopyOf = recording.id
                 saveCopy.launch(vm.exportName(recording))
             },
             onDelete = { confirmDelete = recording },

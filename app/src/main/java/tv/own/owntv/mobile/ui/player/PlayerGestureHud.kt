@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -94,6 +95,9 @@ internal fun GestureHud(feedback: GestureFeedback?, modifier: Modifier = Modifie
             },
             contentAlignment = Alignment.Center,
             modifier = Modifier.fillMaxSize(),
+            // A level is keyed by its side only: each percent step redraws the same panel instead of
+            // crossfading to a new one, which made a swipe stutter.
+            contentKey = { if (it is GestureFeedback.Level) it.volume else it },
             label = "gestureHud",
         ) { shown ->
             if (shown == null) return@AnimatedContent
@@ -148,7 +152,11 @@ private fun LevelBody(level: GestureFeedback.Level) {
             )
         }
         Spacer(Modifier.height(10.dp))
-        HudText(stringResource(R.string.player_percent, level.percent))
+        // Sized for the widest reading, so the panel keeps its width from 0 to 100.
+        Box(contentAlignment = Alignment.Center) {
+            Box(Modifier.alpha(0f)) { HudText(stringResource(R.string.player_percent, 100)) }
+            HudText(stringResource(R.string.player_percent, level.percent))
+        }
     }
 }
 

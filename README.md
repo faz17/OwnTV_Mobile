@@ -12,7 +12,7 @@
 
 <p align="center">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Android%20phone%20%26%20tablet-3DDC84?logo=android&logoColor=white">
-  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.4.20-7F52FF?logo=kotlin&logoColor=white">
+  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.5.0-7F52FF?logo=kotlin&logoColor=white">
   <img alt="Compose" src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white">
   <img alt="Player" src="https://img.shields.io/badge/engines-libmpv%20%2B%20ExoPlayer-FB8C00">
   <img alt="License" src="https://img.shields.io/badge/license-GPLv3-blue">
@@ -144,7 +144,7 @@ Scan to join from your phone:
 - **Settings in twelve groups** with a search box that finds any setting by name, **Quick** for the
   rows you pin, and **Customize** for renaming, hiding, reordering and regrouping everything in your
   library.
-- **26 languages**, right-to-left layouts included.
+- **29 languages**, right-to-left layouts included.
 
 ---
 
@@ -169,9 +169,9 @@ Scan to join from your phone:
 
 | | |
 |---|---|
-| Language | Kotlin 2.4.20 |
+| Language | Kotlin 2.5.0 |
 | UI | Jetpack Compose, Material 3 |
-| Build | AGP 9.4.0, `minSdk` 26, `targetSdk` 36 |
+| Build | AGP 9.5.3, `minSdk` 26, `targetSdk` 36 |
 | Engine | [`tv.own.owntv:core`](https://github.com/ahXN00/OwnTV_Core) + `:player-core` — Room, sync, EPG, backup, libmpv and Media3 |
 | DI | Koin |
 | Networking / images | OkHttp · Coil |
@@ -276,7 +276,7 @@ If your language is already available, contribute interface translations across 
 
 <img src="extras/partner-logos/Weblate_logo.svg" alt="Weblate" width="200">
 
-OwnTV speaks 26 languages because people translate it on
+OwnTV speaks 29 languages because people translate it on
 [**Weblate**](https://weblate.org/), which hosts the project free of charge for libre software.
 Thank you to Weblate and to every translator who has given the app their language.
 

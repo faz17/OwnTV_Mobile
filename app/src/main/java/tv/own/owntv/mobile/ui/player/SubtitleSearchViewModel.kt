@@ -2,6 +2,9 @@ package tv.own.owntv.mobile.ui.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -10,6 +13,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import tv.own.owntv.core.subtitles.NoCurrentItemException
 import tv.own.owntv.core.subtitles.OpenSubtitlesClient
 import tv.own.owntv.core.subtitles.SubtitleController
 
@@ -70,38 +74,48 @@ class SubtitleSearchViewModel(
     val quotaNote: StateFlow<QuotaNote?> = _quotaNote.asStateFlow()
 
     private var preferred: List<String> = emptyList()
+    private var editedQuery: String? = null
+    private var allLanguages = false
+    private var searchJob: Job? = null
 
     /**
      * (Re)start for the item currently playing — called each time the overlay opens (the ViewModel
      * instance is reused, so init-time work can't be relied on). Resets transient state and searches.
      */
     fun start() {
+        searchJob?.cancel()
+        editedQuery = null
         _applying.value = null
         _quotaNote.value = null
         if (!controller.isSignedIn()) {
             _state.value = UiState.SignedOut()
             return
         }
-        viewModelScope.launch {
+        searchJob = viewModelScope.launch {
             preferred = controller.preferredLanguages()
-            runSearch(languages = preferred, editedQuery = null, showingAll = preferred.isEmpty())
+            allLanguages = preferred.isEmpty()
+            runSearch()
         }
     }
 
     /** "Edit search" — free-text query overriding the metadata match. */
     fun editSearch(query: String) {
-        viewModelScope.launch {
-            runSearch(languages = if (showingAll()) emptyList() else preferred, editedQuery = query, showingAll = showingAll())
-        }
+        editedQuery = query
+        search()
     }
 
     /** "Show all languages" — drops the preferred-language filter for this search. */
     fun showAllLanguages() {
-        viewModelScope.launch { runSearch(languages = emptyList(), editedQuery = null, showingAll = true) }
+        allLanguages = true
+        search()
     }
 
-    fun retry() {
-        viewModelScope.launch { runSearch(languages = if (showingAll()) emptyList() else preferred, editedQuery = null, showingAll = showingAll()) }
+    fun retry() = search()
+
+    /** Only the latest request may answer: an earlier, slower one is cancelled. */
+    private fun search() {
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch { runSearch() }
     }
 
     fun select(result: Result) {
@@ -124,22 +138,25 @@ class SubtitleSearchViewModel(
                 _applied.tryEmit(Unit)
             }.onFailure { e ->
                 _applying.value = null
-                _state.value = errorState(e)
+                // Something else is playing by now: its own search stays as it is.
+                if (e !is NoCurrentItemException) _state.value = errorState(e)
             }
         }
     }
 
-    private fun showingAll(): Boolean = (_state.value as? UiState.Results)?.showingAllLanguages ?: preferred.isEmpty()
-
-    private suspend fun runSearch(languages: List<String>, editedQuery: String?, showingAll: Boolean) {
+    private suspend fun runSearch() {
+        val showingAll = allLanguages
         _state.value = UiState.Loading
-        runCatching { controller.search(languages, editedQuery) }
+        runCatching { controller.search(if (showingAll) emptyList() else preferred, editedQuery) }
             .onSuccess { json ->
                 val results = parse(json)
                 _state.value =
                     if (results.isEmpty()) UiState.Empty(showingAll) else UiState.Results(results, showingAll)
             }
-            .onFailure { e -> _state.value = errorState(e) }
+            .onFailure { e ->
+                currentCoroutineContext().ensureActive()
+                _state.value = errorState(e)
+            }
     }
 
     private fun parse(json: JSONObject): List<Result> {
