@@ -100,7 +100,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: faz17/OwnTV_Core
-          ref: cf78cf36259399eece612d99d17821e3ffd7c0a7
+          ref: b0eacc1d340958dbd01248b88faee85a8faa0ee3
           path: OwnTV_Core
           persist-credentials: false
 
@@ -178,7 +178,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: faz17/OwnTV_Core
-          ref: cf78cf36259399eece612d99d17821e3ffd7c0a7
+          ref: b0eacc1d340958dbd01248b88faee85a8faa0ee3
           path: OwnTV_Core
           persist-credentials: false
 
