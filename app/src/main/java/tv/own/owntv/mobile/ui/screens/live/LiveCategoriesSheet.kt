@@ -1,5 +1,6 @@
 package tv.own.owntv.mobile.ui.screens.live
 
+import tv.own.owntv.mobile.ui.components.SheetScroll
 import tv.own.owntv.mobile.ui.nav.windowHeightDp
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.layout.Arrangement
@@ -147,30 +148,32 @@ internal fun LiveCategoryMenu(
     val gate: tv.own.owntv.mobile.ui.categorylock.MenuChangeGate = org.koin.compose.koinInject()
     MobileBottomSheet(onDismissRequest = onDismiss, title = title) {
         StageSheetHeader(title = title)
-        listOf(
-            Triple(R.string.settings_customize_move_top, MobileIcons.KeyboardDoubleArrowUp, MoveKind.TOP),
-            Triple(R.string.settings_row_menu_move_up, MobileIcons.KeyboardArrowUp, MoveKind.UP),
-            Triple(R.string.settings_row_menu_move_down, MobileIcons.KeyboardArrowDown, MoveKind.DOWN),
-            Triple(R.string.settings_customize_move_bottom, MobileIcons.KeyboardDoubleArrowDown, MoveKind.BOTTOM),
-        ).forEach { (label, icon, kind) ->
-            StageMenuItem(stringResource(label), onClick = { onDismiss(); gate.run { onMove(kind) } }, icon = icon)
-        }
-        StageMenuItem(stringResource(R.string.settings_customize_hide), onClick = { onDismiss(); gate.run(onHide) }, icon = MobileIcons.VisibilityOff)
-        if (onLinkFolder != null) {
-            StageMenuItem(stringResource(R.string.settings_link_folder), onClick = { onDismiss(); gate.run(onLinkFolder) }, icon = MobileIcons.Folder)
-        }
-        if (locked != null) {
+        SheetScroll(gap = 0.dp) {
+            listOf(
+                Triple(R.string.settings_customize_move_top, MobileIcons.KeyboardDoubleArrowUp, MoveKind.TOP),
+                Triple(R.string.settings_row_menu_move_up, MobileIcons.KeyboardArrowUp, MoveKind.UP),
+                Triple(R.string.settings_row_menu_move_down, MobileIcons.KeyboardArrowDown, MoveKind.DOWN),
+                Triple(R.string.settings_customize_move_bottom, MobileIcons.KeyboardDoubleArrowDown, MoveKind.BOTTOM),
+            ).forEach { (label, icon, kind) ->
+                StageMenuItem(stringResource(label), onClick = { onDismiss(); gate.run { onMove(kind) } }, icon = icon)
+            }
+            StageMenuItem(stringResource(R.string.settings_customize_hide), onClick = { onDismiss(); gate.run(onHide) }, icon = MobileIcons.VisibilityOff)
+            if (onLinkFolder != null) {
+                StageMenuItem(stringResource(R.string.settings_link_folder), onClick = { onDismiss(); gate.run(onLinkFolder) }, icon = MobileIcons.Folder)
+            }
+            if (locked != null) {
+                StageMenuItem(
+                    stringResource(if (locked) R.string.settings_customize_remove_lock else R.string.content_category_lock),
+                    onClick = { onDismiss(); gate.run(onToggleLock) },
+                    icon = MobileIcons.Lock,
+                )
+            }
             StageMenuItem(
-                stringResource(if (locked) R.string.settings_customize_remove_lock else R.string.content_category_lock),
-                onClick = { onDismiss(); gate.run(onToggleLock) },
-                icon = MobileIcons.Lock,
+                stringResource(if (custom) R.string.content_category_restore_custom else R.string.content_category_restore_playlist),
+                onClick = { gate.run(onRestore) },
+                icon = MobileIcons.Refresh,
             )
         }
-        StageMenuItem(
-            stringResource(if (custom) R.string.content_category_restore_custom else R.string.content_category_restore_playlist),
-            onClick = { gate.run(onRestore) },
-            icon = MobileIcons.Refresh,
-        )
     }
 }
 

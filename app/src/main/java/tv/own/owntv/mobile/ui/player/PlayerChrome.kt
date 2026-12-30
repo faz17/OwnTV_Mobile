@@ -93,8 +93,13 @@ private class PaneLight(val sheen: Float, val rim: Float, val edge: Float, val s
 /** The transport dock, the top row and the tool buttons: barely there, on purpose. */
 private val ControlsLight = PaneLight(sheen = 0.55f, rim = 0.10f, edge = 0.18f, shadow = 6.dp)
 
-/** The brief messages over the picture, which float in front of the controls. */
-private val ToastLight = PaneLight(sheen = 0.78f, rim = 0.13f, edge = 0.24f, shadow = 12.dp)
+/**
+ * The brief messages over the picture, which float in front of the controls.
+ *
+ * No cast shadow: the fill is translucent and the pane is clipped to its shape, so a shadow only shows
+ * through it, as a darker copy of the pane shifted down.
+ */
+private val ToastLight = PaneLight(sheen = 0.78f, rim = 0.13f, edge = 0.24f, shadow = 0.dp)
 
 /** One pane of the player's chrome: black glass, hairline rim, and the glass's light when Glass is on. */
 @Composable

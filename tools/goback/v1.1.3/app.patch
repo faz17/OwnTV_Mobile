@@ -1,0 +1,13 @@
+diff --git a/app/src/main/java/tv/own/owntv/mobile/OwnTVMobileApp.kt b/app/src/main/java/tv/own/owntv/mobile/OwnTVMobileApp.kt
+index bda4dd7..a5d1a4d 100644
+--- a/app/src/main/java/tv/own/owntv/mobile/OwnTVMobileApp.kt
++++ b/app/src/main/java/tv/own/owntv/mobile/OwnTVMobileApp.kt
+@@ -58,6 +58,8 @@ class OwnTVMobileApp : Application(), androidx.work.Configuration.Provider {
+      * SharedPreferences-backed store, because DataStore cannot be read here.
+      */
+     override fun attachBaseContext(base: Context) {
++        // Before anything reads a setting: after going back one version the older settings return here.
++        tv.own.owntv.core.goback.GoBack.beforeStart(base)
+         val tag = LocaleStore.from(base).readBlocking()
+         AppLocale.applyGlobally(tag)
+         super.attachBaseContext(AppLocale.wrap(base, tag))

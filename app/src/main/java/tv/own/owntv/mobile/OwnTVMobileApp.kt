@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import org.koin.core.logger.Level
+import tv.own.owntv.core.goback.StartGuard
 import tv.own.owntv.core.CoreBuildInfo
 import tv.own.owntv.core.util.Perf
 import tv.own.owntv.core.di.coreModule
@@ -58,6 +59,7 @@ class OwnTVMobileApp : Application(), androidx.work.Configuration.Provider {
      * SharedPreferences-backed store, because DataStore cannot be read here.
      */
     override fun attachBaseContext(base: Context) {
+        tv.own.owntv.core.goback.GoBack.beforeStart(base)
         val tag = LocaleStore.from(base).readBlocking()
         AppLocale.applyGlobally(tag)
         super.attachBaseContext(AppLocale.wrap(base, tag))
@@ -71,6 +73,8 @@ class OwnTVMobileApp : Application(), androidx.work.Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        // The eight icon colours are MainActivity + a suffix (see MainActivityColours.kt); core switches them.
+        tv.own.owntv.core.brand.AppIconSwitcher.mainActivityClass = MainActivity::class.java.name
         // "Restart now" after an icon change runs a few milliseconds in a process of its own; nothing
         // below may start there (core's AppRestartActivity).
         if (tv.own.owntv.core.brand.AppIconSwitcher.isRestartProcess(this)) return
@@ -98,12 +102,14 @@ class OwnTVMobileApp : Application(), androidx.work.Configuration.Provider {
         // would offer OwnTV-v*.apk — a different applicationId, which the installer refuses after
         // the whole download.
         CoreBuildInfo.releaseRepo = "ahXN00/OwnTV_Mobile"
-        // Fixed for this process before any player exists: the setting applies only after a restart.
-        tv.own.owntv.core.player.FfmpegAudioSetting.load(this)
         // First thing after the context exists: a crash from here on leaves a trace on disk instead
         // of dying with the process, with the playback ring attached.
         CrashRecorder.diagnostics = { tv.own.owntv.player.LiveDiagnosticsLog.snapshot() }
         CrashRecorder.install(this)
+        if (StartGuard.isRescueProcess(this)) return
+        if (StartGuard.begin(this)) return
+        // Fixed for this process before any player exists: the setting applies only after a restart.
+        tv.own.owntv.core.player.FfmpegAudioSetting.load(this)
         // One tuned image pipeline for the whole app, before the first AsyncImage asks: a quarter
         // of memory for posters/logos and 256 MB of disk, so a scrolled-past grid is still warm.
         // Per-request sizes stay with the call sites (PlaybackService's 256 px notification art,
@@ -152,8 +158,6 @@ class OwnTVMobileApp : Application(), androidx.work.Configuration.Provider {
         // res/font files. The result was a Subtitle font setting that reached the app's own subtitle
         // layer and nothing else.
         tv.own.owntv.player.SubtitleFontAssets.resourceOf = { it.subtitleFontResource }
-        // The eight icon colours are MainActivity + a suffix (see MainActivityColours.kt); core switches them.
-        tv.own.owntv.core.brand.AppIconSwitcher.mainActivityClass = MainActivity::class.java.name
         // Sports goal alerts and reminders may run with the app closed — a phone is in a pocket, not off
         // like a television. The permission request is assigned by MainActivity, which alone can ask.
         tv.own.owntv.core.sports.MatchAlertHost.backgroundAllowed = true

@@ -400,24 +400,29 @@ class SportsViewModel(
         val boards = if (leagueKey == null) repository.observe(Demand.MatchPage(m))
         else combine(repository.observe(Demand.MatchPage(m)), repository.observe(Demand.LeaguePage(leagueKey))) { a, _ -> a }
         // Find channels' window is judged on the match fetched now, not the stored copy.
-        val window = flow {
+        val ticks = flow<Match?> {
             emit(null)
             val fresh = repository.refetch(m) ?: m
             while (true) {
-                val b = repository.board.value
-                emit(WatchWindow.of(b.match(m.key) ?: fresh, b.endedAt[m.key], System.currentTimeMillis()))
+                emit(fresh)
                 delay(60_000L)
             }
+        }
+        val window = combine(ticks, config) { fresh, c ->
+            val b = repository.board.value
+            c to fresh?.let {
+                WatchWindow.of(b.match(m.key) ?: it, b.endedAt[m.key], System.currentTimeMillis(), c.findChannelsMinutes)
+            }
         }.distinctUntilChanged()
-        val search = combine(config, hasPlaylist, findAsked, window) { c, has, asked, w -> listOf(c, has, asked, w) }.transformLatest { (cv, hv, av, w) ->
-            val c = cv as SportsConfig
-            if (!(hv as Boolean)) return@transformLatest emit(ChannelSearch.NotSearched())
+        val search = combine(window, hasPlaylist, findAsked) { state, has, asked -> Triple(state, has, asked) }.transformLatest { (state, has, asked) ->
+            val (c, w) = state
+            if (!has) return@transformLatest emit(ChannelSearch.NotSearched())
             if (w == null) return@transformLatest emit(ChannelSearch.Checking)
-            if (w != WatchWindow.Open) return@transformLatest emit(ChannelSearch.Closed(w as WatchWindow))
+            if (w != WatchWindow.Open) return@transformLatest emit(ChannelSearch.Closed(w))
             val found = watchReader.found(m) { SportsMemory.rememberedFor(c, it) }
             when {
                 found != null -> emit(ChannelSearch.Found(found))
-                !(av as Boolean) -> emit(ChannelSearch.NotSearched(remembered(m, c)))
+                !asked -> emit(ChannelSearch.NotSearched(remembered(m, c)))
                 else -> {
                     emit(ChannelSearch.Searching)
                     emit(ChannelSearch.Found(watchReader.watchFor(listOf(m)) { SportsMemory.rememberedFor(c, it) }[m.key].orEmpty()))

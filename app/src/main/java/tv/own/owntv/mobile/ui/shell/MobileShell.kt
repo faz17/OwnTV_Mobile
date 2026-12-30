@@ -672,7 +672,7 @@ fun MobileShell(
     }
 
     // Programme reminders: when one comes up, ask to switch, or switch — over whatever is on screen,
-    // the player included. Notify only is a notification (ReminderNotifier), so nothing is drawn here.
+    // the player included. Notify only is a notification (ReminderNotifier); one that could not be posted asks here.
     val reminders: tv.own.owntv.core.reminder.ReminderManager = koinInject()
     val reminderMode by settings.reminderMode.collectAsStateWithLifecycle(SettingsRepository.ReminderMode.ASK)
     // One on a channel filed under a locked category waits: it neither asks nor switches until the PIN
@@ -706,7 +706,9 @@ fun MobileShell(
         val r = dueReminder ?: return@LaunchedEffect
         if (reminderMode == SettingsRepository.ReminderMode.SWITCH) answer(r, watch = true)
     }
-    if (dueReminder != null && reminderMode == SettingsRepository.ReminderMode.ASK) {
+    val unposted by tv.own.owntv.mobile.reminder.ReminderNotifier.unposted.collectAsStateWithLifecycle()
+    if (dueReminder != null && (reminderMode == SettingsRepository.ReminderMode.ASK ||
+            reminderMode == SettingsRepository.ReminderMode.NOTIFY && dueReminder.id in unposted)) {
         tv.own.owntv.mobile.reminder.ReminderPrompt(
             reminder = dueReminder,
             onWatch = { answer(dueReminder, watch = true) },

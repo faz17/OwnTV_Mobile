@@ -2,6 +2,7 @@ package tv.own.owntv.mobile.ui.screens.downloads
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -113,7 +114,7 @@ private fun ManageStep(destination: DownloadDestination) {
 }
 
 @Composable
-private fun EditStep(destination: DownloadDestination, step: Step.Edit) {
+private fun ColumnScope.EditStep(destination: DownloadDestination, step: Step.Edit) {
     val original = step.original
     // A server added from Downloads is there to receive downloads; one added elsewhere starts read-only.
     var readOnly by remember(original) { mutableStateOf(original?.readOnly ?: (step.from == null)) }
@@ -140,7 +141,8 @@ private fun EditStep(destination: DownloadDestination, step: Step.Edit) {
     val standalone = step.from == null
     StageSheetHeader(original?.title ?: stringResource(R.string.download_server_add),
         eyebrow = stringResource(if (standalone) R.string.settings_sources_home else R.string.download_servers))
-    SheetScroll {
+    // Weighted, so the buttons under it keep their room on a phone on its side.
+    SheetScroll(Modifier.weight(1f, fill = false)) {
         // The same fields, in the same order, as a server in Add source.
         StageField(name, { name = it }, stringResource(R.string.download_server_name))
         StageField(root, { root = it }, stringResource(R.string.setup_server_url), placeholder = "https://server/dav", keyboardType = KeyboardType.Uri)
@@ -172,7 +174,7 @@ private fun EditStep(destination: DownloadDestination, step: Step.Edit) {
 
 /** A server's folders: where it is, "Use this folder", the folders, then New folder. */
 @Composable
-private fun BrowseStep(destination: DownloadDestination, step: Step.Browse) {
+private fun ColumnScope.BrowseStep(destination: DownloadDestination, step: Step.Browse) {
     var naming by remember(step) { mutableStateOf(false) }
     var folderName by remember(step) { mutableStateOf("") }
     val busy by destination.busy.collectAsStateWithLifecycle()
@@ -180,7 +182,8 @@ private fun BrowseStep(destination: DownloadDestination, step: Step.Browse) {
         subtitle = (listOf(stringResource(R.string.download_server_top_folder)) + step.path).joinToString(" / "))
     StageButton(onClick = { if (!busy) destination.useFolder() }, text = stringResource(R.string.setup_use_folder), icon = MobileIcons.Check,
         style = StageButtonStyle.PRIMARY, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp))
-    SheetScroll {
+    // Weighted, so the buttons under it keep their room on a phone on its side.
+    SheetScroll(Modifier.weight(1f, fill = false)) {
         if (step.path.isNotEmpty()) StageMenuItem(stringResource(R.string.setup_from_current_folder), destination::back, icon = MobileIcons.ArrowBack)
         step.folders.forEach { folder ->
             StageMenuItem(folder, { if (!busy) destination.open(folder) }, icon = MobileIcons.Folder, chevron = true)

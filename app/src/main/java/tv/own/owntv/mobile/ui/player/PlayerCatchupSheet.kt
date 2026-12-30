@@ -98,7 +98,8 @@ fun CatchupSheet(options: CatchupOptions, onDismiss: () -> Unit) {
                 val format = if (CatchupJumps.crossesDay(offset, nowMs, zone)) withDay else timeOnly
                 StageMenuItem(
                     format.format(at),
-                    onClick = { options.onPick(offset); onDismiss() },
+                    // The time shown is the one asked for, however long the sheet stood open.
+                    onClick = { options.onPick(((System.currentTimeMillis() - at) / 1000L).toInt()); onDismiss() },
                     icon = MobileIcons.History,
                 )
             }
@@ -174,7 +175,7 @@ private fun ExactTimeSheet(windowSec: Int, onPick: (Int) -> Unit, onDismiss: () 
         StageConfirmItems(
             confirm = stringResource(R.string.content_play),
             confirmEnabled = true,
-            onConfirm = { onPick(CatchupJumps.offsetSecOf(point, nowMs, zone)) },
+            onConfirm = { onPick(((System.currentTimeMillis() - CatchupJumps.instantOf(point, nowMs, zone)) / 1000L).toInt()) },
             onDismiss = onDismiss,
         )
     }

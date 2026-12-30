@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -420,7 +420,10 @@ internal fun GuideTimeline(
 ) {
     val palette = LocalStagePalette.current
     val times = rememberGuideTimeFormat()
-    var selected by remember { mutableStateOf<ChannelEntity?>(null) }
+    val category by vm.selected.collectAsStateWithLifecycle()
+    val sources by vm.ctx.collectAsStateWithLifecycle()
+    val window by vm.window.collectAsStateWithLifecycle()
+    var selected by remember(category, sources.liveSourceIds) { mutableStateOf<ChannelEntity?>(null) }
     val channel = selected ?: channels.itemSnapshotList.items.firstOrNull()
 
     Column(Modifier.fillMaxSize()) {
@@ -443,8 +446,8 @@ internal fun GuideTimeline(
         }
         if (channel == null) return@Column
         val revision by vm.revision.collectAsStateWithLifecycle()
-        var programmes by remember(channel.id, revision) { mutableStateOf(vm.cachedRow(channel.id)) }
-        LaunchedEffect(channel.id, revision) { if (programmes == null) programmes = vm.row(channel) }
+        var programmes by remember(channel.id, window.start, revision) { mutableStateOf(vm.cachedRow(channel.id)) }
+        LaunchedEffect(channel.id, window.start, revision) { if (programmes == null) programmes = vm.row(channel) }
         if (channel.catchup) LaunchedEffect(channel.id) {
             delay(ARCHIVE_ROW_VISIBLE_MS)
             vm.requestArchiveGuide(channel)
@@ -459,7 +462,7 @@ internal fun GuideTimeline(
             )
         }
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 6.dp)) {
-            items(rows.orEmpty(), key = { it.id }) { p ->
+            itemsIndexed(rows.orEmpty(), key = { index, p -> "$index-${p.startMs}" }) { _, p ->
                 ProgrammeDayRow(channel, p, nowMs, times) { onOpen(channel, p) }
             }
         }

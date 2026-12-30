@@ -409,7 +409,7 @@ internal fun rememberWaiting(tuner: LiveTuner, engine: PlaybackEngine): State<Bo
         // Said to be over at first, or the engine's own "loading" would wait for the delay too.
         combine(engine.buffering, opening.onStart { emit(false) }) { loading, still -> loading || still }
     }
-    return updates.collectAsStateWithLifecycle(engine.buffering.value)
+    return updates.collectAsStateWithLifecycle(remember(engine) { engine.buffering.value })
 }
 
 /**

@@ -101,7 +101,8 @@ fun EpgReviewSheet(
             Text(title, style = stageText(18f, 800), color = palette.text, modifier = Modifier.padding(top = 3.dp))
             Text(stringResource(R.string.content_epg_review_description), style = stageText(12f, 500), color = palette.muted, modifier = Modifier.padding(top = 1.dp))
         }
-        LazyColumn(Modifier.heightIn(max = sheetListHeight())) {
+        // Weighted, so the switch and the buttons keep their room on a phone on its side.
+        LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = sheetListHeight())) {
             items(suggestions, key = { it.channel.id }) { s ->
                 StageRow(minHeight = 62.dp, role = null) {
                     Box(Modifier.size(44.dp, 32.dp).clip(RoundedCornerShape(StageRadii.Plate)), contentAlignment = Alignment.Center) {
