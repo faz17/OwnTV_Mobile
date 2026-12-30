@@ -96,6 +96,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Check for the older Maven pin
+        id: core_compat
+        run: |
+          if grep -Eq '^owntvCore[[:space:]]*=[[:space:]]*"1\.0\.73"' gradle/libs.versions.toml; then
+            echo "use_source=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Resolve matching Core source for development builds
+        if: ${{ steps.core_compat.outputs.use_source == 'true' && !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/checkout@v7
+        with:
+          repository: faz17/OwnTV_Core
+          ref: c16083fc97e7fdfa5e071247f9a4160fb664c38f
+          path: OwnTV_Core
+          persist-credentials: false
+
+      - name: Include Core in development builds
+        if: ${{ steps.core_compat.outputs.use_source == 'true' && !startsWith(github.ref, 'refs/tags/') }}
+        run: printf '\nowntv.corePath=%s/OwnTV_Core\n' "$GITHUB_WORKSPACE" >> gradle.properties
+
       - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
