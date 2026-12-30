@@ -35,7 +35,7 @@ android {
     // and icon can.
     namespace = "tv.own.owntv.mobile"
     compileSdk {
-        version = release(37)
+        version = release(37) { minorApiLevel = 1 }
     }
 
     // Signing credentials AND local-only build switches, kept in a standalone properties file OUTSIDE
