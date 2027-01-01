@@ -141,6 +141,7 @@ fun VideoStage(
                 }
             }
             val exoGeneration by liveExo.surfaceGeneration.collectAsStateWithLifecycle()
+            LayoutUntilSurface(exoGeneration) { liveExo.hasAttachedSurface }
             key(exoGeneration) {
                 AndroidView(modifier = viewModifier, factory = { ctx -> ExoSurfaceView(ctx, liveExo) })
             }
@@ -154,19 +155,7 @@ fun VideoStage(
             return@BoxWithConstraints
         }
         val surfaceResetToken by player.surfaceResetToken.collectAsStateWithLifecycle()
-        // The new SurfaceView gets its surface only once the window lays it out, and with nothing on screen
-        // changing no frame may come: the waiting load would not start until the next touch. Ask for
-        // layout until the surface arrives.
-        val hostView = androidx.compose.ui.platform.LocalView.current
-        androidx.compose.runtime.LaunchedEffect(surfaceResetToken) {
-            if (surfaceResetToken == 0) return@LaunchedEffect
-            repeat(30) {
-                hostView.requestLayout()
-                hostView.invalidate()
-                kotlinx.coroutines.delay(100)
-                if (player.hasAttachedSurface) return@LaunchedEffect
-            }
-        }
+        LayoutUntilSurface(surfaceResetToken) { player.hasAttachedSurface }
         // mpv's measured frame rate (it only measures while the setting is on).
         val fps by player.videoFps.collectAsStateWithLifecycle()
         key(surfaceResetToken) {
@@ -203,6 +192,31 @@ fun VideoStage(
 }
 
 /**
+ * After the engine asked for a new surface ([generation] moved): ask the window for layout until it has one.
+ *
+ * A new view gets its surface only once the window lays it out, and with nothing on screen changing no frame
+ * may come: the stream would wait, or play its sound without a picture, until the next touch. Bounded, and
+ * gone with the composable that hosts the view.
+ */
+@Composable
+internal fun LayoutUntilSurface(generation: Int, hasSurface: () -> Boolean) {
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.LaunchedEffect(generation) {
+        if (generation == 0) return@LaunchedEffect
+        repeat(30) {
+            hostView.requestLayout()
+            hostView.invalidate()
+            kotlinx.coroutines.delay(100)
+            if (hasSurface()) return@LaunchedEffect
+        }
+    }
+}
+
+// One per engine: each engine is a single instance shared by every stage in the app.
+private val exoSurfaces = SurfaceHandover<android.view.Surface>()
+private val mpvSurfaces = SurfaceHandover<android.view.Surface>()
+
+/**
  * A plain `SurfaceView` handed to the live ExoPlayer engine — the same thing a Multiview tile gives
  * its own engine, which is why it is this short: the engine does the rest.
  */
@@ -210,9 +224,11 @@ private class ExoSurfaceView(context: Context, engine: LivePreviewEngine) :
     android.view.SurfaceView(context) {
     init {
         holder.addCallback(object : android.view.SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: android.view.SurfaceHolder) = engine.setSurface(holder.surface)
+            override fun surfaceCreated(holder: android.view.SurfaceHolder) =
+                exoSurfaces.created(holder.surface, engine::setSurface)
             override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) = Unit
-            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) = engine.detachSurface(holder.surface)
+            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) =
+                exoSurfaces.destroyed(holder.surface, engine::detachSurface, engine::setSurface)
         })
     }
 }
@@ -234,7 +250,7 @@ private class MpvSurfaceView(context: Context, private val player: OwnTVPlayer) 
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        player.attachSurface(holder.surface)
+        mpvSurfaces.created(holder.surface, player::attachSurface)
         if (pendingFps > 0f) applyVideoFrameRate(pendingFps)
     }
 
@@ -243,7 +259,8 @@ private class MpvSurfaceView(context: Context, private val player: OwnTVPlayer) 
 
     // This app has three views of one stream, and the outgoing one is destroyed AFTER the incoming
     // one has attached — so the detach names its own surface and does nothing once it is stale.
-    override fun surfaceDestroyed(holder: SurfaceHolder) = player.detachSurface(holder.surface)
+    override fun surfaceDestroyed(holder: SurfaceHolder) =
+        mpvSurfaces.destroyed(holder.surface, player::detachSurface, player::attachSurface)
 }
 
 private const val ZOOM_CROP_FACTOR = 1.2f

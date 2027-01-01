@@ -80,7 +80,8 @@ fun FolderSubtitleSheet(
                 if (files.isEmpty()) {
                     Note(stringResource(R.string.search_nothing_found, query.trim()))
                 } else {
-                    LazyColumn(Modifier.heightIn(max = sheetListHeight())) {
+                    // Weighted, so Change folder below keeps its room on a phone on its side.
+                    LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = sheetListHeight())) {
                         items(files, key = { it.location }) { file ->
                             StageSettingRow(
                                 title = file.name,

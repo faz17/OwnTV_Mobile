@@ -154,6 +154,8 @@ class VodTuner(
     }
 
 
+    private val resumeSaver = tv.own.owntv.core.player.ResumePositionSaver(progressDao)
+
     /** The profile the current stream was started for — a mid-film profile switch must not write its
      *  resume position into the new profile's list. */
     private var playingProfileId = -1L
@@ -248,6 +250,8 @@ class VodTuner(
         saveProgress()
         liveTuner.stop()
         val reconnect = reconnectFor(source, movie.streamUrl, movieId = movie.remoteId)
+        // Never offered, so the title cast or offered before it is let go of here.
+        if (jellyfin) cast.release(this)
         val handedOver = !jellyfin && cast.offer(
             this,
             CastRequest(
@@ -260,6 +264,7 @@ class VodTuner(
                 httpHeaders = SourceOverrides.headersWithReferer(movie.httpHeaders, source),
                 drm = movie.drmConfig != null,
             ),
+            { player.stopAndAwaitRelease() },
         )
         if (!handedOver) {
             player.play(
@@ -278,6 +283,9 @@ class VodTuner(
                 vodEngineOverride = SourceOverrides.vodEngineOf(source),
             )
         }
+        // Before any lookup: the film's downloaded subtitles are restored as soon as it has loaded.
+        subtitleController.setMovie(pid, movie, null)
+        val subtitleItem = subtitleController.current.value
         began(pid, VodPlayback(MediaType.MOVIE, movie.id, movie.name, posterUrl = movie.posterUrl, sourceId = movie.sourceId, categoryId = movie.categoryId), handedOver)
         playingQueue = null
         // The film's details, after playback has started: its title art for the player bar, and its
@@ -286,7 +294,7 @@ class VodTuner(
         if (!handedOver) {
             player.setTitleLogo(movieKey, MetadataImages.logo(details?.logoPath))
         }
-        subtitleController.setMovie(pid, movie, details?.tmdbId?.toLong())
+        subtitleController.addTmdbId(subtitleItem, details?.tmdbId?.toLong())
         return true
     }
 
@@ -323,7 +331,11 @@ class VodTuner(
         // The receiver takes one item, not the season. Auto-advance to the next episode is one of the
         // things casting costs, along with the fallback ladder and the subtitle rendering — there is
         // no queue on a default receiver to hand the rest of the series to.
-        val castUrl = resolve(source, episode.streamUrl, episode = episode.episodeNumber, report = false)
+        // A portal link is asked for only when there is a receiver to use it: the phone's queue asks for
+        // its own, and each new link ends the one before. A receiver picked later asks through [freshLink].
+        if (jellyfin) cast.release(this)
+        val castUrl = if (needsResolve && !cast.isConnected) episode.streamUrl
+        else resolve(source, episode.streamUrl, episode = episode.episodeNumber, report = false)
         val handedOver = !jellyfin && castUrl != null && cast.offer(
             this,
             CastRequest(
@@ -340,6 +352,7 @@ class VodTuner(
                 httpHeaders = SourceOverrides.headersWithReferer(episode.httpHeaders, source),
                 drm = episode.drmConfig != null,
             ),
+            { player.stopAndAwaitRelease() },
         )
         if (!handedOver) player.playEpisodes(
             items = episodes.map { ep ->
@@ -373,6 +386,11 @@ class VodTuner(
             userAgent = source?.userAgent,
             vodEngineOverride = SourceOverrides.vodEngineOf(source),
         )
+        // Nothing follows a cast episode, so there is no queue to follow either — and a queue kept
+        // here would have the player's advance callback re-pointing a stream it is not driving.
+        playingQueue = if (handedOver) null else PlayingQueue(show, episodes, pid, null)
+        // Before any lookup, as for a film.
+        subtitleController.setEpisode(pid, show, episode, null)
         began(pid, VodPlayback(MediaType.EPISODE, episode.id, title, subtitle, show.posterUrl, show.id, show.sourceId, show.categoryId), handedOver)
         // The show's details, after playback has started: its title art for the player bar (keyed on
         // the show, so it stays for the whole queue) and its TMDB id for the subtitle search.
@@ -381,10 +399,11 @@ class VodTuner(
             player.setTitleLogo(showKey, MetadataImages.logo(showDetails?.logoPath))
         }
         val parentTmdbId = showDetails?.tmdbId?.toLong()
-        subtitleController.setEpisode(pid, show, episode, parentTmdbId)
-        // Nothing follows a cast episode, so there is no queue to follow either — and a queue kept
-        // here would have the player's advance callback re-pointing a stream it is not driving.
-        playingQueue = if (handedOver) null else PlayingQueue(show, episodes, pid, parentTmdbId)
+        // Unless something else was started while the details were looked up; the player may also have
+        // moved on to another episode of this queue.
+        playingQueue?.takeIf { it.episodes === episodes }?.let { it.copy(parentTmdbId = parentTmdbId) }?.let { playingQueue = it }
+        subtitleController.current.value?.takeIf { it.isEpisode && it.title == show.name }
+            ?.let { subtitleController.addTmdbId(it, parentTmdbId) }
         return true
     }
 
@@ -481,6 +500,10 @@ class VodTuner(
             externalPlayerLauncher.launch(filePath, title)
             return false
         }
+        // Read before the player starts, so the subtitle context can be set right behind it.
+        val movie = if (mediaType == MediaType.MOVIE) withContext(Dispatchers.IO) { movieDao.getById(itemId) } else null
+        val episode = if (mediaType == MediaType.MOVIE) null else withContext(Dispatchers.IO) { seriesDao.getEpisodeById(itemId) }
+        val show = episode?.let { withContext(Dispatchers.IO) { seriesDao.getSeriesById(it.seriesId) } }
         saveProgress()
         liveTuner.stop()
         // A file on this phone is not reachable from a receiver — it would be asked for a path that
@@ -495,9 +518,19 @@ class VodTuner(
             jellyfinSourceId = start.jellyfinSourceId,
             jellyfinOfflineUri = start.jellyfinUri,
         )
+        when {
+            movie != null -> subtitleController.setMovie(pid, movie, null, filePath)
+            show != null -> subtitleController.setEpisode(pid, show, episode, null, filePath)
+            else -> subtitleController.clear()
+        }
+        val subtitleItem = subtitleController.current.value
         began(pid, VodPlayback(mediaType, itemId, title, posterUrl = posterUrl, categoryId = (category as? ItemCategory.Found)?.id))
         playingQueue = null
-        setDownloadSubtitleContext(pid, mediaType, itemId, filePath)
+        val tmdbId = runCatching {
+            if (movie != null) metadata.resolveMovie(movie)?.tmdbId?.toLong()
+            else show?.let { metadata.resolveSeries(it)?.tmdbId?.toLong() }
+        }.getOrNull()
+        subtitleController.addTmdbId(subtitleItem, tmdbId)
         return true
     }
 
@@ -535,7 +568,7 @@ class VodTuner(
         return true
     }
 
-    suspend fun playRecording(filePath: String, title: String, posterUrl: String?, categoryId: Long? = null): Boolean {
+    suspend fun playRecording(filePath: String, title: String, posterUrl: String?, categoryId: Long? = null, ranMs: Long? = null): Boolean {
         val pid = currentProfileId() ?: return false
         if (!tv.own.owntv.core.download.RemoteFileRelay.isRemote(filePath) && settings.externalPlayerFor(MediaType.LIVE).first()) {
             externalPlayerLauncher.launch(filePath, title)
@@ -546,7 +579,7 @@ class VodTuner(
         // A file on this phone is not reachable from a receiver, so starting one ends the cast rather
         // than leaving the television on whatever was playing before.
         cast.release(this)
-        player.play(url = filePath, title = title, isLive = false)
+        player.play(url = filePath, title = title, isLive = false, recordedLengthMs = ranMs)
         player.exitAudioOnly()
         session.attach(engine)
         PlaybackService.start(context)
@@ -554,23 +587,6 @@ class VodTuner(
         _playing.value = VodPlayback(MediaType.LIVE, RECORDING_ITEM_ID, title, posterUrl = posterUrl, categoryId = categoryId)
         playingQueue = null
         return true
-    }
-
-    /**
-     * A downloaded film or episode can search for subtitles too — and better than a stream can: the
-     * file is on disk, so OpenSubtitles can be matched on the file's own hash rather than on its name.
-     */
-    private suspend fun setDownloadSubtitleContext(pid: Long, mediaType: MediaType, itemId: Long, filePath: String) {
-        runCatching {
-            if (mediaType == MediaType.MOVIE) {
-                val movie = withContext(Dispatchers.IO) { movieDao.getById(itemId) } ?: return
-                subtitleController.setMovie(pid, movie, metadata.resolveMovie(movie)?.tmdbId?.toLong(), filePath)
-            } else {
-                val ep = withContext(Dispatchers.IO) { seriesDao.getEpisodeById(itemId) } ?: return
-                val show = withContext(Dispatchers.IO) { seriesDao.getSeriesById(ep.seriesId) } ?: return
-                subtitleController.setEpisode(pid, show, ep, metadata.resolveSeries(show)?.tmdbId?.toLong(), filePath)
-            }
-        }
     }
 
     /**
@@ -624,16 +640,19 @@ class VodTuner(
     private suspend fun savedPositionMs(profileId: Long, mediaType: MediaType, itemId: Long): Long =
         withContext(Dispatchers.IO) { progressDao.get(profileId, mediaType, itemId)?.positionMs ?: 0L }
 
-    /** Stop playing altogether — the mini player's close button, and nothing else. */
+    /**
+     * Stop playing altogether. Everything has stopped when this returns and only the resume position is
+     * written afterwards: waiting for a busy database first would let the stop land on whatever was
+     * started in the meantime.
+     */
     fun stop() {
-        scope.launch {
-            saveProgress()
-            clearPlaying()
-            cast.release(this@VodTuner)
-            session.attach(null)
-            PlaybackService.stop(context)
-            player.stop()
-        }
+        val progress = currentProgress()
+        clearPlaying()
+        cast.release(this)
+        session.attach(null)
+        PlaybackService.stop(context)
+        player.stop()
+        if (progress != null) scope.launch { save(progress) }
     }
 
     override val castPositionMs: Long get() = player.position.value
@@ -658,10 +677,15 @@ class VodTuner(
         }
     }
 
-    /** Write the resume position now — on the timer, when another item starts, and when the user stops. */
-    suspend fun saveProgress() {
-        val current = _playing.value ?: return
-        if (current.itemId == LOCAL_FILE_ITEM_ID) return
+    /** Write the resume position now — on the timer and when another item starts. */
+    private suspend fun saveProgress() {
+        currentProgress()?.let { save(it) }
+    }
+
+    /** How far the item playing has got, or null when it has nothing worth resuming. */
+    private fun currentProgress(): PlaybackProgressEntity? {
+        val current = _playing.value ?: return null
+        if (current.itemId == LOCAL_FILE_ITEM_ID) return null
         // Whichever engine actually has the film. Casting for an hour and coming back to a resume
         // position of zero would be the same bug as never writing one at all.
         val remote = cast.engine.value
@@ -669,21 +693,19 @@ class VodTuner(
         // The end credits count as finished — on this phone's player only: a cast receiver's position
         // is not the one the skip times were matched to.
         val position = remote?.position?.value ?: skip.savedPosition(player.position.value, duration)
-        if (position <= 0 || duration <= 0) return
-        if (currentProfileId() != playingProfileId) return
-        runCatching {
-            withContext(Dispatchers.IO) {
-                progressDao.save(
-                    PlaybackProgressEntity(
-                        profileId = playingProfileId,
-                        mediaType = current.mediaType,
-                        itemId = current.itemId,
-                        positionMs = position,
-                        durationMs = duration,
-                    ),
-                )
-            }
-        }
+        if (position <= 0 || duration <= 0) return null
+        return PlaybackProgressEntity(
+            profileId = playingProfileId,
+            mediaType = current.mediaType,
+            itemId = current.itemId,
+            positionMs = position,
+            durationMs = duration,
+        )
+    }
+
+    private suspend fun save(progress: PlaybackProgressEntity) {
+        if (currentProfileId() != progress.profileId) return
+        runCatching { withContext(Dispatchers.IO) { resumeSaver.save(progress) } }
     }
 
     /** [onCast] = the receiver took it, so none of the local engine's housekeeping applies and the

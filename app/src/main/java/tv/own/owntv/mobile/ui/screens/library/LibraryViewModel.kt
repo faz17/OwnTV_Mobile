@@ -41,6 +41,9 @@ import tv.own.owntv.core.customize.CategoryRailEditor
 import tv.own.owntv.core.customize.MoveKind
 import tv.own.owntv.core.customize.railCategories
 import tv.own.owntv.core.customize.seals
+import tv.own.owntv.core.content.allItemKeys
+import tv.own.owntv.core.content.listMovies
+import tv.own.owntv.core.content.listSeries
 import tv.own.owntv.core.customize.sealsItemIn
 import tv.own.owntv.core.categorylock.visibleOnceRead
 import tv.own.owntv.core.database.dao.CategoryDao
@@ -63,6 +66,7 @@ import tv.own.owntv.core.database.entity.PlaybackProgressEntity
 import tv.own.owntv.core.database.entity.SeriesEntity
 import tv.own.owntv.core.download.DownloadManager
 import tv.own.owntv.core.live.LiveKey
+import tv.own.owntv.core.live.isDeletedFrom
 import tv.own.owntv.core.live.parseLiveKey
 import tv.own.owntv.core.live.serialize
 import tv.own.owntv.core.metadata.MetadataMode
@@ -176,6 +180,9 @@ class LibraryViewModel(
     /** The locked provider folders not open this session: what they hold leaves every count. */
     private val sealedCategoryIds: Flow<Set<Long>> = custom.map { it.sealedCategoryIds }.distinctUntilChanged()
 
+    /** The provider folders each custom category follows: a link added or opened changes its count. */
+    private val linkedFolderIds: Flow<Map<String, List<Long>>> = custom.map { it.linkedFolderIds }.distinctUntilChanged()
+
     val sortMode: StateFlow<SettingsRepository.SortMode> = _tab
         .flatMapLatest { if (it == LibraryTab.MOVIES) settings.sortMovies else settings.sortSeries }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsRepository.SortMode.PLAYLIST)
@@ -251,15 +258,16 @@ class LibraryViewModel(
 
     /** Every entry's count for the categories sheet — read only while the sheet is open. */
     val categoryCounts: StateFlow<Map<LiveKey, Int>> = combine(ctx, mediaType, hiddenCategoryIds, categories, ::CountArgs)
-        .combine(sealedCategoryIds) { args, sealed -> args to sealed }
-        .flatMapLatest { (args, sealed) ->
+        .combine(combine(sealedCategoryIds, linkedFolderIds, ::Pair)) { args, folders -> args to folders }
+        .flatMapLatest { (args, folderIds) ->
+            val (sealed, linked) = folderIds
             val (c, type, hidden, items) = args
             if (c.profileId < 0) return@flatMapLatest flowOf(emptyMap())
             val ids = c.sourceIdsFor(type)
             val movie = type == MediaType.MOVIE
             val single = items.filter { it.key !is LiveKey.Folder }.map { item ->
-                (if (movie) movieCountFlow(item.key, c.profileId, ids, hidden, movieDao, customCategoryDao, sealed)
-                else seriesCountFlow(item.key, c.profileId, ids, hidden, seriesDao, customCategoryDao, sealed))
+                (if (movie) movieCountFlow(item.key, c.profileId, ids, hidden, movieDao, customCategoryDao, { linked[it].orEmpty() }, sealed)
+                else seriesCountFlow(item.key, c.profileId, ids, hidden, seriesDao, customCategoryDao, { linked[it].orEmpty() }, sealed))
                     .map { mapOf(item.key to it) }
             }
             // A sealed folder shows no count: how many titles it holds is the lock's business.
@@ -283,7 +291,7 @@ class LibraryViewModel(
     /** Which playlist a poster or row comes from — only when more than one is shown, as on Live TV. */
     val playlistMarks: StateFlow<Map<Long, PlaylistMark>> = combine(ctx, mediaType) { c, type ->
         if (c.sourceIdsFor(type).size < 2) emptyMap()
-        else c.sources.withIndex().associate { (i, s) -> s.id to PlaylistMark.of(s.name, i) }
+        else PlaylistMark.forSources(c.sources)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** Hide and reorder a category from the strip, through the same editor Settings → Customize uses. */
@@ -319,15 +327,16 @@ class LibraryViewModel(
 
     /** How many items the current selection holds — the one whole-list question the screen asks. */
     val count: StateFlow<Int> = combine(mediaType, selected, ctx, hiddenCategoryIds, ::Counted)
-        .combine(sealedCategoryIds) { counted, sealed -> counted to sealed }
-        .flatMapLatest { (counted, sealed) ->
+        .combine(combine(sealedCategoryIds, linkedFolderIds, ::Pair)) { counted, folders -> counted to folders }
+        .flatMapLatest { (counted, folderIds) ->
+            val (sealed, linked) = folderIds
             val (type, key, c, hidden) = counted
             when {
                 c.profileId < 0 -> flowOf(0)
                 type == MediaType.MOVIE ->
-                    movieCountFlow(key, c.profileId, c.sourceIdsFor(type), hidden, movieDao, customCategoryDao, sealed)
+                    movieCountFlow(key, c.profileId, c.sourceIdsFor(type), hidden, movieDao, customCategoryDao, { linked[it].orEmpty() }, sealed)
                 else ->
-                    seriesCountFlow(key, c.profileId, c.sourceIdsFor(type), hidden, seriesDao, customCategoryDao, sealed)
+                    seriesCountFlow(key, c.profileId, c.sourceIdsFor(type), hidden, seriesDao, customCategoryDao, { linked[it].orEmpty() }, sealed)
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
@@ -386,6 +395,7 @@ class LibraryViewModel(
                             customCategoryDao = customCategoryDao,
                             contextKey = { folderContextKeys.value[it] },
                             hasManualOrder = { it in orderedContexts.value },
+                            linkedFolders = cust::foldersOf,
                         )
                     }.flow.map { paging ->
                         paging.customized(key, cust, hidden, { CustomizeKeys.movie(it) }, { it.categoryId })
@@ -413,6 +423,7 @@ class LibraryViewModel(
                             customCategoryDao = customCategoryDao,
                             contextKey = { folderContextKeys.value[it] },
                             hasManualOrder = { it in orderedContexts.value },
+                            linkedFolders = cust::foldersOf,
                         )
                     }.flow.map { paging ->
                         paging.customized(key, cust, hidden, { CustomizeKeys.series(it) }, { it.categoryId })
@@ -439,7 +450,7 @@ class LibraryViewModel(
         if (cust.hiddenItems.isEmpty() && hidden.isEmpty() && cust.movedFromOrigin.isEmpty() && cust.sealedCategories.isEmpty()) return this
         return filter { item ->
             itemKey(item) !in cust.hiddenItems && !cust.seals(key) && !cust.sealsItemIn(categoryOf(item)) &&
-                (categoryOf(item) == null || categoryOf(item) !in hidden) &&
+                (categoryOf(item) == null || categoryOf(item) !in hidden || cust.follows(key, categoryOf(item))) &&
                 (cust.movedFromOrigin[itemKey(item)]?.let { origin ->
                     key !is LiveKey.Folder || origin != folderContextKeys.value[key.id]
                 } ?: true)
@@ -536,7 +547,7 @@ class LibraryViewModel(
                 } else {
                     seriesDao.snapshotByCategoryManual(key.id, pid, contextKey, false, Int.MAX_VALUE).mapTo(HashSet()) { CustomizeKeys.series(it) }
                 }
-                else -> customCategoryDao.stableItemKeys(pid, contextKey).toSet()
+                else -> customCategoryDao.allItemKeys(pid, type, contextKey, custom.value.foldersOf(contextKey))
             }
         }
     }
@@ -648,6 +659,15 @@ class LibraryViewModel(
                 if (series != null || !launch) _selectedSeries.value = series ?: LiveKey.All
             }
         }
+        // Deleting the open custom category left it selected, an empty list under a wrong heading. Judged only
+        // when the categories change, so a restore after a profile switch stands.
+        fun leaveDeleted(type: MediaType, selected: MutableStateFlow<LiveKey>) = viewModelScope.launch {
+            ctx.map { it.profileId }.filter { it >= 0L }.distinctUntilChanged()
+                .flatMapLatest { customize.visibleOnceRead(it, type) }.filterNotNull()
+                .collect { if (selected.value.isDeletedFrom(it)) selected.value = LiveKey.All }
+        }
+        leaveDeleted(MediaType.MOVIE, _selectedMovies)
+        leaveDeleted(MediaType.SERIES, _selectedSeries)
         // Another playlist can leave a tab on a folder the playlists now shown do not have: its titles stayed
         // listed under an empty label. Such a folder falls back to All, as on Live TV.
         viewModelScope.launch {
@@ -815,14 +835,14 @@ class LibraryViewModel(
         val items = if (type == MediaType.MOVIE) {
             when (key) {
                 is LiveKey.Folder -> movieDao.snapshotByCategoryManual(key.id, c.profileId, contextKey, sortMode.value == SettingsRepository.SortMode.ALPHA, MOVE_LIST_LIMIT)
-                is LiveKey.Custom -> customCategoryDao.snapshotMovies(c.profileId, key.id, ids, sortMode.value == SettingsRepository.SortMode.ALPHA, MOVE_LIST_LIMIT)
+                is LiveKey.Custom -> customCategoryDao.listMovies(c.profileId, key.id, ids, custom.value.foldersOf(key.id), sortMode.value, MOVE_LIST_LIMIT)
                 LiveKey.Favorites -> movieDao.snapshotFavoritesManual(c.profileId, contextKey, ids, MOVE_LIST_LIMIT)
                 else -> return emptyList()
             }.map { ReorderItem(it.id, it.name) }
         } else {
             when (key) {
                 is LiveKey.Folder -> seriesDao.snapshotByCategoryManual(key.id, c.profileId, contextKey, sortMode.value == SettingsRepository.SortMode.ALPHA, MOVE_LIST_LIMIT)
-                is LiveKey.Custom -> customCategoryDao.snapshotSeries(c.profileId, key.id, ids, sortMode.value == SettingsRepository.SortMode.ALPHA, MOVE_LIST_LIMIT)
+                is LiveKey.Custom -> customCategoryDao.listSeries(c.profileId, key.id, ids, custom.value.foldersOf(key.id), sortMode.value, MOVE_LIST_LIMIT)
                 LiveKey.Favorites -> seriesDao.snapshotFavoritesManual(c.profileId, contextKey, ids, MOVE_LIST_LIMIT)
                 else -> return emptyList()
             }.map { ReorderItem(it.id, it.name) }
@@ -843,6 +863,16 @@ class LibraryViewModel(
         // A locked one the PIN has not opened is left out: moving a title into it would file it out of sight.
         .map { c -> c.customCategories.filter { it.id !in c.sealedCategories }.map { it.id to it.name } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Shows all of a provider folder in custom category [customId], now and as the provider changes it. */
+    fun linkFolder(folder: LiveKey.Folder, customId: String) {
+        val key = folderContextKeys.value[folder.id] ?: return
+        val type = mediaType.value
+        viewModelScope.launch {
+            val pid = ctx.value.profileId.takeIf { it >= 0 } ?: return@launch
+            customize.setFolderLinked(pid, type, customId, key, linked = true)
+        }
+    }
 
     fun createCustomCategory(name: String) {
         viewModelScope.launch {

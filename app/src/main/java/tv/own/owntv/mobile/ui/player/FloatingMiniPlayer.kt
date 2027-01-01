@@ -53,6 +53,7 @@ import tv.own.owntv.core.settings.SettingsRepository
 import tv.own.owntv.mobile.R
 import tv.own.owntv.mobile.ui.components.MobileBottomSheet
 import tv.own.owntv.mobile.ui.stage.StageMenuItem
+import tv.own.owntv.mobile.ui.screens.library.VodTuner
 import tv.own.owntv.mobile.ui.screens.live.LiveTuner
 import tv.own.owntv.player.OwnTVPlayer
 import tv.own.owntv.player.PlaybackEngine
@@ -127,7 +128,7 @@ fun FloatingMiniPlayer(
     settings: SettingsRepository = koinInject(),
     tuner: LiveTuner = koinInject(),
 ) {
-    val playing by engine.isPlaying.collectAsStateWithLifecycle()
+    val playRequested = rememberPlayRequested(engine)
     val audioOnly by engine.audioOnlyMedia.collectAsStateWithLifecycle()
     // The picture's shape is the one thing [PlaybackEngine] cannot answer — neither engine publishes
     // it through the shared interface — so it is asked of the two directly, the way [VideoStage]
@@ -270,7 +271,7 @@ fun FloatingMiniPlayer(
                         }
                     }
                     WindowButton(
-                        icon = if (playing) MobileIcons.Pause else MobileIcons.PlayArrow,
+                        icon = if (playRequested) MobileIcons.Pause else MobileIcons.PlayArrow,
                         labelRes = R.string.settings_remote_action_play_pause,
                         onClick = engine::togglePlayPause,
                         iconSize = 24.dp,
@@ -398,25 +399,30 @@ private fun SettingsRepository.PipSize.smaller() = when (this) {
  */
 @Composable
 fun FloatingWindowMenu(
-    isFavorite: Boolean,
-    onToggleFavorite: () -> Unit,
     onAudioOnly: () -> Unit,
     onSleepTimer: () -> Unit,
     onExpand: () -> Unit,
     onStop: () -> Unit,
     onDismiss: () -> Unit,
+    tuner: LiveTuner = koinInject(),
+    vodTuner: VodTuner = koinInject(),
 ) {
+    val channel by tuner.channel.collectAsStateWithLifecycle()
+    val film by vodTuner.playing.collectAsStateWithLifecycle()
+    val favorite = rememberPlayingFavorite(channel, film)
     MobileBottomSheet(onDismissRequest = onDismiss) {
-        StageMenuItem(
-            stringResource(
-                if (isFavorite) R.string.content_remove_favourite else R.string.content_add_favourite,
-            ),
-            icon = if (isFavorite) MobileIcons.Favorite else MobileIcons.FavoriteBorder,
-            onClick = {
-                onToggleFavorite()
-                onDismiss()
-            },
-        )
+        if (favorite != null) {
+            StageMenuItem(
+                stringResource(
+                    if (favorite.marked) R.string.content_remove_favourite else R.string.content_add_favourite,
+                ),
+                icon = if (favorite.marked) MobileIcons.Favorite else MobileIcons.FavoriteBorder,
+                onClick = {
+                    favorite.toggle()
+                    onDismiss()
+                },
+            )
+        }
         StageMenuItem(
             stringResource(R.string.player_tool_audio_only),
             icon = MobileIcons.MusicNote,

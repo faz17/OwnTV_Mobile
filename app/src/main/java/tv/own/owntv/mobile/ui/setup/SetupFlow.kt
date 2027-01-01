@@ -212,9 +212,9 @@ fun SetupFlow(
                 onSyncDevice = { step = Step.SYNC_DEVICE },
                 onBack = { step = Step.DISCLAIMER },
             )
-            // A sync brings whole profiles with it, exactly as a restored backup does, so it finishes
-            // the same way the RESTORE step does rather than inventing a second ending.
-            Step.SYNC_DEVICE -> SetupLocalSyncStep(onRestored = { vm.finish(onDone) }, onBack = { step = Step.CHOICE })
+            // A sync brings the other device's profile, its PIN included: hand over with none chosen,
+            // so the app asks for that PIN instead of opening the profile without it.
+            Step.SYNC_DEVICE -> SetupLocalSyncStep(onRestored = { onDone(null) }, onBack = { step = Step.CHOICE })
             Step.CREATE_PROFILE -> ProfileStep(
                 onCreate = { name, avatar, kids, pin, picture ->
                     vm.createProfile(name.ifBlank { defaultProfileName }, avatar, kids, pin, picture) { step = Step.ADD_CONTENT }
@@ -290,7 +290,7 @@ fun SetupFlow(
                     onPassword = { file, password ->
                         vm.restoreWithPassword(file, password, restoreSections ?: allSections, restoreDeviceSettings)
                     },
-                    onContinue = { vm.finish(onDone) },
+                    onContinue = { vm.finish { onDone(null) } },
                     onPickAgain = { vm.reset(); restoreFile = null; restoreSections = null; pickBackup() },
                     onBack = backFromRestore,
                 )
@@ -530,6 +530,7 @@ private fun RestoreBackup(
                     stringResource(R.string.setup_need_password, ListFormatter.getInstance(LocalConfiguration.current.locales[0]).format(it))
                 },
                 state.skippedSources.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.setup_skipped_sources, it, it) },
+                if (state.skippedProfiles > 0) stringResource(R.string.settings_backup_skipped_profiles) else null,
                 if (state.invalidLocale) stringResource(R.string.setup_invalid_locale) else null,
             ).joinToString("\n"),
             next = stringResource(R.string.setup_continue),

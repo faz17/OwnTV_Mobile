@@ -42,6 +42,7 @@ import tv.own.owntv.core.model.MediaType
 import tv.own.owntv.core.settings.SettingsRepository
 import tv.own.owntv.core.storage.MediaRoot
 import tv.own.owntv.core.storage.MediaTarget
+import tv.own.owntv.core.storage.PickedFolder
 import tv.own.owntv.core.storage.StorageAccess
 import tv.own.owntv.core.trending.ProviderVariantParser
 import tv.own.owntv.mobile.ui.screens.library.VodTuner
@@ -225,10 +226,26 @@ class DownloadsViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     fun setDownloadRoot(path: String) {
-        viewModelScope.launch {
-            releasePreviousTree(path)
-            downloadManager.setDeviceRoot(path)
-        }
+        viewModelScope.launch { adopt(path) }
+    }
+
+    private val _pickedFolder = MutableStateFlow<PickedFolder?>(null)
+
+    /** What became of the folder picked last, for the options sheet to say. */
+    val pickedFolder: StateFlow<PickedFolder?> = _pickedFolder.asStateFlow()
+
+    fun folderNoticeRead() {
+        _pickedFolder.value = null
+    }
+
+    /**
+     * Whether [picked] is the download folder now. The grant of the folder before it is kept: Files and
+     * finished downloads may still read from it.
+     */
+    private suspend fun adopt(picked: String): Boolean {
+        val result = downloadManager.setDeviceRoot(picked)
+        _pickedFolder.value = result
+        return result != PickedFolder.REFUSED
     }
 
     /**
@@ -241,19 +258,15 @@ class DownloadsViewModel(
      */
     fun setDownloadTree(tree: Uri) {
         viewModelScope.launch {
-            if (!StorageAccess.persistAccess(context, tree)) return@launch
             val stored = tree.toString()
-            releasePreviousTree(stored)
-            downloadManager.setDeviceRoot(stored)
+            val heldBefore = StorageAccess.hasTree(context, stored, readOnly = true)
+            if (!StorageAccess.persistAccess(context, tree)) return@launch
+            if (!adopt(stored)) {
+                // A grant Files or the current folder already held is not given back.
+                if (!heldBefore) StorageAccess.releaseTree(context, stored)
+                return@launch
+            }
             withContext(Dispatchers.IO) { MediaRoot.of(context, stored).ensureFolders() }
-        }
-    }
-
-    /** Hand back the grant on a folder that is no longer the download folder. */
-    private suspend fun releasePreviousTree(replacement: String) {
-        val previous = settings.downloadRoot.first()
-        if (previous.isNotBlank() && previous != replacement) {
-            StorageAccess.releaseTree(context, previous)
         }
     }
 
@@ -318,9 +331,10 @@ class DownloadsViewModel(
      * — the row keeps pointing at a file that definitely plays, rather than at one that would stop
      * working the next time the app starts.
      */
-    fun export(download: DownloadEntity, target: Uri) {
-        val source = MediaTarget.of(context, download.filePath) ?: return
+    fun export(downloadId: Long, target: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
+            val download = downloadDao.getById(downloadId) ?: return@launch
+            val source = MediaTarget.of(context, download.filePath) ?: return@launch
             val copied = runCatching {
                 context.contentResolver.openOutputStream(target)?.use { out ->
                     source.openInput().use { it.copyTo(out) }

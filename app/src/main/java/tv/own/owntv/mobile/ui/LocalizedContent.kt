@@ -1,13 +1,19 @@
 package tv.own.owntv.mobile.ui
 
 import android.app.Activity
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.Configuration
+import android.content.res.Resources
+import android.os.LocaleList
 import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -24,20 +30,21 @@ import tv.own.owntv.core.i18n.SupportedLocales
  * `LocalizedContent`, the same mechanics. `stringResource` reads `LocalResources`, so all four locale
  * locals are provided; a change of script (Latin → Bengali, say) recreates the Activity once, because
  * font shaping follows the Activity's own context, which `attachBaseContext` then builds in the new
- * language.
+ * language. Wait for Multiview to close so the rebuild cannot interrupt its streams.
  */
 @Composable
-fun LocalizedContent(localeStore: LocaleStore, content: @Composable () -> Unit) {
+fun LocalizedContent(localeStore: LocaleStore, multiviewOpen: Boolean, content: @Composable () -> Unit) {
     val hostContext = LocalContext.current
     val tag by localeStore.currentTag.collectAsStateWithLifecycle()
-    val startTag = remember { localeStore.readBlocking() }
-    LaunchedEffect(tag) {
-        if (tag != startTag && scriptOf(tag) != scriptOf(startTag)) findActivity(hostContext)?.recreate()
+    val deviceLocales by rememberDeviceLocales()
+    val startScript = remember { scriptOf(localeStore.readBlocking()) }
+    LaunchedEffect(tag, deviceLocales, multiviewOpen) {
+        if (shouldRecreateForScript(startScript, scriptOf(tag), multiviewOpen)) findActivity(hostContext)?.recreate()
     }
     // Keyed on the host configuration too: the Activity handles rotation itself, and a wrapped copy
     // taken before it would keep the old width.
     val hostConfig = LocalConfiguration.current
-    val wrapped = remember(hostContext, tag, hostConfig) { AppLocale.wrapForCompose(hostContext, tag) }
+    val wrapped = remember(hostContext, tag, hostConfig, deviceLocales) { AppLocale.wrapForCompose(hostContext, tag) }
     val resources = wrapped.resources
     val direction = if (resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) LayoutDirection.Rtl else LayoutDirection.Ltr
     CompositionLocalProvider(
@@ -48,6 +55,31 @@ fun LocalizedContent(localeStore: LocaleStore, content: @Composable () -> Unit) 
         content = content,
     )
 }
+
+/**
+ * The phone's own languages, as they change. The Activity keeps the languages it was started with and is not
+ * rebuilt for a new one, so its configuration never tells; the Application's does.
+ */
+@Composable
+private fun rememberDeviceLocales(): State<LocaleList> {
+    val app = LocalContext.current.applicationContext
+    return produceState(deviceLocales(), app) {
+        val callbacks = object : ComponentCallbacks {
+            override fun onConfigurationChanged(newConfig: Configuration) { value = deviceLocales() }
+
+            @Deprecated("Deprecated in Java")
+            override fun onLowMemory() = Unit
+        }
+        app.registerComponentCallbacks(callbacks)
+        value = deviceLocales()
+        awaitDispose { app.unregisterComponentCallbacks(callbacks) }
+    }
+}
+
+internal fun shouldRecreateForScript(startScript: String, currentScript: String, multiviewOpen: Boolean): Boolean =
+    !multiviewOpen && currentScript != startScript
+
+private fun deviceLocales(): LocaleList = Resources.getSystem().configuration.locales
 
 private fun findActivity(context: Context?): Activity? {
     var c = context
@@ -61,7 +93,7 @@ private fun findActivity(context: Context?): Activity? {
 /** The tag's script; "" is the phone's own language. Likely subtags fill in a bare "de" or "bn". */
 private fun scriptOf(tag: String): String {
     val t = tag.trim().ifEmpty {
-        android.content.res.Resources.getSystem().configuration.locales.takeIf { !it.isEmpty }?.get(0)?.toLanguageTag().orEmpty()
+        deviceLocales().takeIf { !it.isEmpty }?.get(0)?.toLanguageTag().orEmpty()
     }
     return SupportedLocales.scriptForTag(t) ?: runCatching {
         android.icu.util.ULocale.addLikelySubtags(android.icu.util.ULocale.forLanguageTag(t)).script

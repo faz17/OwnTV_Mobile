@@ -1,6 +1,7 @@
 package tv.own.owntv.mobile.cast
 
 import android.content.Context
+import android.widget.Toast
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
@@ -12,6 +13,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import tv.own.owntv.core.i18n.AppLocale
+import tv.own.owntv.core.i18n.LocaleStore
+import tv.own.owntv.mobile.R
 import tv.own.owntv.mobile.playback.PlaybackService
 import tv.own.owntv.player.PlaybackSession
 
@@ -40,6 +44,9 @@ interface CastHandoff {
  * rest of the app talks to it through [offer] — "here is what is about to play; did you take it?" —
  * which is the one question a tuner has to ask before starting its own engine.
  *
+ * **What the receiver cannot play plays on the phone, and the user is told why.** That is checked before
+ * anything on the phone is stopped; a receiver that refuses a stream it was given hands it back.
+ *
  * **Google Play services may not be there at all** (an emulator image without it, a de-Googled
  * phone). [CastContext.getSharedInstance] throws in that case, so it is caught: casting simply never
  * becomes available and every other path behaves as though this class did not exist.
@@ -48,6 +55,7 @@ class CastController(
     private val context: Context,
     private val session: PlaybackSession,
     private val seekStepMs: StateFlow<Long>,
+    private val localeStore: LocaleStore,
 ) {
 
     private val castContext: CastContext? =
@@ -74,8 +82,14 @@ class CastController(
     }
 
     private var connected: CastSession? = null
+
+    /** A receiver is there to be offered what plays next. */
+    val isConnected: Boolean get() = connected != null
     private var owner: CastHandoff? = null
     private var current: CastRequest? = null
+
+    /** The item the receiver would not play, so handing it back to the phone does not offer it again. */
+    private var refusedItem: List<Any?>? = null
 
     private val listener = object : SessionManagerListener<CastSession> {
         override fun onSessionStarted(s: CastSession, sessionId: String) = takeOver(s)
@@ -108,21 +122,31 @@ class CastController(
      * The stream the caller is about to start. **True means the television took it and the local
      * engine must not be started**; false means play it here as usual.
      *
-     * A stream the receiver cannot play still returns true: it was handed over, and the refusal is
-     * shown as a player error rather than silently played on the phone instead. Casting a channel and
-     * getting it on the handset would be the confusing outcome, not the helpful one.
+     * A stream the receiver cannot play is false too, said on screen; the television stops what it was
+     * playing, because this item takes its place. [releaseLocal] stops the engines here before the
+     * receiver opens the stream, for the providers that allow one connection.
      */
-    fun offer(owner: CastHandoff, request: CastRequest): Boolean {
+    suspend fun offer(owner: CastHandoff, request: CastRequest, releaseLocal: suspend () -> Unit): Boolean {
         cancelTakeover()
         this.owner = owner
         current = request
-        val s = connected ?: return false
+        if (connected == null) return false
+        val knownRefused = refusedItem == request.item
+        if (!knownRefused) refusedItem = null
+        if (knownRefused || !request.castable()) {
+            if (!knownRefused) sayUnsupported()
+            dropRemote()
+            return false
+        }
         val existing = _engine.value
         if (existing != null) {
             existing.load(request)
-        } else {
-            startRemote(s, request)
+            return true
         }
+        releaseLocal()
+        // Gone while the phone let go of the stream: it plays here after all.
+        val s = connected ?: return false
+        startRemote(s, request)
         return true
     }
 
@@ -132,8 +156,18 @@ class CastController(
         cancelTakeover()
         this.owner = null
         current = null
+        refusedItem = null
+        dropRemote()
+    }
+
+    private fun dropRemote() {
         _engine.value?.let { it.stopRemote(); it.detach() }
         _engine.value = null
+    }
+
+    private fun sayUnsupported() {
+        val ctx = AppLocale.wrap(context, localeStore.currentTag.value)
+        Toast.makeText(ctx, R.string.player_error_cast_unsupported, Toast.LENGTH_LONG).show()
     }
 
     private fun takeOver(s: CastSession) {
@@ -141,8 +175,15 @@ class CastController(
         cancelTakeover()
         connected = s
         _deviceName.value = s.castDevice?.friendlyName
-        val request = current ?: return
-        val handoff = owner ?: return
+        refusedItem = null
+        val request = current
+        val handoff = owner
+        if (request == null || handoff == null) {
+            // A file on this phone: no receiver can reach it, so it was never offered.
+            if (session.active.value) sayUnsupported()
+            return
+        }
+        if (!request.castable()) return sayUnsupported()
         // Where the phone had got to. A live channel resumes at the edge, so its position is not a
         // place to start from and is deliberately thrown away.
         val position = if (request.isLive) 0L else handoff.castPositionMs
@@ -151,18 +192,28 @@ class CastController(
             val fresh = request.forTakeover(position, handoff::releaseToCast)
             ensureActive()
             pendingPosition = null
-            startRemote(s, fresh, position)
+            // The new link failed, or is one no receiver plays. The phone has already let go: it starts again.
+            if (fresh == null || !fresh.castable()) backToPhone(request, position) else startRemote(s, fresh)
         }
     }
 
-    private fun startRemote(s: CastSession, request: CastRequest?, resumePosition: Long = 0L) {
-        val remote = CastPlaybackEngine(s, seekStepMs)
+    /** The receiver will not play [request]: it goes on here, from [position]. */
+    private fun backToPhone(request: CastRequest, position: Long) {
+        refusedItem = request.item
+        dropRemote()
+        session.attach(null)
+        sayUnsupported()
+        owner?.resumeFromCast(position)
+    }
+
+    private fun startRemote(s: CastSession, request: CastRequest) {
+        val remote = CastPlaybackEngine(s, seekStepMs, onRefused = { backToPhone(it, it.startPositionMs) })
         _engine.value = remote
         // The lock screen, the media buttons and the notification follow the engine, so they follow
         // the television without a second implementation of any of the three.
         session.attach(remote)
         PlaybackService.start(context)
-        if (request == null) remote.refuse(resumePosition) else remote.load(request)
+        remote.load(request)
     }
 
     private fun handBack() {

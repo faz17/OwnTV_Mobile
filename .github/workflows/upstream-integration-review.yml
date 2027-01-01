@@ -1,0 +1,87 @@
+name: Review upstream integration conflicts
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/upstream-integration-review.yml']
+permissions:
+  contents: write
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply reviewed resolutions
+        run: |
+          set -euo pipefail
+          exec > >(tee "$RUNNER_TEMP/merge-diagnostics.log") 2>&1
+          git config user.name "OwnTV integration"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin integration/mobile-jan01-resolutions
+          git fetch https://github.com/ahXN00/OwnTV_Mobile.git refs/tags/v1.2.0
+          git checkout --detach dd9e903a90f196075a340979f4689a90f762ea3e
+          git config merge.conflictStyle diff3
+          git merge --no-ff --no-commit 2202e54ca38ab502b6572a74469ea6d060b465a2 || test -f .git/MERGE_HEAD
+          git show FETCH_HEAD:README.md >/dev/null || true
+          git fetch origin integration/mobile-jan01-resolutions
+          git show FETCH_HEAD:.integration-review/manifest.json > "$RUNNER_TEMP/manifest.json"
+          python3 - <<'PY'
+          import json, os, subprocess, pathlib
+          m=json.load(open(os.environ["RUNNER_TEMP"]+"/manifest.json"))
+          expected={c["path"] for c in m["conflicts"]}
+          actual=set(subprocess.check_output(["git","diff","--name-only","--diff-filter=U"],text=True).splitlines())
+          assert expected==actual,(expected,actual)
+          for c in m["conflicts"]:
+              p=pathlib.Path(c["path"])
+              p.write_bytes(subprocess.check_output(["git","show","FETCH_HEAD:.integration-resolutions/"+c["report"]]))
+              subprocess.run(["git","add",str(p)],check=True)
+          PY
+          git restore --source=origin/main --staged --worktree .github/workflows
+          git commit -m "Integrate official v1.2.0 preserving customized baseline"
+          git push origin HEAD:refs/heads/integration/mobile-jan01-candidate-${GITHUB_RUN_ID}
+      - uses: actions/checkout@v4
+        with:
+          repository: faz17/OwnTV_Core
+          ref: ea351bdfca56bfda23b7661ba8d0ddd0c71c2128
+          path: validated-core
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Validate merged application
+        run: |
+          set -o pipefail
+          exec > >(tee "$RUNNER_TEMP/validation-diagnostics.log") 2>&1
+          python3 tools/i18n/check_hardcoded_strings.py prune-safe
+          python3 tools/i18n/check_hardcoded_strings.py verify --bootstrap
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug :app:testDebugUnitTest "-Powntv.corePath=$PWD/validated-core" --no-daemon 2>&1 | tee "$RUNNER_TEMP/app-build.log"
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-diagnostics
+          path: ${{ runner.temp }}/app-build.log
+      - name: Save diagnostic text on failure
+        if: failure()
+        run: |
+          git fetch origin main
+          git reset --hard
+          git checkout --detach origin/main
+          git config user.name "OwnTV integration"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p .integration-diagnostics
+          for f in "$RUNNER_TEMP"/merge-diagnostics.log "$RUNNER_TEMP"/validation-diagnostics.log "$RUNNER_TEMP"/app-build.log; do
+            if test -f "$f"; then tail -n 500 "$f" > ".integration-diagnostics/$(basename "$f")"; fi
+          done
+          git add .integration-diagnostics
+          if ! git diff --cached --quiet; then
+            git commit -m "Save integration diagnostics"
+            git push origin HEAD:refs/heads/integration/diagnostics-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}
+          fi

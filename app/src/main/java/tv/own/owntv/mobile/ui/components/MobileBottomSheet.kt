@@ -43,12 +43,17 @@ fun sheetListHeight(): Dp {
  * scroll hands the drag back to the sheet once this has scrolled to its own top.
  */
 @Composable
-fun SheetScroll(content: @Composable ColumnScope.() -> Unit) {
+fun SheetScroll(
+    modifier: Modifier = Modifier,
+    /** Zero for menu rows, which stack flush. */
+    gap: Dp = MobileDimens.SheetGap,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(
-        Modifier
+        modifier
             .heightIn(max = sheetListHeight())
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(MobileDimens.SheetGap),
+        verticalArrangement = Arrangement.spacedBy(gap),
         content = content,
     )
 }

@@ -61,6 +61,7 @@ import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import kotlinx.coroutines.delay
+import tv.own.owntv.core.database.entity.TRENDING_FEED
 import tv.own.owntv.core.home.TrendingHomeItem
 import tv.own.owntv.core.metadata.MetadataCast
 import tv.own.owntv.core.metadata.MetadataImages
@@ -92,13 +93,13 @@ import tv.own.owntv.mobile.ui.stage.stageText
  * while a finger is on it. "Why this item appears" lives in the ⓘ sheet now, not on the card.
  */
 
-/** "#3 in Trending · Movies". */
+/** "#3 in Trending · Movies"; a title of another TMDB row has no Trending rank, only "Movies". */
 @Composable
-fun trendingRank(item: TrendingHomeItem): String = stringResource(
-    R.string.home_trending_rank,
-    item.snapshot.trendingRank,
-    stringResource(if (item is TrendingHomeItem.Movie) R.string.common_nav_movies else R.string.common_nav_series),
-)
+fun trendingRank(item: TrendingHomeItem): String {
+    val section = stringResource(if (item is TrendingHomeItem.Movie) R.string.common_nav_movies else R.string.common_nav_series)
+    if (item.snapshot.feed != TRENDING_FEED) return section
+    return stringResource(R.string.home_trending_rank, item.snapshot.trendingRank, section)
+}
 
 /** The backdrop the page shows behind the hero: TMDB's, else the playlist's own picture. */
 fun trendingBackdrop(item: TrendingHomeItem): String? =
@@ -358,6 +359,7 @@ fun TrendingPosters(
     onShown: (Int) -> Unit,
     onActivate: (TrendingHomeItem) -> Unit,
     onMenu: (TrendingHomeItem) -> Unit,
+    heading: String = stringResource(R.string.home_row_now_trending),
 ) {
     val palette = LocalStagePalette.current
     val rowState = rememberLazyListState()
@@ -378,7 +380,7 @@ fun TrendingPosters(
                 )
             }
             Text(
-                stringResource(R.string.home_row_now_trending),
+                heading,
                 style = stageText(17f, 800),
                 color = palette.text,
                 modifier = Modifier.padding(bottom = 10.dp),

@@ -70,6 +70,7 @@ import tv.own.owntv.core.files.labelRes
 import tv.own.owntv.core.player.ExternalPlayerLauncher
 import tv.own.owntv.core.settings.SettingsRepository
 import tv.own.owntv.core.storage.StorageAccess
+import tv.own.owntv.mobile.ui.components.SheetScroll
 import tv.own.owntv.mobile.R
 import tv.own.owntv.mobile.ui.components.MobileBottomSheet
 import tv.own.owntv.mobile.ui.components.MobileIcons
@@ -351,17 +352,19 @@ internal fun FilesScreen(
     if (sorting) {
         MobileBottomSheet(onDismissRequest = { sorting = false }) {
             StageSheetHeader(stringResource(R.string.content_epg_sort_button, stringResource(sort.first.labelRes)))
-            FileSort.entries.forEach { choice ->
-                StageMenuItem(stringResource(choice.labelRes), onClick = {
-                    sorting = false
-                    scope.launch { settings.setFilesSort(choice, sort.second) }
-                }, checked = sort.first == choice)
-            }
-            listOf(R.string.files_sort_ascending to false, R.string.files_sort_descending to true).forEach { (label, descending) ->
-                StageMenuItem(stringResource(label), onClick = {
-                    sorting = false
-                    scope.launch { settings.setFilesSort(sort.first, descending) }
-                }, checked = sort.second == descending)
+            SheetScroll(gap = 0.dp) {
+                FileSort.entries.forEach { choice ->
+                    StageMenuItem(stringResource(choice.labelRes), onClick = {
+                        sorting = false
+                        scope.launch { settings.setFilesSort(choice, sort.second) }
+                    }, checked = sort.first == choice)
+                }
+                listOf(R.string.files_sort_ascending to false, R.string.files_sort_descending to true).forEach { (label, descending) ->
+                    StageMenuItem(stringResource(label), onClick = {
+                        sorting = false
+                        scope.launch { settings.setFilesSort(sort.first, descending) }
+                    }, checked = sort.second == descending)
+                }
             }
         }
     }

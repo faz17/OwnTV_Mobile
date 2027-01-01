@@ -49,7 +49,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -61,13 +60,17 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import tv.own.owntv.core.database.entity.ChannelEntity
 import tv.own.owntv.core.database.entity.EpgProgrammeEntity
+import tv.own.owntv.core.parser.EpgDetails
 import tv.own.owntv.core.epg.displayLogoUrl
 import tv.own.owntv.core.categorylock.SealedCategoryAction
 import tv.own.owntv.core.live.LiveKey
@@ -75,9 +78,11 @@ import tv.own.owntv.core.live.ProviderTags
 import tv.own.owntv.core.model.RecordingStatus
 import tv.own.owntv.core.settings.SettingsRepository
 import tv.own.owntv.mobile.R
+import tv.own.owntv.mobile.ui.components.LinkFolderSheet
 import tv.own.owntv.mobile.ui.components.ChannelLogoImage
 import tv.own.owntv.mobile.ui.components.MobileBottomSheet
 import tv.own.owntv.mobile.ui.components.MobileIcons
+import tv.own.owntv.mobile.ui.components.peekOrNull
 import tv.own.owntv.mobile.ui.components.rememberClockTick
 import tv.own.owntv.mobile.ui.components.sheetOpen
 import tv.own.owntv.mobile.ui.player.VideoStage
@@ -138,6 +143,7 @@ import java.util.Date
 fun GuideScreen(
     scrollToTop: SharedFlow<String>,
     onOpenPlayer: () -> Unit,
+    playerOpen: () -> Boolean,
     onAddEpg: () -> Unit,
     modifier: Modifier = Modifier,
     vm: GuideViewModel = koinViewModel(),
@@ -178,6 +184,9 @@ fun GuideScreen(
     listState.ObeyScrollToTop(route = "guide", scrollToTop = scrollToTop)
     val timeScroll = rememberScrollState()
 
+    val sources by vm.ctx.collectAsStateWithLifecycle()
+    val sourceIds = sources.liveSourceIds
+    val revision by vm.revision.collectAsStateWithLifecycle()
     var picked by remember { mutableStateOf<Pair<ChannelEntity, EpgProgrammeEntity>?>(null) }
     var sheetFor by remember { mutableStateOf<Pair<ChannelEntity, EpgProgrammeEntity>?>(null) }
     var channelMenuFor by remember { mutableStateOf<ChannelEntity?>(null) }
@@ -185,6 +194,7 @@ fun GuideScreen(
     var categoryMenuFor by remember { mutableStateOf<LiveCategory?>(null) }
     val lock = tv.own.owntv.mobile.ui.categorylock.rememberCategoryLock(tv.own.owntv.core.model.MediaType.LIVE)
     var restoreFor by remember { mutableStateOf<LiveCategory?>(null) }
+    var linkFor by remember { mutableStateOf<LiveCategory?>(null) }
     var dayOpen by remember { mutableStateOf(false) }
     var orderOpen by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(query.isNotEmpty()) }
@@ -198,12 +208,18 @@ fun GuideScreen(
     val crumbRest = if (mode == SettingsRepository.GuideView.ON_NOW) stringResource(R.string.home_row_on_now) else dayLabel
     ProvidePageCrumb { owner -> PageCrumb(categoryLabel, crumbRest, chevron = false, owner = owner) { categoriesOpen = true } }
 
-    // The preview plays what was picked here, so leaving the guide stops it — except into full screen or
-    // the player's mini-player, as Live TV's preview.
+    // The preview plays what was picked here, so leaving the guide stops it — except into the player, opened
+    // from here or by a reminder, or its mini-player, as Live TV's preview.
     var tunedHere by remember { mutableStateOf(false) }
-    var toFullscreen by remember { mutableStateOf(false) }
     val miniRequested = LocalMiniRequested.current
-    DisposableEffect(Unit) { onDispose { if (tunedHere && !toFullscreen && !miniRequested.value) tuner.stop() } }
+    DisposableEffect(Unit) { onDispose { if (tunedHere && !playerOpen() && !miniRequested.value) tuner.stop() } }
+    // Another playlist: what was picked and is previewing here belongs to the old one.
+    LaunchedEffect(Unit) {
+        vm.ctx.filter { it.profileId >= 0 }.map { it.liveSourceIds }.distinctUntilChanged().drop(1).collect {
+            picked = null
+            if (tunedHere) { tuner.stop(); tunedHere = false }
+        }
+    }
     val streamOnScreen = LocalStreamOnScreen.current
     val previewShowing = mode == SettingsRepository.GuideView.GRID && showPreview && playing != null && playing?.id == picked?.first?.id
     DisposableEffect(previewShowing) {
@@ -218,16 +234,18 @@ fun GuideScreen(
             tunedHere = false
         }
     }
-    val openFullscreen = { toFullscreen = true; onOpenPlayer() }
     fun preview(channel: ChannelEntity) {
         if (!showPreview || playing?.id == channel.id) return
         tunedHere = true
         tuner.tune(channel.id)
     }
     fun watch(channel: ChannelEntity) {
-        tunedHere = true
-        if (playing?.id != channel.id) tuner.tune(channel.id)
-        openFullscreen()
+        if (playing?.id == channel.id && tuner.playsPast) return onOpenPlayer()
+        tuner.unlessExternal(channel.id) {
+            tunedHere = true
+            if (playing?.id != channel.id) tuner.tune(channel.id)
+            onOpenPlayer()
+        }
     }
 
     val reminderRows by vm.reminderRows.collectAsStateWithLifecycle()
@@ -258,14 +276,14 @@ fun GuideScreen(
     }
 
     // Before a pick, the top block shows what is on the first channel now.
-    val first = channels.itemSnapshotList.items.firstOrNull()
-    val fallback by produceState<Pair<ChannelEntity, EpgProgrammeEntity>?>(null, first?.id, day, nowMs / NOW_STEP_MS) {
+    val first = channels.itemSnapshotList.items.firstOrNull()?.takeIf { it.sourceId in sourceIds }
+    val fallback by produceState<Pair<ChannelEntity, EpgProgrammeEntity>?>(null, first?.id, window.start, revision, nowMs / NOW_STEP_MS) {
         val ch = first ?: return@produceState run { value = null }
         val rows = vm.row(ch)
         val p = rows.firstOrNull { it.startMs <= nowMs && nowMs < it.stopMs } ?: rows.firstOrNull { it.stopMs > nowMs }
         value = p?.let { ch to it }
     }
-    val top = picked ?: fallback
+    val top = picked ?: fallback?.takeIf { it.first.id == first?.id }
 
     // "Start on: Last channel · TV Guide": its category, its row scrolled to, and what is on it now picked
     // and previewing, as a tap on the channel does. Only the grid has the preview; other views just show it.
@@ -303,7 +321,7 @@ fun GuideScreen(
                     tuner = tuner,
                     playing = showPreview && playing?.id == ch.id,
                     vm = vm,
-                    onVideo = { if (showPreview && playing?.id == ch.id) openFullscreen() else if (showPreview) preview(ch) else watch(ch) },
+                    onVideo = { if (showPreview && playing?.id != ch.id) preview(ch) else watch(ch) },
                     modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp),
                 )
             }
@@ -462,6 +480,16 @@ fun GuideScreen(
             onDismiss = { categoryMenuFor = null },
             locked = tv.own.owntv.mobile.ui.categorylock.lockMenuState(category.key, category.locked),
             onToggleLock = { lock.toggleLock(category.key) },
+            onLinkFolder = if (category.key is LiveKey.Folder && !category.sealed) ({ linkFor = category }) else null,
+        )
+    }
+    linkFor?.let { category ->
+        LinkFolderSheet(
+            folderName = remember(category) { ProviderTags.parse(category.title.orEmpty()).name },
+            targets = live.customCategories.collectAsStateWithLifecycle().value,
+            onNewCategory = live::createCustomCategory,
+            onLink = { id -> (category.key as? LiveKey.Folder)?.let { live.linkFolder(it, id) } },
+            onDismiss = { linkFor = null },
         )
     }
     restoreFor?.let { category ->
@@ -537,9 +565,10 @@ fun GuideScreen(
             vm = vm,
             onWatch = { watch(channel) },
             onWatchFromStart = {
-                tunedHere = true
-                vm.playCatchup(channel, programme)
-                openFullscreen()
+                vm.watchFromStart(channel, programme) {
+                    tunedHere = true
+                    onOpenPlayer()
+                }
             },
             onDismiss = { sheetFor = null },
         )
@@ -568,7 +597,13 @@ internal fun LiveGuideTools(guide: GuideViewModel, onGuideView: () -> Unit, modi
  * opens the programme sheet; the channel column plays the channel in Live TV's preview.
  */
 @Composable
-internal fun LiveGuideGrid(guide: GuideViewModel, category: LiveKey, onTune: (ChannelEntity) -> Unit, onOpenPlayer: () -> Unit) {
+internal fun LiveGuideGrid(
+    guide: GuideViewModel,
+    category: LiveKey,
+    onTune: (ChannelEntity) -> Unit,
+    onWatch: (ChannelEntity) -> Unit,
+    onOpenPlayer: () -> Unit,
+) {
     LaunchedEffect(category) {
         guide.useLiveList()
         guide.select(category)
@@ -581,7 +616,6 @@ internal fun LiveGuideGrid(guide: GuideViewModel, category: LiveKey, onTune: (Ch
     val nowMs by rememberClockTick()
     val listState = rememberLazyListState()
     val timeScroll = rememberScrollState()
-    val tuner: LiveTuner = koinInject()
     var sheetFor by remember { mutableStateOf<Pair<ChannelEntity, EpgProgrammeEntity>?>(null) }
     var channelMenuFor by remember { mutableStateOf<ChannelEntity?>(null) }
     val nowRequests by guide.nowRequests.collectAsStateWithLifecycle()
@@ -609,8 +643,8 @@ internal fun LiveGuideGrid(guide: GuideViewModel, category: LiveKey, onTune: (Ch
             isFavorite = channel.id in favorites,
             nowMs = nowMs,
             vm = guide,
-            onWatch = { if (tuner.channel.value?.id != channel.id) tuner.tune(channel.id); onOpenPlayer() },
-            onWatchFromStart = { guide.playCatchup(channel, programme); onOpenPlayer() },
+            onWatch = { onWatch(channel) },
+            onWatchFromStart = { guide.watchFromStart(channel, programme, onOpenPlayer) },
             onDismiss = { sheetFor = null },
         )
     }
@@ -618,7 +652,7 @@ internal fun LiveGuideGrid(guide: GuideViewModel, category: LiveKey, onTune: (Ch
 
 /** "Today", "Tomorrow", "Yesterday", else "Wed 14 Oct" in the locale's own order. */
 @Composable
-private fun dayLabel(offset: Int): String {
+internal fun dayLabel(offset: Int): String {
     val locale = LocalConfiguration.current.locales[0]
     return when (offset) {
         0 -> stringResource(R.string.content_epg_today)
@@ -740,7 +774,7 @@ private fun GuideTopBlock(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
             )
-            programmeDetailsLine(full)?.let {
+            programmeDetailsLine(full.details)?.let {
                 Text(it, style = stageText(11f, 500), color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -753,6 +787,7 @@ private fun GuideTopBlock(
                 }
                 if (vm.canRecord(channel, programme) || recording != null || remote != null) {
                     StageButton(
+                        enabled = recording?.status != RecordingStatus.COMPLETED,
                         onClick = {
                             when {
                                 remote != null -> vm.cancelRemoteRecording(remote)
@@ -801,6 +836,7 @@ private fun ReminderButton(set: Boolean, onClick: () -> Unit) {
 
 /** Record, or what stops or cancels the recording already there — "Record from catch-up" once it has aired. */
 private fun recordLabel(status: RecordingStatus?, programme: EpgProgrammeEntity, nowMs: Long): Int = when (status) {
+    RecordingStatus.COMPLETED -> R.string.recording_group_completed
     RecordingStatus.RECORDING -> R.string.recording_stop
     RecordingStatus.SCHEDULED -> R.string.common_cancel
     else -> if (programme.stopMs <= nowMs) R.string.recording_from_archive else R.string.recording_record
@@ -813,20 +849,12 @@ private fun recordLabel(status: RecordingStatus?, programme: EpgProgrammeEntity,
 @Composable
 private fun rememberReminderRequest(): (alreadySet: Boolean, toggle: () -> Unit) -> Unit {
     val context = LocalContext.current
-    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        pending?.invoke()
-        pending = null
-    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     return { alreadySet, toggle ->
         val needs = !alreadySet && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        if (needs) {
-            pending = toggle
-            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            toggle()
-        }
+        toggle()
+        if (needs) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 }
 
@@ -846,9 +874,8 @@ internal fun programmeEyebrow(p: EpgProgrammeEntity, now: Long, channelName: Str
 
 /** "Animation · Family · 2023 · FSK 0" — only what the feed provides (the length is in the eyebrow). */
 @Composable
-private fun programmeDetailsLine(p: EpgProgrammeEntity): String? {
-    val d = p.details
-    return (d.categoryList + listOfNotNull(d.episode, d.year?.let(::formatYear), d.rating))
+internal fun programmeDetailsLine(d: EpgDetails, length: String? = null): String? {
+    return (d.categoryList + listOfNotNull(d.episode, d.year?.let(::formatYear), d.rating, length))
         .takeIf { it.isNotEmpty() }?.joinToString(stringResource(R.string.content_epg_bits_separator))
 }
 
@@ -879,7 +906,7 @@ private fun OnNowList(
     LaunchedEffect(listState, channels, revision, nowMs) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.index } }
             .distinctUntilChanged()
-            .collect { indices -> vm.loadOnNow(indices.mapNotNull { channels.peek(it) }) }
+            .collect { indices -> vm.loadOnNow(indices.mapNotNull { channels.peekOrNull(it) }) }
     }
 
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 6.dp)) {
@@ -955,7 +982,7 @@ internal fun ProgrammeSheet(
     onDismiss: () -> Unit,
 ) {
     val palette = LocalStagePalette.current
-    val locale = Locale.current.platformLocale
+    val locale = LocalConfiguration.current.locales[0]
     val times = rememberGuideTimeFormat()
     val full by produceState(programme, programme.id) { value = vm.fullProgramme(programme) }
     val reminderRows by vm.reminderRows.collectAsStateWithLifecycle()
@@ -1043,6 +1070,7 @@ internal fun ProgrammeSheet(
                         stringResource(if (remote != null) {
                             if (remote.isActive(nowMs)) R.string.recording_stop else R.string.common_cancel
                         } else recordLabel(recording?.status, programme, nowMs)),
+                        enabled = remote != null || recording?.status != RecordingStatus.COMPLETED,
                         onClick = {
                             when {
                                 remote != null -> vm.cancelRemoteRecording(remote)
@@ -1126,7 +1154,7 @@ private fun GuideOrderSheet(
     onAutoMatch: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val locale = Locale.current.platformLocale
+    val locale = LocalConfiguration.current.locales[0]
     val title = stringResource(R.string.content_epg_order_title)
     MobileBottomSheet(onDismissRequest = onDismiss, title = title) {
         StageSheetHeader(title = title, subtitle = stringResource(R.string.content_epg_order_hint))

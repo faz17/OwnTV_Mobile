@@ -10,8 +10,8 @@ import tv.own.owntv.mobile.ui.screens.live.LiveTuner
 /**
  * What the relock needs from the screens and tells them. The player screen sets [tiles] (each Multiview
  * tile's channel category) and [clear] (empty one tile) while the grid is up, and clears both when it
- * goes. [stopped] fires when the relock has stopped the channel or the title playing: the player page
- * and the floating window then close, rather than staying up with nothing in them.
+ * goes. [stopped] fires when the relock, or Close on the media notification, has stopped the channel or the
+ * title playing: the player page and the floating window then close, rather than staying up empty.
  */
 class SealedPlaybackHost {
     var tiles: (() -> List<Long?>)? = null

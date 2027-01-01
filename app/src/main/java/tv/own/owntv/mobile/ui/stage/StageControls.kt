@@ -520,6 +520,8 @@ fun StageSearchField(
     val scope = rememberCoroutineScope()
     // The inline field (a tool row's) is 36 dp with 12.5 type, the page's 42 dp with 13.5.
     val style = stageText(if (inline) 12.5f else 13.5f, 500)
+    // Kept on the text value: the state-based field handles focus, the keyboard and filtering differently.
+    @Suppress("DEPRECATION")
     BasicTextField(
         value = value,
         onValueChange = onValueChange,

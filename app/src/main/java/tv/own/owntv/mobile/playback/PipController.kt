@@ -2,6 +2,16 @@ package tv.own.owntv.mobile.playback
 
 import kotlinx.coroutines.flow.MutableStateFlow
 
+/** What the two buttons beside Play do in the Picture-in-Picture window. */
+enum class PipSkip { SEEK, CHANNEL, NONE }
+
+/** A live channel steps through its list ([channels] long), as there is nothing to seek in; alone in it, there is no step. */
+fun pipSkip(live: Boolean, channels: Int): PipSkip = when {
+    !live -> PipSkip.SEEK
+    channels >= 2 -> PipSkip.CHANNEL
+    else -> PipSkip.NONE
+}
+
 /**
  * The two facts the activity and the player screen have to agree on about Picture-in-Picture.
  *

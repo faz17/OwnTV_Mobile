@@ -53,6 +53,8 @@ import tv.own.owntv.core.recording.RecordingRules
 import tv.own.owntv.core.recording.SeriesRecording
 import tv.own.owntv.mobile.R
 import tv.own.owntv.mobile.ui.components.MobileBottomSheet
+import tv.own.owntv.mobile.ui.components.SheetScroll
+import tv.own.owntv.mobile.ui.screens.guide.programmeDetailsLine
 import tv.own.owntv.mobile.ui.components.MobileIcons
 import tv.own.owntv.mobile.ui.screens.settings.StageConfirmSheet
 
@@ -79,9 +81,10 @@ fun RecordingsScreen(
     val playing by vm.playing.collectAsStateWithLifecycle()
     val (gridView, setGridView) = rememberRecordingGridPreference()
 
-    var menuFor by remember { mutableStateOf<RecordingEntity?>(null) }
+    var menuFor by remember { mutableStateOf<Long?>(null) }
     var seriesMenuFor by remember { mutableStateOf<SeriesRecording?>(null) }
-    var savingCopyOf by remember { mutableStateOf<RecordingEntity?>(null) }
+    // Saved: Android may end the app while the system's save dialog is in front.
+    var savingCopyOf by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
     // Delete takes the file off the device for good, so it asks first.
     var confirmDelete by remember { mutableStateOf<RecordingEntity?>(null) }
 
@@ -90,9 +93,9 @@ fun RecordingsScreen(
     val saveCopy = androidx.activity.compose.rememberLauncherForActivityResult(
         ExportDocument("video/*"),
     ) { uri ->
-        val recording = savingCopyOf
+        val id = savingCopyOf
         savingCopyOf = null
-        if (uri != null && recording != null) vm.export(recording, uri)
+        if (uri != null && id != null) vm.export(id, uri)
     }
 
     LaunchedEffect(playing) {
@@ -186,9 +189,9 @@ fun RecordingsScreen(
                             gone = recording.status == RecordingStatus.COMPLETED && recording.filePath in missing,
                             onClick = {
                                 if (recording.status == RecordingStatus.COMPLETED && recording.filePath !in missing) vm.play(recording)
-                                else menuFor = recording
+                                else menuFor = recording.id
                             },
-                            onLongClick = { menuFor = recording },
+                            onLongClick = { menuFor = recording.id },
                         )
                     }
                 }
@@ -196,13 +199,13 @@ fun RecordingsScreen(
         }
     }
 
-    menuFor?.let { recording ->
+    rows.firstOrNull { it.id == menuFor }?.let { recording ->
         RecordingMenu(
             recording = recording,
             gone = recording.filePath in missing,
             vm = vm,
             onSaveCopy = {
-                savingCopyOf = recording
+                savingCopyOf = recording.id
                 saveCopy.launch(vm.exportName(recording))
             },
             onDelete = { confirmDelete = recording },
@@ -334,11 +337,11 @@ private fun statusLine(recording: RecordingEntity): String {
             R.string.recording_scheduled_for,
             android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(recording.startMs)),
         )
-        RecordingStatus.COMPLETED -> pluralStringResource(
-            R.plurals.recording_minutes,
-            recordedMinutes(recording),
-            recordedMinutes(recording),
-        )
+        // One cut short by a full drive can be watched, and still says why it is short.
+        RecordingStatus.COMPLETED -> listOfNotNull(
+            pluralStringResource(R.plurals.recording_minutes, recordedMinutes(recording), recordedMinutes(recording)),
+            RecordingRules.displayTextOf(recording.failure, LocalResources.current),
+        ).joinToString(stringResource(R.string.content_epg_bits_separator))
         RecordingStatus.FAILED, RecordingStatus.MISSED ->
             RecordingRules.displayTextOf(recording.failure, LocalResources.current)
                 ?: stringResource(R.string.recording_failed_unknown)
@@ -359,38 +362,48 @@ private fun RecordingMenu(
 ) {
     MobileBottomSheet(onDismissRequest = onDismiss, title = recording.title) {
         StageSheetHeader(title = recording.title, subtitle = recording.channelName)
-        fun act(block: () -> Unit) = { block(); onDismiss() }
-        when (recording.status) {
-            RecordingStatus.COMPLETED -> if (!gone) {
-                StageMenuItem(stringResource(R.string.content_downloads_play), act { vm.play(recording) }, icon = MobileIcons.PlayArrow)
+        SheetScroll {
+            val palette = LocalStagePalette.current
+            val length = recording.lengthMin?.let { stringResource(R.string.player_duration_minutes, it) }
+            programmeDetailsLine(recording.details, length)?.let {
+                Text(it, style = stageText(11f, 500), color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            RecordingStatus.RECORDING -> StageMenuItem(stringResource(R.string.recording_stop), act { vm.stop(recording) }, icon = MobileIcons.Pause)
-            RecordingStatus.SCHEDULED -> StageMenuItem(stringResource(R.string.common_cancel), act { vm.cancel(recording) }, icon = MobileIcons.Delete)
-            // Retry only while the window is still open; afterwards it could only be missed again.
-            RecordingStatus.FAILED, RecordingStatus.MISSED ->
-                if (tv.own.owntv.core.recording.RecordingSchedule.canRetry(recording, System.currentTimeMillis())) {
-                    StageMenuItem(stringResource(R.string.common_retry), act { vm.retry(recording) }, icon = MobileIcons.Refresh)
+            recording.description?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = stageText(12.5f, 500, lineHeight = 1.5f), color = palette.body)
+            }
+            fun act(block: () -> Unit) = { block(); onDismiss() }
+            when (recording.status) {
+                RecordingStatus.COMPLETED -> if (!gone) {
+                    StageMenuItem(stringResource(R.string.content_downloads_play), act { vm.play(recording) }, icon = MobileIcons.PlayArrow)
                 }
-            RecordingStatus.CANCELLED -> Unit
-        }
-        // Only a finished recording has a file worth copying anywhere.
-        if (recording.status == RecordingStatus.COMPLETED && !gone) {
-            StageMenuItem(stringResource(R.string.settings_export), act(onSaveCopy), icon = MobileIcons.Save)
-        }
-        // Where the file actually is, spelled out in full and copied on a tap — the download menu's row.
-        recording.filePath?.takeUnless { tv.own.owntv.core.download.isServerDownload(it) || tv.own.owntv.core.download.RemoteFileRelay.isRemote(it) }?.let { stored ->
-            val path = tv.own.owntv.core.storage.StorageAccess.folderLabel(stored) ?: stored
-            StageSettingRow(
-                title = stringResource(R.string.settings_backup_location),
-                subtitle = path,
-                icon = MobileIcons.Folder,
-                onClick = act { vm.copyPath(path) },
-            )
-        }
-        // Nothing to delete while it is only scheduled: there is no file yet, and Cancel is what "do not do
-        // this" means.
-        if (recording.status != RecordingStatus.SCHEDULED) {
-            StageMenuItem(stringResource(R.string.common_delete), act(onDelete), icon = MobileIcons.Delete, danger = true)
+                RecordingStatus.RECORDING -> StageMenuItem(stringResource(R.string.recording_stop), act { vm.stop(recording) }, icon = MobileIcons.Pause)
+                RecordingStatus.SCHEDULED -> StageMenuItem(stringResource(R.string.common_cancel), act { vm.cancel(recording) }, icon = MobileIcons.Delete)
+                // Retry only while the window is still open; afterwards it could only be missed again.
+                RecordingStatus.FAILED, RecordingStatus.MISSED ->
+                    if (tv.own.owntv.core.recording.RecordingSchedule.canRetry(recording, System.currentTimeMillis())) {
+                        StageMenuItem(stringResource(R.string.common_retry), act { vm.retry(recording) }, icon = MobileIcons.Refresh)
+                    }
+                RecordingStatus.CANCELLED -> Unit
+            }
+            // Only a finished recording has a file worth copying anywhere.
+            if (recording.status == RecordingStatus.COMPLETED && !gone) {
+                StageMenuItem(stringResource(R.string.settings_export), act(onSaveCopy), icon = MobileIcons.Save)
+            }
+            // Where the file actually is, spelled out in full and copied on a tap — the download menu's row.
+            recording.filePath?.takeUnless { tv.own.owntv.core.download.isServerDownload(it) || tv.own.owntv.core.download.RemoteFileRelay.isRemote(it) }?.let { stored ->
+                val path = tv.own.owntv.core.storage.StorageAccess.folderLabel(stored) ?: stored
+                StageSettingRow(
+                    title = stringResource(R.string.settings_backup_location),
+                    subtitle = path,
+                    icon = MobileIcons.Folder,
+                    onClick = act { vm.copyPath(path) },
+                )
+            }
+            // Nothing to delete while it is only scheduled: there is no file yet, and Cancel is what "do not do
+            // this" means.
+            if (recording.status != RecordingStatus.SCHEDULED) {
+                StageMenuItem(stringResource(R.string.common_delete), act(onDelete), icon = MobileIcons.Delete, danger = true)
+            }
         }
     }
 }

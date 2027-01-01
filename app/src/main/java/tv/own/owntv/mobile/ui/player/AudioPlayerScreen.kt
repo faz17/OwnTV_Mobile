@@ -50,6 +50,7 @@ import tv.own.owntv.mobile.R
 import tv.own.owntv.mobile.ui.components.MobileIcons
 import tv.own.owntv.player.AudioRepeat
 import tv.own.owntv.player.MediaKind
+import tv.own.owntv.player.MpvPlaybackEngine
 import tv.own.owntv.player.OwnTVPlayer
 import tv.own.owntv.player.audioArtwork
 import tv.own.owntv.player.audioLyrics
@@ -79,7 +80,7 @@ internal fun AudioPlayerScreen(player: OwnTVPlayer, onMinimize: () -> Unit, onCl
     val shuffle by player.audioShuffle.collectAsStateWithLifecycle()
     val repeat by player.audioRepeat.collectAsStateWithLifecycle()
     val nav by player.nav.collectAsStateWithLifecycle()
-    val playing by player.isPlaying.collectAsStateWithLifecycle()
+    val playing = rememberPlayRequested(remember(player) { MpvPlaybackEngine(player) })
     val position by player.position.collectAsStateWithLifecycle()
     val duration by player.duration.collectAsStateWithLifecycle()
     val engine by player.engineChip.collectAsStateWithLifecycle()
@@ -371,6 +372,8 @@ private fun PhoneWaveform(
                 }
             }
         }
+        // Kept on the plain value, which follows the player and the finger; the state-based slider holds its own.
+        @Suppress("DEPRECATION")
         Slider(
             modifier = Modifier.fillMaxWidth(),
             value = progress,

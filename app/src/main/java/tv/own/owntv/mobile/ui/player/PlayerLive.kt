@@ -1,5 +1,9 @@
 package tv.own.owntv.mobile.ui.player
 
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.Flow
+import androidx.compose.runtime.key
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -29,6 +33,14 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.transformLatest
+import tv.own.owntv.mobile.ui.screens.live.LiveTuner
+import tv.own.owntv.player.PlaybackEngine
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,7 +82,8 @@ private const val CLOCK_TICK_MS = 10_000L
 private const val CARD_TICK_MS = 20_000L
 private const val PULSE_MS = 900
 
-/** Wide enough for the longest translation of "Go live", so the pill is one size in every language. */
+/** Wide enough for the longest translation of "Go live" at the normal text size, so the pill is one size in
+ *  every language; larger text widens it. */
 private val GoLiveSlot = 108.dp
 
 private val PlateShape = RoundedCornerShape(10.dp)
@@ -109,7 +122,7 @@ private fun landscape(orientation: Int) = orientation == android.content.res.Con
  * stops a single time from being read as a broken device clock.
  *
  * In portrait the date lines are dropped: the dock is a phone wide, and the time is the part that
- * has to fit.
+ * has to fit. Two columns too wide for it share the width, rather than the first taking it all.
  */
 @Composable
 internal fun MobilePlayerClock(watchingMs: State<Long?>, modifier: Modifier = Modifier) {
@@ -133,6 +146,7 @@ internal fun MobilePlayerClock(watchingMs: State<Long?>, modifier: Modifier = Mo
     ) {
         if (watching != null) {
             ClockColumn(
+                modifier = Modifier.weight(1f, fill = false),
                 label = stringResource(R.string.content_clock_programme),
                 time = formatTime.format(Date(watching)),
                 date = formatDate.format(Date(watching)).takeIf { wide },
@@ -143,6 +157,7 @@ internal fun MobilePlayerClock(watchingMs: State<Long?>, modifier: Modifier = Mo
             Box(Modifier.height(34.dp).width(1.dp).background(Hairline))
         }
         ClockColumn(
+            modifier = Modifier.weight(1f, fill = false),
             label = stringResource(R.string.content_clock_current),
             time = formatTime.format(Date(nowMs)),
             date = formatDate.format(Date(nowMs)).takeIf { wide },
@@ -161,8 +176,9 @@ private fun ClockColumn(
     labelColor: Color,
     timeColor: Color,
     dateColor: Color,
+    modifier: Modifier = Modifier,
 ) {
-    Column(horizontalAlignment = Alignment.Start) {
+    Column(modifier, horizontalAlignment = Alignment.Start) {
         SlotLabel(label, labelColor)
         Text(
             time,
@@ -370,10 +386,37 @@ internal fun LiveStateBadge(offsetSec: Int?, modifier: Modifier = Modifier) {
     }
 }
 
+/** How long a channel may take to open before the ring says so: a quick zap does not flash one. */
+private const val OPENING_RING_MS = 500L
+
+/**
+ * Whether the player shows its waiting ring: the engine is loading, or a live channel is still on its way to
+ * one. A portal's link, the first data of a saved copy or mpv's own opening can take seconds, and no engine
+ * says "loading" for any of them.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@Composable
+internal fun rememberWaiting(tuner: LiveTuner, engine: PlaybackEngine): State<Boolean> {
+    val updates = remember(tuner, engine) {
+        val opening = combine(
+            tuner.waitingForEngine, tuner.liveOnExo, tuner.player.isPlaying, tuner.player.playbackStarted, tuner.channel,
+        ) { waiting, onExo, playing, started, channel ->
+            channel != null && liveStillOpening(waiting, onExo, playing, started)
+        }.distinctUntilChanged().transformLatest {
+            if (it) delay(OPENING_RING_MS)
+            emit(it)
+        }
+        // Said to be over at first, or the engine's own "loading" would wait for the delay too.
+        combine(engine.buffering, opening.onStart { emit(false) }) { loading, still -> loading || still }
+    }
+    val first = remember(tuner, engine) { engine.buffering.value }
+    return updates.collectAsStateWithLifecycle(first)
+}
+
 /**
  * The way back to now — drawn only when there is somewhere to come back from.
  *
- * Its slot is a fixed width so that the tools beside it sit in the same place in every language, and
+ * Its slot has a least width so that the tools beside it sit in the same place in every language, and
  * it is absent rather than disabled at the live edge: a button that cannot do anything is one more
  * thing to read.
  */
@@ -382,7 +425,7 @@ internal fun GoLivePill(enabled: Boolean, onClick: () -> Unit, modifier: Modifie
     if (!enabled) return
     Row(
         modifier
-            .width(GoLiveSlot)
+            .widthIn(min = GoLiveSlot)
             .heightIn(min = 44.dp)
             .clip(SquircleShape(12.dp))
             .background(LiveRed.copy(alpha = 0.85f))
@@ -401,4 +444,60 @@ internal fun GoLivePill(enabled: Boolean, onClick: () -> Unit, modifier: Modifie
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/**
+ * What the controls need to say how far a live channel is behind and to bring it back: [behindLiveMs] is the
+ * player's own measured delay (null = at the live edge, or unknown), [leaveRewind] ends a rewind into the
+ * archive or the saved copy, [jump] moves the playing stream to its live edge.
+ */
+class PlayerGoLive(
+    val behindLiveMs: Flow<Long?>,
+    val leaveRewind: () -> Unit,
+    val jump: () -> Unit,
+)
+
+/** The measured delay, asked for only while this is composed. */
+@Composable
+internal fun collectBehindLive(goLive: PlayerGoLive?): State<Long?> = key(goLive) {
+    (goLive?.behindLiveMs ?: emptyFlow()).collectAsStateWithLifecycle(null)
+}
+
+/** What "Go live" does now, or null while the picture is live: it leaves a rewind, else it moves a stream that
+ *  fell behind. Only that choice is read here, so the counting seconds do not redraw the tools. */
+@Composable
+internal fun goLiveAction(goLive: PlayerGoLive, offsetSec: State<Int?>, behindLiveMs: State<Long?>): (() -> Unit)? {
+    val rewound by remember(offsetSec) { derivedStateOf { (offsetSec.value ?: 0) > 1 } }
+    val behind by remember(offsetSec, behindLiveMs) { derivedStateOf { offsetSec.value == null && behindLiveMs.value != null } }
+    return when {
+        rewound -> goLive.leaveRewind
+        behind -> goLive.jump
+        else -> null
+    }
+}
+
+/** The state at the end of the live bar: the rewind's own counter while rewound, "12s behind live" when the
+ *  stream itself fell behind, else LIVE. Never two of them. */
+@Composable
+internal fun LiveDelayBadge(rewindOffsetSec: Int?, behindLiveMs: State<Long?>) {
+    val behind = behindLiveMs.value
+    if (rewindOffsetSec != null || behind == null) {
+        LiveStateBadge(rewindOffsetSec)
+        return
+    }
+    val sec = (behind / 1000).toInt()
+    Text(
+        stringResource(
+            R.string.player_behind_live,
+            if (sec < 60) stringResource(R.string.settings_live_buffer_seconds, sec) else formatTimestamp(behind),
+        ),
+        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+        color = Color.White,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .background(BehindAmber.copy(alpha = 0.85f), RoundedCornerShape(7.dp))
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+    )
 }

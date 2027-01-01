@@ -71,6 +71,7 @@ fun CustomizeCategoriesPane(
     var menuFor by remember { mutableStateOf<CustomizeCatRow?>(null) }
     var renaming by remember { mutableStateOf<CustomizeCatRow?>(null) }
     var deleting by remember { mutableStateOf<CustomizeCatRow?>(null) }
+    var linking by remember { mutableStateOf<CustomizeCatRow?>(null) }
     var creatingCategory by remember { mutableStateOf(false) }
     var rangeEnd by remember { mutableStateOf<CustomizeCatRow?>(null) }
     var sheet by remember { mutableStateOf<CustomizeSheet?>(null) }
@@ -222,6 +223,7 @@ fun CustomizeCategoriesPane(
             onToggleHidden = { menuFor = null; vm.setCategoryHidden(row, !row.hidden) },
             onMove = { kind -> menuFor = null; vm.moveSingle(row, kind) },
             onDelete = { menuFor = null; deleting = row },
+            onLinkFolders = { menuFor = null; linking = row },
             onSpanHide = { menuFor = null; vm.beginRange(row) },
             onSpanMove = { menuFor = null; vm.beginMoveRange(row) },
             onSpanRename = { menuFor = null; vm.beginRenameRange(row) },
@@ -253,6 +255,16 @@ fun CustomizeCategoriesPane(
                     )
                 }
             },
+        )
+    }
+
+    linking?.let { row ->
+        val folders by remember(row.key) { vm.folderChoices(row) }.collectAsStateWithLifecycle(emptyList())
+        val playlistNames by vm.playlistNames.collectAsStateWithLifecycle()
+        LinkedFoldersSheet(
+            row.displayName, folders, playlistNames,
+            onToggle = { vm.setFolderLinked(row, it, !it.linked) },
+            onDismiss = { linking = null },
         )
     }
 
@@ -367,6 +379,7 @@ private fun CategoryActionsSheet(
     onToggleHidden: () -> Unit,
     onMove: (MoveKind) -> Unit,
     onDelete: () -> Unit,
+    onLinkFolders: () -> Unit,
     onSpanHide: () -> Unit,
     onSpanMove: () -> Unit,
     onSpanRename: () -> Unit,
@@ -382,6 +395,7 @@ private fun CategoryActionsSheet(
         onSpanMove = onSpanMove,
         onSpanRename = onSpanRename,
         onDelete = if (row.categoryId == null) onDelete else null,
+        onLinkFolders = if (row.categoryId == null) onLinkFolders else null,
     )
 }
 

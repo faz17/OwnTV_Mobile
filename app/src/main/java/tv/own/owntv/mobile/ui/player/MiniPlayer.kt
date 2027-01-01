@@ -91,6 +91,7 @@ fun MiniPlayer(
     val palette = LocalStagePalette.current
     val accent = stageAccent
     val playing by (remote?.isPlaying ?: engine.isPlaying).collectAsStateWithLifecycle()
+    val playRequested = rememberPlayRequested(remote ?: engine)
     // The engine's position ticks many times a minute; the bar reads it only through the derived
     // minutes and line below, so it recomposes when what it shows changes, not on every tick.
     val position = (remote?.position ?: engine.position).collectAsStateWithLifecycle()
@@ -215,7 +216,7 @@ fun MiniPlayer(
                 }
                 .semantics { contentDescription = playPause },
             contentAlignment = Alignment.Center,
-        ) { StageIcon(if (playing) MobileIcons.Pause else MobileIcons.PlayArrow, 16.dp, accent.onAccent) }
+        ) { StageIcon(if (playRequested) MobileIcons.Pause else MobileIcons.PlayArrow, 16.dp, accent.onAccent) }
         val close = stringResource(R.string.content_close)
         Box(
             Modifier

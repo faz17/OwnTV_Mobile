@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +30,8 @@ import tv.own.owntv.core.sports.AutoRebuild
 import tv.own.owntv.core.sports.FollowedTeam
 import tv.own.owntv.core.sports.MinQuality
 import tv.own.owntv.core.sports.SportsCatalog
+import tv.own.owntv.core.sports.LeagueCheck
+import tv.own.owntv.core.sports.LeagueSearch
 import tv.own.owntv.core.sports.SportsConfig
 import tv.own.owntv.core.sports.SportsRefreshPolicy
 import tv.own.owntv.core.sports.model.League
@@ -89,12 +92,17 @@ fun SportsSettingsPage(vm: SportsSettingsViewModel = koinViewModel()) {
         item(key = "what") {
             Column {
                 StageSectionHead(stringResource(R.string.sports_settings_what))
-                val sports = SportsCatalog.sports.filter { s -> c.leagues.any { SportsCatalog.league(it)?.sport == s } }
+                val sports = SportsCatalog.sports.filter { s -> c.leaguesOf(s).any { it.key in c.leagues } }
                 val sportNames = sports.take(4).map { sportLabel(it) }
                 StageSettingRow(
                     stringResource(R.string.sports_leagues), icon = MobileIcons.Layers,
                     subtitle = (sportNames + pluralStringResource(R.plurals.sports_league_count, c.leagues.size, c.leagues.size)).joinToString(sep),
                     onClick = { nav(SettingsLeaf.SPORTS_LEAGUES.route) },
+                ) { StageRowValue("", tv.own.owntv.mobile.ui.stage.StageChevron.FORWARD) }
+                StageSettingRow(
+                    stringResource(R.string.sports_add_league), icon = MobileIcons.Layers,
+                    subtitle = stringResource(R.string.sports_add_league_description),
+                    onClick = { nav(SettingsLeaf.SPORTS_ADD_LEAGUE.route) },
                 ) { StageRowValue("", tv.own.owntv.mobile.ui.stage.StageChevron.FORWARD) }
                 StageSettingRow(stringResource(R.string.sports_sport_buttons), icon = MobileIcons.Tiles, subtitle = stringResource(R.string.sports_sport_buttons_description)) {
                     StageSegmented(
@@ -149,6 +157,16 @@ fun SportsSettingsPage(vm: SportsSettingsViewModel = koinViewModel()) {
                         pluralStringResource(R.plurals.recording_minutes, c.reminderLeadMinutes, c.reminderLeadMinutes),
                         { vm.update { it.copy(reminderLeadMinutes = leads.step(it.reminderLeadMinutes, -1)) } },
                         { vm.update { it.copy(reminderLeadMinutes = leads.step(it.reminderLeadMinutes, 1)) } },
+                    )
+                }
+                val times = SportsConfig.FIND_CHANNELS_CHOICES
+                val minutes = c.findChannelsMinutes
+                StageSettingRow(stringResource(R.string.sports_find_channels_time), icon = MobileIcons.Schedule, subtitle = stringResource(R.string.sports_find_channels_time_description)) {
+                    StageStepper(
+                        if (minutes <= 60) pluralStringResource(R.plurals.recording_minutes, minutes, minutes)
+                        else pluralStringResource(R.plurals.sports_find_channels_hours, minutes / 60, minutes / 60),
+                        { vm.update { it.copy(findChannelsMinutes = times.step(it.findChannelsMinutes, -1)) } },
+                        { vm.update { it.copy(findChannelsMinutes = times.step(it.findChannelsMinutes, 1)) } },
                     )
                 }
             }
@@ -305,7 +323,7 @@ fun SportsLeaguesPage(vm: SportsSettingsViewModel = koinViewModel()) {
         Column(modifier) {
             PageNote(stringResource(R.string.sports_load_time_warning))
             sports.forEachIndexed { i, s ->
-                val chosen = SportsCatalog.leaguesOf(s).count { it.key in c.leagues }
+                val chosen = c.leaguesOf(s).count { it.key in c.leagues }
                 StageSettingRow(
                     sportNames[i], icon = MobileIcons.Sports, current = twoPane && open == s,
                     onClick = { open = s }, onLongClick = { menu = sportMove(i) },
@@ -314,10 +332,10 @@ fun SportsLeaguesPage(vm: SportsSettingsViewModel = koinViewModel()) {
         }
     }
     val leaguesPane = @Composable { sport: Sport, modifier: Modifier ->
-        val all = SportsCatalog.leaguesOf(sport)
+        val all = c.leaguesOf(sport)
         val chosenHere = c.leagues.mapNotNull { k -> all.firstOrNull { it.key == k } }
         // Ordered once per sport (and after a Move), so a league switched on does not jump away under the finger.
-        val ordered = remember(sport, orderVersion) { chosenHere + all.filter { it !in chosenHere } }
+        val ordered = remember(sport, c.addedLeagues, orderVersion) { chosenHere + all.filter { it !in chosenHere } }
         val chosenNames = chosenHere.map { leagueLabel(it) }
         Column(modifier) {
             if (!twoPane) StageSectionHead(sportLabel(sport))
@@ -365,6 +383,62 @@ fun SportsLeaguesPage(vm: SportsSettingsViewModel = koinViewModel()) {
             onSave = { ids, _ -> reorderPending = true; m.commit(ids.map { it.toInt() }); moving = null },
             onDismiss = { moving = null },
         )
+    }
+}
+
+@Composable
+fun SportsAddLeaguePage(vm: SportsSettingsViewModel = koinViewModel()) {
+    val c by vm.config.collectAsStateWithLifecycle()
+    var query by rememberSaveable { mutableStateOf("") }
+    val page = remember(vm) { vm.leagueSearch() }
+    val term = query.trim()
+    var found by remember(page, term) { mutableStateOf<LeagueSearch?>(null) }
+    LaunchedEffect(page, term) {
+        if (term.length >= 2) found = page.search(term)
+    }
+    val result = found
+    // An added league that is among the results is shown there only.
+    val others = c.addedLeagues.filter { own -> result?.leagues?.none { it.key == own.key } != false }
+    val message = when {
+        term.length < 2 -> null
+        result == null -> R.string.settings_loading
+        result.leagues.isNotEmpty() -> null
+        result.incomplete -> R.string.sports_add_league_failed
+        else -> R.string.sports_add_league_none
+    }
+    @Composable
+    fun LeagueRow(league: League) {
+        val on = league.key in c.leagues || c.addedLeagues.any { it.key == league.key }
+        val sport = sportLabel(league.sport)
+        val status = when (page.checks[league.key]) {
+            LeagueCheck.EMPTY -> stringResource(R.string.sports_add_league_empty, league.name)
+            LeagueCheck.FAILED -> stringResource(R.string.sports_add_league_failed)
+            else -> if (league.key in page.checks) stringResource(R.string.settings_loading) else null
+        }
+        val line = if (status == null) sport else sport + stringResource(R.string.content_epg_bits_separator) + status
+        SwitchRow(MobileIcons.Layers, league.name, line, on) {
+            if (on) vm.update { it.withoutLeague(league.key) } else page.add(league)
+        }
+    }
+
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 6.dp)) {
+        item(key = "search") {
+            StageSearchField(value = query, onValueChange = { query = it }, placeholder = stringResource(R.string.sports_add_league_search), modifier = Modifier.padding(8.dp))
+        }
+        if (message != null) item { PageNote(stringResource(message)) }
+        result?.leagues?.forEach { league ->
+            item(key = "result-" + league.key) {
+                LeagueRow(league)
+            }
+        }
+        if (others.isNotEmpty()) {
+            item { StageSectionHead(stringResource(R.string.sports_added_leagues), count = others.size) }
+            others.forEach { league ->
+                item(key = "added-" + league.key) {
+                    LeagueRow(league)
+                }
+            }
+        }
     }
 }
 

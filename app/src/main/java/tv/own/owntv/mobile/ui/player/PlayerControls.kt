@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -46,6 +48,7 @@ import android.content.res.Configuration
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import coil3.compose.AsyncImage
@@ -128,7 +131,7 @@ fun PlayerControls(
      */
     onToggleLiveEngine: (() -> Unit)? = null,
     onBack: () -> Unit,
-    onGoLive: () -> Unit,
+    goLive: PlayerGoLive,
     onScrubLive: (deltaSec: Int) -> Unit,
     /** The saved copy's holes, for the live bar. */
     liveGaps: () -> List<LongRange> = { emptyList() },
@@ -141,7 +144,8 @@ fun PlayerControls(
     onAudioOnly: () -> Unit,
     /** Whether what is playing is one of this profile's favourites. */
     favorite: Boolean,
-    onToggleFavorite: () -> Unit,
+    /** Null hides the button: a recording or a file on the phone has nothing to mark. */
+    onToggleFavorite: (() -> Unit)?,
     /** Opens "Go back to…", or null when this channel's provider keeps no archive. */
     onCatchup: (() -> Unit)?,
     /** Back to the channel watched before this one; null hides the button. */
@@ -161,6 +165,8 @@ fun PlayerControls(
     onToast: (String) -> Unit,
     /** The screen-wide scrub gesture's running total, in media milliseconds, while it is happening. */
     gestureScrubMs: Long?,
+    /** A tap on a dock beside its buttons: what a tap on the picture does. */
+    onDockTap: () -> Unit,
     /** Whether the Info sheet is open — Report is offered only while it is. */
     infoOpen: Boolean = false,
     // Live only, and only once "Record what I'm watching" is switched on. Null hides it.
@@ -215,7 +221,7 @@ fun PlayerControls(
                     .systemBarsPadding()
                     .padding(horizontal = MobileDimens.GapSmall, vertical = MobileDimens.GapTiny),
             ) {
-                PlayerDock {
+                PlayerDock(Modifier.keepsTouches(onDockTap)) {
                     TopRow(
                         player = engine,
                         title = title,
@@ -260,14 +266,18 @@ fun PlayerControls(
                     .systemBarsPadding()
                     .padding(horizontal = MobileDimens.GapSmall, vertical = MobileDimens.GapTiny),
             ) {
-                PlayerDock {
+                PlayerDock(Modifier.keepsTouches(onDockTap)) {
+                    // Here, inside the visible controls: the delay is asked for only while it can be seen.
+                    val behindLiveMs = collectBehindLive(goLive.takeIf { isLive })
                     if (isLive) {
                         LiveBar(
                             offsetSec = offsetSec,
+                            behindLiveMs = behindLiveMs,
                             archiveWindowSec = archiveWindowSec,
                             programmes = timelineProgrammes,
                             onScrubLive = onScrubLive,
                             gaps = liveGaps,
+                            gestureScrubMs = gestureScrubMs,
                         )
                     } else {
                         SeekBar(player, gestureScrubMs)
@@ -276,7 +286,7 @@ fun PlayerControls(
                         player = player,
                         engine = engine,
                         isLive = isLive,
-                        goLive = if (isLive && behindLive) onGoLive else null,
+                        goLive = if (isLive) goLiveAction(goLive, offsetSec, behindLiveMs) else null,
                         onOpenSheet = onOpenSheet,
                         onMini = onMini,
                         audioOnly = audioOnly,
@@ -328,12 +338,14 @@ private fun TopRow(
     val titleArt = meta.titleLogoUrl.takeUnless { isLive }
     var titleArtFailed by remember(titleArt) { mutableStateOf(false) }
     val ultraHdBadge = !isLive && isUltraHd(resolution)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) {
-            Icon(MobileIcons.ArrowBack, stringResource(R.string.common_back), tint = Color.White)
-        }
-        ChannelLogo(logoUrl = logoUrl, title = title, number = channelNumber)
-        Column(Modifier.weight(1f).padding(start = MobileDimens.GapSmall)) {
+    TopRowLayout(
+        lead = {
+            IconButton(onClick = onBack) {
+                Icon(MobileIcons.ArrowBack, stringResource(R.string.common_back), tint = Color.White)
+            }
+            ChannelLogo(logoUrl = logoUrl, title = title, number = channelNumber)
+        },
+        title = { Column(Modifier.padding(start = MobileDimens.GapSmall)) {
             if (titleArt != null && !titleArtFailed) {
                 AsyncImage(
                     model = titleArt,
@@ -378,22 +390,73 @@ private fun TopRow(
                 }
             }
             matchLine?.invoke()
+        } },
+        clock = {
+            if (showClock) {
+                MobilePlayerClock(
+                    watchingMs = watchingWallMs,
+                    modifier = Modifier.padding(horizontal = MobileDimens.GapTiny),
+                )
+            }
+        },
+        actions = {
+            IconButton(onClick = onLock) {
+                Icon(MobileIcons.Lock, stringResource(R.string.player_lock_screen), tint = Color.White)
+            }
+            // Always light: this one sits over the picture, and the picture is never a light surface.
+            // It shows itself only when a receiver is actually within reach — the SDK's own behaviour,
+            // and the reason the bar does not carry a permanently dead button.
+            CastRouteButton(light = true)
+        },
+    )
+}
+
+/**
+ * The top dock's row: [lead], [title], [clock], [actions], with the title taking what the rest leaves.
+ *
+ * On a narrow screen, with large text, or with the programme's time beside the current one, the clock would
+ * leave the title nothing and push the buttons over each other. It then goes on a line of its own below.
+ */
+@Composable
+private fun TopRowLayout(
+    lead: @Composable () -> Unit,
+    title: @Composable () -> Unit,
+    clock: @Composable () -> Unit,
+    actions: @Composable () -> Unit,
+) {
+    Layout(
+        contents = listOf(
+            { Row(verticalAlignment = Alignment.CenterVertically) { lead() } },
+            title,
+            clock,
+            { Row(verticalAlignment = Alignment.CenterVertically) { actions() } },
+        ),
+    ) { (leadParts, titleParts, clockParts, actionParts), constraints ->
+        val width = constraints.maxWidth
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val start = leadParts.first().measure(loose)
+        val end = actionParts.first().measure(loose)
+        val time = clockParts.firstOrNull()?.measure(loose)
+        val free = width - start.width - end.width
+        val beside = clockFitsBeside(free, time?.width ?: 0, MinTitleWidth.roundToPx())
+        val titleWidth = (if (beside) free - (time?.width ?: 0) else free).coerceAtLeast(0)
+        val name = titleParts.first().measure(loose.copy(minWidth = titleWidth, maxWidth = titleWidth))
+        val line = maxOf(start.height, end.height, name.height, if (beside) time?.height ?: 0 else 0)
+        layout(width, if (beside) line else line + (time?.height ?: 0)) {
+            start.placeRelative(0, (line - start.height) / 2)
+            name.placeRelative(start.width, (line - name.height) / 2)
+            end.placeRelative(width - end.width, (line - end.height) / 2)
+            if (beside) time?.placeRelative(start.width + titleWidth, (line - time.height) / 2)
+            else time?.placeRelative(width - time.width, line)
         }
-        if (showClock) {
-            MobilePlayerClock(
-                watchingMs = watchingWallMs,
-                modifier = Modifier.padding(horizontal = MobileDimens.GapTiny),
-            )
-        }
-        IconButton(onClick = onLock) {
-            Icon(MobileIcons.Lock, stringResource(R.string.player_lock_screen), tint = Color.White)
-        }
-        // Always light: this one sits over the picture, and the picture is never a light surface.
-        // It shows itself only when a receiver is actually within reach — the SDK's own behaviour,
-        // and the reason the bar does not carry a permanently dead button.
-        CastRouteButton(light = true)
     }
 }
+
+/** The least width the title keeps beside the clock: a few letters and the ellipsis. */
+private val MinTitleWidth = 56.dp
+
+/** Whether a clock [clock] wide still leaves the title [minTitle] of the [free] width between the buttons. */
+internal fun clockFitsBeside(free: Int, clock: Int, minTitle: Int): Boolean = clock == 0 || free - clock >= minTitle
 
 /** The 4K badge of a film or episode: the engine's own resolution label, on gold. */
 @Composable
@@ -422,7 +485,7 @@ private fun TransportRow(
     onChannelPrevious: (() -> Unit)? = null,
     onChannelNext: (() -> Unit)? = null,
 ) {
-    val playing by player.isPlaying.collectAsStateWithLifecycle()
+    val playRequested = rememberPlayRequested(player)
     val step by player.seekStepMs.collectAsStateWithLifecycle()
     // Whether there is an episode either side of this one. The engine answers "no" for a film and for
     // live, so the two buttons appear only where they mean something.
@@ -450,7 +513,7 @@ private fun TransportRow(
             RoundControl(MobileIcons.FastRewind, R.string.player_skip_back) { onSkipLive(false) }
         }
         RoundControl(
-            icon = if (playing) MobileIcons.Pause else MobileIcons.PlayArrow,
+            icon = if (playRequested) MobileIcons.Pause else MobileIcons.PlayArrow,
             labelRes = R.string.settings_remote_action_play_pause,
             size = 68.dp,
             onClick = { player.togglePlayPause() },
@@ -518,12 +581,12 @@ private fun SeekBar(player: OwnTVPlayer, gestureDeltaMs: Long?) {
             accent = accent,
             // While the value is moving, say where it will land and by how much.
             bubbleTargetMs = targetMs.takeIf { dragging || gestureDeltaMs != null },
-            bubbleDeltaMs = gestureDeltaMs ?: (targetMs - position).takeIf { dragging },
+            bubbleDeltaMs = (targetMs - position).takeIf { dragging || gestureDeltaMs != null },
             onSeekTo = { player.seekBy((it * duration).toLong() - player.position.value) },
             onDrag = { dragging = true; dragValue = it },
-            onDragEnd = {
+            onDragEnd = { finished ->
                 dragging = false
-                player.seekBy((dragValue * duration).toLong() - player.position.value)
+                if (finished) player.seekBy((dragValue * duration).toLong() - player.position.value)
             },
             modifier = Modifier.weight(1f).padding(horizontal = MobileDimens.GapSmall),
         )
@@ -541,10 +604,12 @@ private fun SeekBar(player: OwnTVPlayer, gestureDeltaMs: Long?) {
 @Composable
 private fun LiveBar(
     offsetSec: State<Int?>,
+    behindLiveMs: State<Long?>,
     archiveWindowSec: Int,
     programmes: List<LiveProgramme>,
     onScrubLive: (Int) -> Unit,
     gaps: () -> List<LongRange>,
+    gestureScrubMs: Long?,
 ) {
     val liveEdgeMs by rememberClockTick()
     // Read once here: this bar already ticks on its own clock, so the archive tick costs it
@@ -563,11 +628,12 @@ private fun LiveBar(
                 onScrub = onScrubLive,
                 modifier = Modifier.weight(1f).padding(end = MobileDimens.GapSmall),
                 gaps = gaps,
+                swipeOffsetSec = gestureScrubMs?.let { (offset ?: 0) + liveSwipeDeltaSec(it, offset ?: 0, archiveWindowSec) },
             )
         } else {
             Spacer(Modifier.weight(1f))
         }
-        LiveStateBadge(offset)
+        LiveDelayBadge(offset, behindLiveMs)
     }
 }
 
@@ -595,7 +661,7 @@ private fun ToolBar(
     audioOnly: Boolean,
     onAudioOnly: () -> Unit,
     favorite: Boolean,
-    onToggleFavorite: () -> Unit,
+    onToggleFavorite: (() -> Unit)?,
     onCatchup: (() -> Unit)?,
     onPreviousChannel: (() -> Unit)? = null,
     // Live only, and only once Multiview is switched on in Settings. Null hides the button.
@@ -677,14 +743,16 @@ private fun ToolBar(
             )
             // Adding what is on to Favourites without leaving it. From here there is no list row
             // to hold down, so the player has to carry the toggle itself.
-            PlayerControl.FAVOURITE -> CtrlButton(
-                icon = if (favorite) MobileIcons.Favorite else MobileIcons.FavoriteBorder,
-                label = stringResource(
-                    if (favorite) R.string.content_favorited else R.string.content_favorite,
-                ),
-                onClick = onToggleFavorite,
-                active = favorite,
-            )
+            PlayerControl.FAVOURITE -> if (onToggleFavorite != null) {
+                CtrlButton(
+                    icon = if (favorite) MobileIcons.Favorite else MobileIcons.FavoriteBorder,
+                    label = stringResource(
+                        if (favorite) R.string.content_favorited else R.string.content_favorite,
+                    ),
+                    onClick = onToggleFavorite,
+                    active = favorite,
+                )
+            }
             // The television's catch-up glyph, not History.
             PlayerControl.CATCH_UP -> if (onCatchup != null) {
                 CtrlButton(MobileIcons.Catchup, stringResource(R.string.content_catchup_jump), onCatchup)
@@ -815,22 +883,27 @@ private fun ToolBar(
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     if (landscape) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+        // At least the bar's width, which keeps the two clusters apart. With large text they can need more:
+        // the bar then scrolls, as in portrait, rather than squeezing its last buttons.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
             Row(
+                Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MobileDimens.GapTiny),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                media.forEach { render(it) }
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MobileDimens.GapTiny),
-            ) {
-                tools.forEach { render(it) }
+                Row(
+                    Modifier.padding(end = MobileDimens.GapTiny),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MobileDimens.GapTiny),
+                ) {
+                    media.forEach { render(it) }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MobileDimens.GapTiny),
+                ) {
+                    tools.forEach { render(it) }
+                }
             }
         }
     } else {

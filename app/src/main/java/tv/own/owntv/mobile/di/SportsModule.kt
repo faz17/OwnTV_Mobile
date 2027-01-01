@@ -11,5 +11,5 @@ import tv.own.owntv.mobile.ui.screens.sports.SportsViewModel
 val sportsModule = module {
     singleOf(::SportsPlayback)
     viewModel { SportsViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
-    viewModel { SportsSettingsViewModel(get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { SportsSettingsViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
 }

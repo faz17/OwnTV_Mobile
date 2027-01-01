@@ -1,0 +1,175 @@
+name: Keep official OwnTV changes in the customized fork
+
+# The scheduled workflow must live on main, but the customized APK is built from
+# feature/dispatcharr-source-switch. Keep BOTH branches current independently:
+# a conflict in customized code must not prevent syncing the plain fork.
+on:
+  schedule:
+    - cron: '13 4 * * *'
+  workflow_dispatch:
+  # Validate edits to this workflow; other upstream workflow changes do not
+  # match this path filter. PAT pushes may trigger other repository workflows.
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/upstream-sync-dispatcharr.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: upstream-sync-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  sync-main:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - name: Checkout plain fork main with full history
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch official upstream and customized branch
+        run: |
+          set -euo pipefail
+          git config user.name "faz17 upstream sync"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/ahXN00/OwnTV_Mobile.git
+          git fetch --no-tags upstream main
+          git fetch --no-tags origin main feature/dispatcharr-source-switch
+
+      - name: Update plain fork main independently
+        id: plain
+        env:
+          UPSTREAM_SYNC_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo '### Official updates to plain fork main' >> "$GITHUB_STEP_SUMMARY"
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo 'status=unchanged' >> "$GITHUB_OUTPUT"
+            echo 'Already up to date.' >> "$GITHUB_STEP_SUMMARY"
+          elif git merge --no-ff --no-edit upstream/main; then
+            # Never force-push; a concurrent commit must not be overwritten.
+            if [ -z "$UPSTREAM_SYNC_TOKEN" ]; then
+              echo '::error::UPSTREAM_SYNC_TOKEN is missing.'
+              exit 1
+            fi
+            auth="$(printf 'x-access-token:%s' "$UPSTREAM_SYNC_TOKEN" | base64 -w0)"
+            echo "::add-mask::$auth"
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/main
+            echo 'status=updated' >> "$GITHUB_OUTPUT"
+            echo 'Merged and published upstream to main.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            git diff --name-only --diff-filter=U > "$RUNNER_TEMP/upstream-main-conflicts"
+            if [ ! -s "$RUNNER_TEMP/upstream-main-conflicts" ]; then
+              echo '::error::Merge of plain main failed without a resolvable file conflict.'
+              git merge --abort || true
+              exit 1
+            fi
+            echo '::warning::Plain fork main needs a manual merge of upstream changes; nothing was pushed.'
+            echo 'status=conflict' >> "$GITHUB_OUTPUT"
+            echo 'Manual review needed; existing fork commits preserved. Conflicting files:' >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r file; do echo "- \`$file\`" >> "$GITHUB_STEP_SUMMARY"; done < "$RUNNER_TEMP/upstream-main-conflicts"
+            git merge --abort
+          fi
+
+  sync-customized:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - name: Checkout fork with full history
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch official upstream and customized branch
+        run: |
+          set -euo pipefail
+          git config user.name "faz17 upstream sync"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/ahXN00/OwnTV_Mobile.git
+          git fetch --no-tags upstream main
+          git fetch --no-tags origin main feature/dispatcharr-source-switch
+
+      - name: Prepare official updates for the personalized branch
+        id: customized
+        run: |
+          set -euo pipefail
+          git checkout -B feature/dispatcharr-source-switch origin/feature/dispatcharr-source-switch
+          echo '### Official updates to the customized branch' >> "$GITHUB_STEP_SUMMARY"
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo 'status=unchanged' >> "$GITHUB_OUTPUT"
+            echo 'Customized branch is already up to date.' >> "$GITHUB_STEP_SUMMARY"
+          elif git merge --no-ff --no-edit upstream/main; then
+            echo 'status=ready' >> "$GITHUB_OUTPUT"
+            echo 'Upstream merged locally; compatibility checks are required before publishing.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            git diff --name-only --diff-filter=U > "$RUNNER_TEMP/upstream-custom-conflicts"
+            if [ ! -s "$RUNNER_TEMP/upstream-custom-conflicts" ]; then
+              echo '::error::Customized merge failed without a resolvable file conflict.'
+              git merge --abort || true
+              exit 1
+            fi
+            # A genuine merge conflict is an expected review condition, NOT a
+            # broken CI job. Never accept the upstream or customized side blindly.
+            echo 'status=conflict' >> "$GITHUB_OUTPUT"
+            echo '::warning::Official changes require manual conflict review. The customized branch was NOT modified.'
+            echo 'Manual review needed; no customized code was published. Conflicting files:' >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r file; do echo "- \`$file\`" >> "$GITHUB_STEP_SUMMARY"; done < "$RUNNER_TEMP/upstream-custom-conflicts"
+            git merge --abort
+          fi
+
+      - name: Checkout customized Core for compatibility tests
+        if: ${{ steps.customized.outputs.status == 'ready' }}
+        uses: actions/checkout@v4
+        with:
+          repository: faz17/OwnTV_Core
+          ref: feature/dispatcharr-source-switch
+          path: OwnTV_Core
+          persist-credentials: false
+
+      - name: Set up Java 25
+        if: ${{ steps.customized.outputs.status == 'ready' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Android SDK
+        if: ${{ steps.customized.outputs.status == 'ready' }}
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Set up Gradle
+        if: ${{ steps.customized.outputs.status == 'ready' }}
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Test upstream integration with customized code
+        if: ${{ steps.customized.outputs.status == 'ready' }}
+        run: |
+          set -euo pipefail
+          python3 tools/i18n/check_hardcoded_strings.py verify --bootstrap
+          chmod +x gradlew
+          ./gradlew :app:testStandardDebugUnitTest :app:lintStandardDebug :app:assembleStandardDebug "-Powntv.corePath=$GITHUB_WORKSPACE/OwnTV_Core" --stacktrace --no-daemon
+
+      - name: Publish customized branch only after passing checks
+        if: ${{ steps.customized.outputs.status == 'ready' }}
+        env:
+          UPSTREAM_SYNC_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$UPSTREAM_SYNC_TOKEN" ]; then
+            echo '::error::UPSTREAM_SYNC_TOKEN is missing.'
+            exit 1
+          fi
+          auth="$(printf 'x-access-token:%s' "$UPSTREAM_SYNC_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/feature/dispatcharr-source-switch
+          echo 'Tests passed and customized branch safely updated.' >> "$GITHUB_STEP_SUMMARY"

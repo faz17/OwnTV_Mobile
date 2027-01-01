@@ -55,21 +55,21 @@ import tv.own.owntv.core.database.entity.FavoriteEntity
 import tv.own.owntv.core.epg.EpgShift
 import tv.own.owntv.core.live.LiveEpgReader
 import tv.own.owntv.core.live.LiveKey
+import tv.own.owntv.core.live.isDeletedFrom
 import tv.own.owntv.core.live.liveLandingKey
 import tv.own.owntv.core.live.shownLiveBuiltIns
 import tv.own.owntv.core.live.liveCountFlow
 import tv.own.owntv.core.live.livePagingSource
+import tv.own.owntv.core.content.allItemKeys
+import tv.own.owntv.core.content.listChannels
 import tv.own.owntv.core.live.liveRestoreKey
 import tv.own.owntv.core.live.serialize
 import tv.own.owntv.core.model.MediaType
 import tv.own.owntv.core.parser.XtEpgEntry
-import tv.own.owntv.core.player.ExternalPlayerLauncher
 import tv.own.owntv.core.repository.ActiveProfileSources
 import tv.own.owntv.core.epg.GuideMatches
 import tv.own.owntv.core.repository.activeProfileSources
 import tv.own.owntv.core.settings.SettingsRepository
-import tv.own.owntv.core.settings.SourceOverrides
-import tv.own.owntv.core.stalker.StreamUrlResolver
 import tv.own.owntv.core.sync.work.CatalogSyncScheduler
 import tv.own.owntv.core.ui.stage.PlaylistMark
 import tv.own.owntv.core.util.throttleLatest
@@ -114,8 +114,7 @@ class LiveViewModel(
     private val settings: SettingsRepository,
     private val customize: CustomizationStore,
     private val guideMatches: GuideMatches,
-    private val externalPlayerLauncher: ExternalPlayerLauncher,
-    private val streamUrlResolver: StreamUrlResolver,
+    private val tuner: LiveTuner,
     private val syncScheduler: CatalogSyncScheduler,
     private val startupSelection: StartupLiveSelection,
     epgDao: EpgDao,
@@ -144,6 +143,9 @@ class LiveViewModel(
 
     /** The locked provider folders not open this session: their channels leave every count. */
     private val sealedCategoryIds: Flow<Set<Long>> = custom.map { it.sealedCategoryIds }.distinctUntilChanged()
+
+    /** The provider folders each custom category follows: a link added or opened changes its count. */
+    private val linkedFolderIds: Flow<Map<String, List<Long>>> = custom.map { it.linkedFolderIds }.distinctUntilChanged()
 
     private val epgOffset: StateFlow<Int> = settings.epgOffsetMinutes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
@@ -251,10 +253,10 @@ class LiveViewModel(
      * custom category by the crumb's own query, every provider folder from one grouped query. Only
      * collected while the sheet is open.
      */
-    val categoryCounts: StateFlow<Map<LiveKey, Int>> = combine(ctx, hiddenCategoryIds, categories, sealedCategoryIds) { c, hidden, items, sealed ->
+    val categoryCounts: StateFlow<Map<LiveKey, Int>> = combine(ctx, hiddenCategoryIds, categories, sealedCategoryIds, linkedFolderIds) { c, hidden, items, sealed, linked ->
             if (c.profileId < 0) return@combine flowOf(emptyMap())
             val single = items.filter { it.key !is LiveKey.Folder }.map { item ->
-                liveCountFlow(item.key, c.profileId, c.liveSourceIds, hidden, channelDao, customCategoryDao, sealed).map { mapOf(item.key to it) }
+                liveCountFlow(item.key, c.profileId, c.liveSourceIds, hidden, channelDao, customCategoryDao, { linked[it].orEmpty() }, sealed).map { mapOf(item.key to it) }
             }
             // A sealed folder shows no count: how many channels it holds is the lock's business.
             val folders = channelDao.observeCountsByCategory(c.liveSourceIds.ifEmpty { listOf(-1L) })
@@ -285,7 +287,7 @@ class LiveViewModel(
             when (key) {
                 is LiveKey.Folder -> channelDao.snapshotByCategoryManual(key.id, pid, contextKey, false, Int.MAX_VALUE)
                     .mapTo(HashSet()) { CustomizeKeys.channel(it) }
-                else -> customCategoryDao.stableItemKeys(pid, contextKey).toSet()
+                else -> customCategoryDao.allItemKeys(pid, MediaType.LIVE, contextKey, custom.value.foldersOf(contextKey))
             }
         }
     }
@@ -357,13 +359,12 @@ class LiveViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     /**
-     * The Stage playlist mark per source, coloured by the playlist's position in the
-     * profile's list — the TV's rule. Empty with one playlist, like [providerNames].
+     * The Stage playlist mark per source; a playlist keeps its colour when the list is reordered. Empty with one playlist, like [providerNames].
      */
     val playlistMarks: StateFlow<Map<Long, PlaylistMark>> = ctx
         .map { c ->
             if (c.liveSourceIds.size < 2) emptyMap()
-            else c.sources.withIndex().associate { (i, s) -> s.id to PlaylistMark.of(s.name, i) }
+            else PlaylistMark.forSources(c.sources)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
@@ -389,9 +390,9 @@ class LiveViewModel(
     }
 
     /** The open category's channel count, for the crumb ("· 9 channels"). */
-    val count: StateFlow<Int> = combine(_selected, ctx, hiddenCategoryIds, sealedCategoryIds) { key, c, hidden, sealed ->
+    val count: StateFlow<Int> = combine(_selected, ctx, hiddenCategoryIds, sealedCategoryIds, linkedFolderIds) { key, c, hidden, sealed, linked ->
             if (c.profileId < 0) flowOf(0)
-            else liveCountFlow(key, c.profileId, c.liveSourceIds, hidden, channelDao, customCategoryDao, sealed)
+            else liveCountFlow(key, c.profileId, c.liveSourceIds, hidden, channelDao, customCategoryDao, { linked[it].orEmpty() }, sealed)
         }
         .flatMapLatest { it.throttleLatest() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
@@ -442,6 +443,7 @@ class LiveViewModel(
                             customCategoryDao = customCategoryDao,
                             contextKey = { folderContextKeys.value[it] },
                             hasManualOrder = { it in orderedContexts.value },
+                            linkedFolders = cust::foldersOf,
                         )
                     }.flow.map { paging -> paging.applyCustomizations(key, cust, hidden) }
                 }
@@ -517,6 +519,11 @@ class LiveViewModel(
                     if (_selected.value == stale) _selected.value = next
                 }
             }
+        }
+        // Deleting the open custom category left it selected: the heading fell back to the first row over an
+        // empty list. Judged only when the categories change, so a restore after a profile switch stands.
+        viewModelScope.launch {
+            customOnceRead.filterNotNull().collect { if (_selected.value.isDeletedFrom(it)) _selected.value = LiveKey.All }
         }
         // A hidden All or Catch-up — at start, from the remembered category, or switched off in Settings —
         // is never left selected. An empty list is the one not loaded yet, which must not pick Favorites
@@ -685,26 +692,11 @@ class LiveViewModel(
         }
     }
 
-    /** Hand the channel to VLC, MX Player or whatever else is installed. Stalker channels store a
-     *  portal command rather than a URL, so it is resolved first — an external app cannot mint one. */
-    fun playExternal(channel: ChannelEntity) {
-        viewModelScope.launch {
-            val pid = ctx.value.profileId.takeIf { it >= 0 } ?: return@launch
-            if (!AdultCategoryClassifier.allows(pid, channel.categoryId, profileDao, categoryDao) || customize.sealsCategory(pid, channel.categoryId)) return@launch
-            val source = sourceDao.getById(channel.sourceId)
-            val url = if (streamUrlResolver.needsResolve(source)) {
-                runCatching { streamUrlResolver.resolve(source!!, channel.streamUrl) }.getOrNull() ?: return@launch
-            } else {
-                channel.streamUrl
-            }
-            externalPlayerLauncher.launch(
-                url = url,
-                title = channel.name,
-                userAgent = source?.userAgent,
-                httpHeaders = SourceOverrides.headersWithReferer(channel.httpHeaders, source),
-            )
-        }
-    }
+    /** Hand the channel to an external player. */
+    fun playExternal(channel: ChannelEntity) = tuner.playExternal(channel)
+
+    /** Whether [channel] can be taken out of [key] by itself: not when the category follows its whole folder. */
+    fun canRemoveFromCategory(channel: ChannelEntity, key: LiveKey.Custom): Boolean = !custom.value.follows(key, channel.categoryId)
 
     /** Take [channel] out of the custom category [key] only. If it had been moved out of its provider
      *  folder into here, it goes back there — the same as deleting the whole category does. */
@@ -743,7 +735,7 @@ class LiveViewModel(
         val ids = c.liveSourceIds.ifEmpty { listOf(-1L) }
         val items = when (key) {
             is LiveKey.Folder -> channelDao.snapshotByCategoryManual(key.id, c.profileId, contextKey, sortMode.value == SettingsRepository.SortMode.ALPHA, MOVE_LIST_LIMIT)
-            is LiveKey.Custom -> customCategoryDao.snapshotChannels(c.profileId, key.id, ids, sortMode.value == SettingsRepository.SortMode.ALPHA, MOVE_LIST_LIMIT)
+            is LiveKey.Custom -> customCategoryDao.listChannels(c.profileId, key.id, ids, custom.value.foldersOf(key.id), sortMode.value, MOVE_LIST_LIMIT)
             LiveKey.Favorites -> channelDao.snapshotFavoritesManual(c.profileId, contextKey, ids, MOVE_LIST_LIMIT)
             else -> return emptyList()
         }
@@ -763,6 +755,16 @@ class LiveViewModel(
     val customCategories: StateFlow<List<Pair<String, String>>> = custom
         .map { c -> c.customCategories.filter { it.id !in c.sealedCategories }.map { it.id to it.name } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Shows all of a provider folder in custom category [customId], now and as the provider changes it. */
+    fun linkFolder(folder: LiveKey.Folder, customId: String) {
+        val key = folderContextKeys.value[folder.id] ?: return
+        val type = MediaType.LIVE
+        viewModelScope.launch {
+            val pid = ctx.value.profileId.takeIf { it >= 0 } ?: return@launch
+            customize.setFolderLinked(pid, type, customId, key, linked = true)
+        }
+    }
 
     fun createCustomCategory(name: String) {
         viewModelScope.launch {

@@ -30,6 +30,7 @@ import tv.own.owntv.core.files.FilePlacePicker
 import tv.own.owntv.core.files.FilePlacePicker.Step
 import tv.own.owntv.core.files.FilePlaces
 import tv.own.owntv.core.storage.StorageAccess
+import tv.own.owntv.mobile.ui.components.SheetScroll
 import tv.own.owntv.mobile.R
 import tv.own.owntv.mobile.ui.components.MobileBottomSheet
 import tv.own.owntv.mobile.ui.components.MobileIcons
@@ -79,13 +80,15 @@ internal fun FilePlacesSheet(onAddJellyfin: () -> Unit, picker: FilePlacePicker 
     when (val current = step ?: return) {
         Step.Places -> MobileBottomSheet(onDismissRequest = picker::close, title = stringResource(R.string.files_manage)) {
             StageSheetHeader(stringResource(R.string.files_manage))
-            if (places.places.isEmpty()) SheetNote(stringResource(R.string.files_places_none))
-            FilePlaceKind.entries.forEach { kind ->
-                val added = places.of(kind)
-                if (added.isNotEmpty()) StageGroupLabel(kind.label(), Modifier.padding(start = 8.dp, top = 6.dp))
-                added.forEach { place -> PlaceItem(place, picker) }
+            SheetScroll(gap = 0.dp) {
+                if (places.places.isEmpty()) SheetNote(stringResource(R.string.files_places_none))
+                FilePlaceKind.entries.forEach { kind ->
+                    val added = places.of(kind)
+                    if (added.isNotEmpty()) StageGroupLabel(kind.label(), Modifier.padding(start = 8.dp, top = 6.dp))
+                    added.forEach { place -> PlaceItem(place, picker) }
+                }
+                StageMenuItem(stringResource(R.string.files_add_folder), onClick = picker::add, icon = MobileIcons.Add)
             }
-            StageMenuItem(stringResource(R.string.files_add_folder), onClick = picker::add, icon = MobileIcons.Add)
         }
         Step.Kinds -> MobileBottomSheet(onDismissRequest = picker::back, title = stringResource(R.string.files_add_folder)) {
             StageSheetHeader(stringResource(R.string.files_add_folder), eyebrow = stringResource(R.string.files_manage))
@@ -194,18 +197,20 @@ private fun BrowseSheet(step: Step.Browse, picker: FilePlacePicker, places: File
                 )
             }
         }
-        if (step.trail.isNotEmpty()) {
-            StageMenuItem(stringResource(R.string.setup_from_current_folder), onClick = picker::back, icon = MobileIcons.ArrowBack)
+        SheetScroll(gap = 0.dp) {
+            if (step.trail.isNotEmpty()) {
+                StageMenuItem(stringResource(R.string.setup_from_current_folder), onClick = picker::back, icon = MobileIcons.ArrowBack)
+            }
+            // The tick box adds the folder to the selection; the rest of the row opens it.
+            step.folders.forEach { folder ->
+                val already = inFiles(folder)
+                StageMenuItem(folder.name, onClick = { if (!busy) picker.open(folder) }, chevron = true,
+                    value = if (already) stringResource(R.string.files_folder_added) else null,
+                    leading = { TickBox(already || folder.id in selected, enabled = !already) { picker.toggle(folder) } })
+            }
+            error?.let { SheetNote(stringResource(it), danger = true) }
+            if (!busy && error == null && step.folders.isEmpty()) SheetNote(stringResource(R.string.files_no_subfolders))
         }
-        // The tick box adds the folder to the selection; the rest of the row opens it.
-        step.folders.forEach { folder ->
-            val already = inFiles(folder)
-            StageMenuItem(folder.name, onClick = { if (!busy) picker.open(folder) }, chevron = true,
-                value = if (already) stringResource(R.string.files_folder_added) else null,
-                leading = { TickBox(already || folder.id in selected, enabled = !already) { picker.toggle(folder) } })
-        }
-        error?.let { SheetNote(stringResource(it), danger = true) }
-        if (!busy && error == null && step.folders.isEmpty()) SheetNote(stringResource(R.string.files_no_subfolders))
     }
 }
 

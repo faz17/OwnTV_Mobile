@@ -42,7 +42,6 @@ import tv.own.owntv.mobile.ui.components.MobileIcons
 import tv.own.owntv.mobile.ui.theme.LocalAccentOnVideo
 import tv.own.owntv.mobile.ui.theme.MobileDimens
 import tv.own.owntv.mobile.ui.theme.MobileSheetShape
-import tv.own.owntv.player.describe
 
 /** The artwork tile, the same size the sound-only backdrop uses. */
 private val ARTWORK_SIZE = 132.dp
@@ -150,7 +149,7 @@ fun CastStage(
             if (failure != null) {
                 PlayerToast(Modifier.padding(top = MobileDimens.GapMedium)) {
                     Text(
-                        text = failure.describe { id, args -> res.getString(id, *args.toTypedArray()) },
+                        text = failure.describeOnPhone(res),
                         style = MaterialTheme.typography.bodyLarge,
                         color = Color.White,
                         textAlign = TextAlign.Center,
@@ -235,6 +234,8 @@ private fun CastProgress(position: Long, duration: Long, onSeekTo: (Long) -> Uni
     var dragging by remember { mutableStateOf<Float?>(null) }
     val fraction = dragging ?: (position.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     Column(Modifier.fillMaxWidth().padding(top = MobileDimens.GapMedium)) {
+        // Kept on the plain value, which follows the player and the finger; the state-based slider holds its own.
+        @Suppress("DEPRECATION")
         Slider(
             value = fraction,
             onValueChange = { dragging = it },

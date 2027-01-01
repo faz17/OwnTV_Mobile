@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -185,9 +186,14 @@ internal fun MobileSeekBar(
     bubbleDeltaMs: Long?,
     onSeekTo: (Float) -> Unit,
     onDrag: (Float) -> Unit,
-    onDragEnd: () -> Unit,
+    /** [finished] false: Android took the gesture over, so the bar goes back and nothing is seeked. */
+    onDragEnd: (finished: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // The bar outlives the item it was first drawn for; its gesture loops must not.
+    val seekTo by rememberUpdatedState(onSeekTo)
+    val drag by rememberUpdatedState(onDrag)
+    val dragEnd by rememberUpdatedState(onDragEnd)
     val ms = LocalAnimations.current.scale(TRACK_MS)
     val trackHeight by animateDpAsState(if (dragging) TrackActive else TrackIdle, tween(ms), label = "track")
     val rise by animateFloatAsState(if (dragging) 1f else 0f, tween(ms), label = "rise")
@@ -201,18 +207,18 @@ internal fun MobileSeekBar(
             .pointerInput(barWidth) {
                 if (barWidth <= 0) return@pointerInput
                 detectHorizontalDragGestures(
-                    onDragStart = { onDrag((it.x / barWidth).coerceIn(0f, 1f)) },
-                    onDragEnd = onDragEnd,
-                    onDragCancel = onDragEnd,
+                    onDragStart = { drag((it.x / barWidth).coerceIn(0f, 1f)) },
+                    onDragEnd = { dragEnd(true) },
+                    onDragCancel = { dragEnd(false) },
                     onHorizontalDrag = { change, _ ->
                         change.consume()
-                        onDrag((change.position.x / barWidth).coerceIn(0f, 1f))
+                        drag((change.position.x / barWidth).coerceIn(0f, 1f))
                     },
                 )
             }
             .pointerInput(barWidth) {
                 if (barWidth <= 0) return@pointerInput
-                detectTapGestures { onSeekTo((it.x / barWidth).coerceIn(0f, 1f)) }
+                detectTapGestures { seekTo((it.x / barWidth).coerceIn(0f, 1f)) }
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -293,16 +299,19 @@ internal fun MobileLiveTimeline(
     modifier: Modifier = Modifier,
     /** Wall-clock holes in a saved copy, drawn as dark stretches the rewind jumps over. */
     gaps: () -> List<LongRange> = { emptyList() },
+    /** Where a swipe over the picture would land, in seconds behind live; null when there is none. */
+    swipeOffsetSec: Int? = null,
 ) {
-    var dragging by remember { mutableStateOf(false) }
+    var held by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(1f) }
-    val fraction = if (dragging) dragFraction else offsetFrac(offsetSec)
+    val dragging = held || swipeOffsetSec != null
     // The offset the bar is showing — the dragged one while a finger is down, the real one otherwise.
-    val shownOffsetSec = if (dragging) {
+    val shownOffsetSec = if (held) {
         ((1f - dragFraction) * LIVE_WINDOW_SEC).toInt()
     } else {
-        offsetSec
+        swipeOffsetSec ?: offsetSec
     }
+    val fraction = if (held) dragFraction else offsetFrac(shownOffsetSec)
     // Keyed on the minute: the live edge moves every second, and no tick on a two-hour bar can move
     // visibly in less than that.
     val ticks = remember(programmes, liveEdgeMs / 60_000L) { liveTicks(programmes, liveEdgeMs) }
@@ -316,8 +325,9 @@ internal fun MobileLiveTimeline(
     val rise by animateFloatAsState(if (dragging) 1f else 0f, tween(ms), label = "rise")
     var barWidth by remember { mutableIntStateOf(0) }
 
-    fun settle() {
-        dragging = false
+    // The gesture loops below outlive the channel and the offset the bar was first drawn for.
+    val settle by rememberUpdatedState {
+        held = false
         onScrub(((1f - dragFraction) * LIVE_WINDOW_SEC).toInt() - offsetSec)
     }
 
@@ -332,9 +342,9 @@ internal fun MobileLiveTimeline(
                 .pointerInput(barWidth) {
                     if (barWidth <= 0) return@pointerInput
                     detectHorizontalDragGestures(
-                        onDragStart = { dragging = true; dragFraction = (it.x / barWidth).coerceIn(0f, 1f) },
+                        onDragStart = { held = true; dragFraction = (it.x / barWidth).coerceIn(0f, 1f) },
                         onDragEnd = { settle() },
-                        onDragCancel = { dragging = false },
+                        onDragCancel = { held = false },
                         onHorizontalDrag = { change, _ ->
                             change.consume()
                             dragFraction = (change.position.x / barWidth).coerceIn(0f, 1f)

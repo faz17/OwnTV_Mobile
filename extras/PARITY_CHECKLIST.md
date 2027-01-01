@@ -80,6 +80,7 @@ being difficult, and none is deferred: the ship-complete policy applies here too
 | **Panel width adjustment** | It sets the relative width of side-by-side panels. A phone shows one column at a time, so there is nothing to apportion. The tablet two-pane layouts use a fixed split, which is the right answer for a screen that is sometimes a phone. |
 | **Remote shortcuts** | Colour keys, channel-number entry and the D-pad ladders exist because a remote control has those buttons. There is no remote. Every function they reached is reachable by tap or long-press — that was checked feature by feature, not assumed. |
 | **Watch Next / launcher channels** | An Android TV launcher feature. This app has no `LEANBACK_LAUNCHER` entry, so a row it published would be a row nothing could open. `CoreBuildInfo.tvHome = false` turns it off in core rather than leaving the publish to fail quietly, and the two TV-provider permissions are explicitly removed from the merged manifest. |
+| **Play video in the hero row** | The hero on the phone's Home shows a picture, never a video, so the switch would do nothing. Its stored value still travels in a backup for the television. |
 | **Auto frame-rate switching** | **Not dropped after all** — see below. |
 
 ---

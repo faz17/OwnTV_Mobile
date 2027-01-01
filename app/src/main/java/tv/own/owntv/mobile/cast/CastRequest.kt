@@ -3,7 +3,9 @@ package tv.own.owntv.mobile.cast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import tv.own.owntv.core.model.HlsSupport
 import tv.own.owntv.core.stalker.ReconnectUrlProvider
+import tv.own.owntv.player.LiveStreamQuirks
 
 /**
  * One stream, described the only way a Chromecast can be told about it: a URL and some labels.
@@ -28,7 +30,17 @@ data class CastRequest(
     val drm: Boolean = false,
     /** A link already opened on the handset may be single-use. */
     val freshLink: ReconnectUrlProvider? = null,
-)
+) {
+    /** Which item this is, whatever its link of the moment: a receiver that refused it is not asked again. */
+    val item: List<Any?> get() = listOf(isLive, title, subtitle)
+}
+
+/**
+ * The address of a live channel to give a receiver: the provider's HLS one, since no Chromecast decodes a
+ * raw `.ts`. Kept as it is when the provider is known to have none, which [castable] then refuses.
+ */
+internal fun castAddress(url: String, hls: HlsSupport?): String =
+    if (hls == HlsSupport.UNSUPPORTED || LiveStreamQuirks.lacksHlsVariant(url)) url else LiveStreamQuirks.toHlsUrl(url)
 
 internal suspend fun CastRequest.forTakeover(position: Long, release: suspend () -> Unit): CastRequest? {
     release()
@@ -48,7 +60,7 @@ internal suspend fun CastRequest.forTakeover(position: Long, release: suspend ()
  *
  * Three refusals only, and all three are certainties rather than guesses:
  * - **per-request headers**, which no default receiver can be made to send;
- * - **a `.ts` URL**, raw MPEG-TS, which no Chromecast decodes;
+ * - **a `.ts` URL**, raw MPEG-TS, which no Chromecast decodes, also when only its query says so;
  * - **a protected item**, because a licence needs a receiver of one's own to fetch it.
  *
  * Everything else is attempted, because the alternative is refusing streams that would have worked.
@@ -58,7 +70,8 @@ internal suspend fun CastRequest.forTakeover(position: Long, release: suspend ()
  * with an error, and the receiver's refusal becomes the same message.
  */
 internal fun CastRequest.castable(): Boolean =
-    !drm && httpHeaders.isNullOrBlank() && !url.substringBefore('?').endsWith(".ts", ignoreCase = true)
+    !drm && httpHeaders.isNullOrBlank() && !url.substringBefore('?').endsWith(".ts", ignoreCase = true) &&
+        url.substringAfter('?', "").split('&').none { it.equals("extension=ts", ignoreCase = true) }
 
 /** The best guess at a MIME type from the URL, which is all the receiver gets to sniff with. */
 internal fun CastRequest.contentType(): String {
