@@ -38,9 +38,9 @@ jobs:
               p.write_bytes(subprocess.check_output(["git","show","FETCH_HEAD:.integration-resolutions/"+c["report"]]))
               subprocess.run(["git","add",str(p)],check=True)
           PY
-          git restore --source=dd9e903a90f196075a340979f4689a90f762ea3e --staged --worktree .github/workflows
+          git restore --source=origin/main --staged --worktree .github/workflows
           git commit -m "Integrate official v1.2.0 preserving customized baseline"
-          git push origin HEAD:refs/heads/integration/mobile-jan01-candidate
+          git push origin HEAD:refs/heads/integration/mobile-jan01-candidate-${GITHUB_RUN_ID}
       - uses: actions/checkout@v4
         with:
           repository: faz17/OwnTV_Core
