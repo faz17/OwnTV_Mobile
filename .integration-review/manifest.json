@@ -1,0 +1,134 @@
+{
+  "official": "2202e54ca38ab502b6572a74469ea6d060b465a2",
+  "customized": "dd9e903a90f196075a340979f4689a90f762ea3e",
+  "base": "224a3278272fad19ca389ed4560cda9331193de3",
+  "merge_exit": 1,
+  "conflicts": [
+    {
+      "path": "app/src/main/java/tv/own/owntv/mobile/OwnTVMobileApp.kt",
+      "stages": {
+        "1": {
+          "mode": "100644",
+          "sha": "bda4dd73c2b1c8c821576b7ac623e5479949c758"
+        },
+        "2": {
+          "mode": "100644",
+          "sha": "c483b00dc3567b00d4164dab50eabd4f8828ea07"
+        },
+        "3": {
+          "mode": "100644",
+          "sha": "2c7e51831a69ae4f6f899bcf57988c0560349865"
+        }
+      },
+      "report": "conflicts/000.txt"
+    },
+    {
+      "path": "app/src/main/java/tv/own/owntv/mobile/ui/player/PlayerScreen.kt",
+      "stages": {
+        "1": {
+          "mode": "100644",
+          "sha": "21ad0cd109693f7b4667730267c2677610906603"
+        },
+        "2": {
+          "mode": "100644",
+          "sha": "1f67bb1b7e1904be57f21de1822637bd27cca5c4"
+        },
+        "3": {
+          "mode": "100644",
+          "sha": "0ccb4c8d67e9e50adf956299b251352ec373f4c8"
+        }
+      },
+      "report": "conflicts/001.txt"
+    },
+    {
+      "path": "app/src/main/java/tv/own/owntv/mobile/ui/screens/guide/GuideScreen.kt",
+      "stages": {
+        "1": {
+          "mode": "100644",
+          "sha": "5eb3719ff9998650692ca169d26c0a140d028b70"
+        },
+        "2": {
+          "mode": "100644",
+          "sha": "4e970b68dffd0bf444860cd8f8c7a5875eba5753"
+        },
+        "3": {
+          "mode": "100644",
+          "sha": "921d25d9d0cca0c4b9bf59ddf04d20bd87786d36"
+        }
+      },
+      "report": "conflicts/002.txt"
+    },
+    {
+      "path": "app/src/main/java/tv/own/owntv/mobile/ui/screens/library/VodTuner.kt",
+      "stages": {
+        "1": {
+          "mode": "100644",
+          "sha": "353f587bce8c92abbfdd9cecf02068fc8c283c3c"
+        },
+        "2": {
+          "mode": "100644",
+          "sha": "9f97cc0bb15405fdc4b833bdc79d0021383c4aa6"
+        },
+        "3": {
+          "mode": "100644",
+          "sha": "52d040b14e219302d951352ce219de1dd620323a"
+        }
+      },
+      "report": "conflicts/003.txt"
+    },
+    {
+      "path": "app/src/main/java/tv/own/owntv/mobile/ui/screens/live/LiveTuner.kt",
+      "stages": {
+        "1": {
+          "mode": "100644",
+          "sha": "4049f9aeff6f9eb42f0d8876ead20ead4f9ac33f"
+        },
+        "2": {
+          "mode": "100644",
+          "sha": "f841e8cb761d68f5405e034dc61f5ac8f0ae56c1"
+        },
+        "3": {
+          "mode": "100644",
+          "sha": "5293342053697280d5b5ff5c385d0304e95fdeba"
+        }
+      },
+      "report": "conflicts/004.txt"
+    },
+    {
+      "path": "app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsGroupRows.kt",
+      "stages": {
+        "1": {
+          "mode": "100644",
+          "sha": "808a461df7c4f04c84f1b663f3010ca40da4b15a"
+        },
+        "2": {
+          "mode": "100644",
+          "sha": "4e3f28aa0b7e085fc8dbeea2c85652f5f6017c44"
+        },
+        "3": {
+          "mode": "100644",
+          "sha": "5bc6155d7fccda440eab11dae46c5d595a7c86e2"
+        }
+      },
+      "report": "conflicts/005.txt"
+    },
+    {
+      "path": "tools/i18n/safe_literals.txt",
+      "stages": {
+        "1": {
+          "mode": "100644",
+          "sha": "86ea766f1e34d102239dd3a5bffd3c3278212a0d"
+        },
+        "2": {
+          "mode": "100644",
+          "sha": "2a5f7f7a1da4c39e400595a4b72d1e0bddc3f922"
+        },
+        "3": {
+          "mode": "100644",
+          "sha": "c83feef132aa72a2914b69047e8c0febb19ccf50"
+        }
+      },
+      "report": "conflicts/006.txt"
+    }
+  ]
+}
