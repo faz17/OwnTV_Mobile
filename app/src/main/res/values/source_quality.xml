@@ -1,0 +1,4 @@
+<resources>
+    <string name="dispatcharr_source_fps">%1$s FPS</string>
+    <string name="dispatcharr_source_kbps">%1$d kbps</string>
+</resources>
