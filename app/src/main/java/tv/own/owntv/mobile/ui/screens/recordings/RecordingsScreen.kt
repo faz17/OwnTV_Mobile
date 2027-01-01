@@ -156,9 +156,9 @@ fun RecordingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 if (recording.status == RecordingStatus.COMPLETED && recording.filePath !in missing) vm.play(recording)
-                                else menuFor = recording
+                                else menuFor = recording.id
                             },
-                            onLongClick = { menuFor = recording },
+                            onLongClick = { menuFor = recording.id },
                         )
                     }
                 }
