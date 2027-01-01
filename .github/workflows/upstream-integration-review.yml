@@ -16,6 +16,7 @@ jobs:
       - name: Apply reviewed resolutions
         run: |
           set -euo pipefail
+          exec > >(tee "$RUNNER_TEMP/merge-diagnostics.log") 2>&1
           git config user.name "OwnTV integration"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin integration/mobile-jan01-resolutions
@@ -56,6 +57,7 @@ jobs:
       - name: Validate merged application
         run: |
           set -o pipefail
+          exec > >(tee "$RUNNER_TEMP/validation-diagnostics.log") 2>&1
           python3 tools/i18n/check_hardcoded_strings.py prune-safe
           python3 tools/i18n/check_hardcoded_strings.py verify --bootstrap
           chmod +x gradlew
@@ -66,3 +68,20 @@ jobs:
         with:
           name: integration-diagnostics
           path: ${{ runner.temp }}/app-build.log
+      - name: Save diagnostic text on failure
+        if: failure()
+        run: |
+          git fetch origin main
+          git reset --hard
+          git checkout --detach origin/main
+          git config user.name "OwnTV integration"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p .integration-diagnostics
+          for f in "$RUNNER_TEMP"/merge-diagnostics.log "$RUNNER_TEMP"/validation-diagnostics.log "$RUNNER_TEMP"/app-build.log; do
+            if test -f "$f"; then tail -n 500 "$f" > ".integration-diagnostics/$(basename "$f")"; fi
+          done
+          git add .integration-diagnostics
+          if ! git diff --cached --quiet; then
+            git commit -m "Save integration diagnostics"
+            git push origin HEAD:refs/heads/integration/diagnostics-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}
+          fi
