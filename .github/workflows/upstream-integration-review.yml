@@ -16,7 +16,7 @@ jobs:
       - name: Checkout corrected integration candidate
         run: |
           git fetch origin integration/mobile-jan01-candidate-53201547856
-          git checkout --detach 451f84befa3c9da5213f5ae9e6f8e35102afd74e
+          git checkout --detach 88cea778d77413f573b562897f5042ae3b872799
           git config user.name "OwnTV integration"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - uses: actions/checkout@v4
