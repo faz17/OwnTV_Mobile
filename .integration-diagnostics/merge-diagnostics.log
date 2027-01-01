@@ -1,0 +1,47 @@
+From https://github.com/faz17/OwnTV_Mobile
+ * branch            integration/mobile-jan01-resolutions -> FETCH_HEAD
+From https://github.com/ahXN00/OwnTV_Mobile
+ * tag               v1.2.0     -> FETCH_HEAD
+HEAD is now at dd9e903 Publish stable 2.0.6 and resume previews on subsequent pushes
+Auto-merging .github/workflows/android.yml
+Auto-merging app/build.gradle.kts
+Auto-merging app/src/main/AndroidManifest.xml
+Auto-merging app/src/main/java/tv/own/owntv/mobile/OwnTVMobileApp.kt
+CONFLICT (content): Merge conflict in app/src/main/java/tv/own/owntv/mobile/OwnTVMobileApp.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/nav/MobileNavHost.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/player/PlayerControls.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/player/PlayerScreen.kt
+CONFLICT (content): Merge conflict in app/src/main/java/tv/own/owntv/mobile/ui/player/PlayerScreen.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/guide/GuideScreen.kt
+CONFLICT (content): Merge conflict in app/src/main/java/tv/own/owntv/mobile/ui/screens/guide/GuideScreen.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/guide/GuideViewModel.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/library/VodTuner.kt
+CONFLICT (content): Merge conflict in app/src/main/java/tv/own/owntv/mobile/ui/screens/library/VodTuner.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/live/ChannelActions.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/live/LiveScreen.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/live/LiveTuner.kt
+CONFLICT (content): Merge conflict in app/src/main/java/tv/own/owntv/mobile/ui/screens/live/LiveTuner.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/recordings/RecordingsScreen.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/BackupViewModel.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsBackupPage.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsDestination.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsGroupRows.kt
+CONFLICT (content): Merge conflict in app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsGroupRows.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsLeaf.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsPlayerRows.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/screens/settings/SettingsViewModel.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/shell/MobileShell.kt
+Auto-merging app/src/main/java/tv/own/owntv/mobile/ui/stage/StageRows.kt
+Auto-merging gradle/libs.versions.toml
+Auto-merging tools/i18n/safe_literals.txt
+CONFLICT (content): Merge conflict in tools/i18n/safe_literals.txt
+Automatic merge failed; fix conflicts and then commit the result.
+From https://github.com/faz17/OwnTV_Mobile
+ * branch            integration/mobile-jan01-resolutions -> FETCH_HEAD
+[detached HEAD f655d3e] Integrate official v1.2.0 preserving customized baseline
+remote: 
+remote: Create a pull request for 'integration/mobile-jan01-candidate-53201547856' on GitHub by visiting:        
+remote:      https://github.com/faz17/OwnTV_Mobile/pull/new/integration/mobile-jan01-candidate-53201547856        
+remote: 
+To https://github.com/faz17/OwnTV_Mobile
+ * [new branch]      HEAD -> integration/mobile-jan01-candidate-53201547856

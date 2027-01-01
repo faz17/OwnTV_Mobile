@@ -1,0 +1,198 @@
+Fetching distribution.
+Downloading https://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+............10%.............20%.............30%.............40%.............50%.............60%.............70%.............80%............90%.............100%
+
+Welcome to Gradle 9.9.4!
+
+Here are the highlights of this release:
+ - Performance improvements for Kotlin DSL compilation
+ - Test filtering for non-method JUnit Platform tests
+ - Wrapper settings preserved on upgrade
+ - Predefined groups in the Problems API
+
+For more details see https://docs.gradle.org/9.9.4/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+Calculating task graph as no cached configuration is available for tasks: :app:assembleDebug :app:testDebugUnitTest
+> Task :validated-core:player-core:preBuild UP-TO-DATE
+> Task :validated-core:player-core:generateDebugAssets UP-TO-DATE
+> Task :validated-core:player-core:preDebugBuild UP-TO-DATE
+> Task :validated-core:player-core:processDebugNavigationResources
+> Task :validated-core:player-core:generateDebugResources
+> Task :validated-core:player-core:mergeDebugAssets
+> Task :validated-core:core:generateDebugAssets UP-TO-DATE
+> Task :validated-core:player-core:javaPreCompileDebug
+> Task :validated-core:player-core:packageDebugResources
+> Task :validated-core:player-core:writeDebugAarMetadata
+> Task :validated-core:player-core:processDebugManifest
+> Task :validated-core:player-core:mapDebugSourceSetPaths
+> Task :validated-core:player-core:extractDeepLinksDebug
+> Task :app:verifyI18nLiterals
+> Task :app:preBuild
+> Task :app:preStandardDebugBuild
+> Task :app:mergeStandardDebugNativeDebugMetadata NO-SOURCE
+> Task :app:generateStandardDebugBuildConfig
+> Task :validated-core:core:verifyI18nLiterals
+> Task :validated-core:core:preBuild
+> Task :validated-core:core:preDebugBuild
+> Task :validated-core:core:processDebugNavigationResources
+> Task :validated-core:core:generateDebugResources
+> Task :validated-core:core:packageDebugResources
+> Task :app:generateStandardDebugResources
+> Task :validated-core:player-core:mergeDebugJniLibFolders
+> Task :validated-core:core:generateDebugBuildConfig
+> Task :validated-core:player-core:compileDebugLibraryResources
+> Task :app:packageStandardDebugResources
+> Task :validated-core:core:mergeDebugAssets
+> Task :validated-core:player-core:parseDebugLocalResources
+> Task :validated-core:core:writeDebugAarMetadata
+> Task :validated-core:core:extractDeepLinksDebug FROM-CACHE
+> Task :validated-core:player-core:generateDebugRFile
+> Task :validated-core:core:javaPreCompileDebug
+> Task :validated-core:core:mapDebugSourceSetPaths
+> Task :validated-core:player-core:mergeDebugNativeLibs NO-SOURCE
+> Task :validated-core:core:processDebugManifest
+> Task :validated-core:player-core:copyDebugJniLibsProjectOnly
+> Task :validated-core:core:mergeDebugJniLibFolders
+> Task :validated-core:core:mergeDebugNativeLibs NO-SOURCE
+> Task :validated-core:core:copyDebugJniLibsProjectOnly
+> Task :validated-core:core:parseDebugLocalResources
+> Task :app:javaPreCompileStandardDebug
+> Task :app:generateStandardDebugAssets UP-TO-DATE
+> Task :validated-core:core:compileDebugLibraryResources
+> Task :validated-core:core:generateDebugRFile
+> Task :app:processStandardDebugNavigationResources
+> Task :app:mergeStandardDebugAssets
+> Task :app:compressStandardDebugAssets
+> Task :app:parseStandardDebugLocalResources
+> Task :app:generateStandardDebugGlobalSynthetics
+> Task :app:desugarStandardDebugFileDependencies
+> Task :app:checkStandardDebugAarMetadata
+> Task :app:mapStandardDebugSourceSetPaths
+> Task :app:checkStandardDebugDuplicateClasses
+> Task :app:generateStandardDebugRFile
+> Task :app:compileStandardDebugNavigationResources
+> Task :app:createStandardDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksStandardDebug
+> Task :app:processStandardDebugMainManifest
+> Task :app:processStandardDebugManifest
+> Task :validated-core:core:kspDebugKotlin
+> Task :app:mergeExtDexStandardDebug
+> Task :app:mergeStandardDebugResources
+> Task :app:processStandardDebugManifestForPackage
+> Task :app:mergeStandardDebugJniLibFolders
+> Task :app:mergeStandardDebugNativeLibs
+> Task :app:stripStandardDebugDebugSymbols
+> Task :app:validateSigningStandardDebug
+> Task :app:writeStandardDebugAppMetadata
+> Task :app:writeStandardDebugSigningConfigVersions
+> Task :app:preX86_64DebugBuild
+> Task :app:mergeX86_64DebugNativeDebugMetadata NO-SOURCE
+> Task :app:generateX86_64DebugBuildConfig
+> Task :app:generateX86_64DebugResources FROM-CACHE
+> Task :app:packageX86_64DebugResources
+> Task :app:processX86_64DebugNavigationResources FROM-CACHE
+> Task :app:parseX86_64DebugLocalResources FROM-CACHE
+> Task :app:generateX86_64DebugRFile FROM-CACHE
+> Task :app:javaPreCompileX86_64Debug FROM-CACHE
+> Task :app:generateX86_64DebugAssets UP-TO-DATE
+> Task :app:mergeX86_64DebugAssets
+> Task :app:compressX86_64DebugAssets FROM-CACHE
+> Task :app:generateX86_64DebugGlobalSynthetics FROM-CACHE
+> Task :app:checkX86_64DebugDuplicateClasses
+> Task :app:desugarX86_64DebugFileDependencies FROM-CACHE
+> Task :app:processStandardDebugResources
+> Task :app:checkX86_64DebugAarMetadata
+> Task :app:mapX86_64DebugSourceSetPaths
+> Task :app:compileX86_64DebugNavigationResources FROM-CACHE
+> Task :app:mergeExtDexX86_64Debug
+> Task :app:createX86_64DebugCompatibleScreenManifests
+> Task :app:extractDeepLinksX86_64Debug FROM-CACHE
+> Task :app:processX86_64DebugMainManifest FROM-CACHE
+> Task :app:processX86_64DebugManifest
+> Task :app:processX86_64DebugManifestForPackage
+> Task :app:mergeX86_64DebugJniLibFolders
+> Task :app:mergeX86_64DebugNativeLibs
+> Task :app:validateSigningX86_64Debug
+> Task :app:writeX86_64DebugAppMetadata
+> Task :app:writeX86_64DebugSigningConfigVersions
+> Task :app:preStandardDebugUnitTestBuild
+> Task :app:javaPreCompileStandardDebugUnitTest FROM-CACHE
+> Task :app:stripX86_64DebugDebugSymbols
+> Task :app:mergeX86_64DebugResources
+> Task :app:processX86_64DebugResources
+> Task :validated-core:core:compileDebugKotlin
+w: file:///home/runner/work/OwnTV_Mobile/OwnTV_Mobile/validated-core/core/src/main/java/tv/own/owntv/core/dispatcharr/DispatcharrApi.kt:274:13 Expression is unused.
+w: file:///home/runner/work/OwnTV_Mobile/OwnTV_Mobile/validated-core/core/src/main/java/tv/own/owntv/core/dispatcharr/DispatcharrApi.kt:459:9 Expression is unused.
+w: file:///home/runner/work/OwnTV_Mobile/OwnTV_Mobile/validated-core/core/src/main/java/tv/own/owntv/core/dispatcharr/DispatcharrApi.kt:470:9 Expression is unused.
+w: file:///home/runner/work/OwnTV_Mobile/OwnTV_Mobile/validated-core/core/src/main/java/tv/own/owntv/core/dispatcharr/DispatcharrApi.kt:505:45 Unnecessary safe call on a receiver of non-null type 'ResponseBody'.
+w: file:///home/runner/work/OwnTV_Mobile/OwnTV_Mobile/validated-core/core/src/main/java/tv/own/owntv/core/sync/work/LocalAutoSyncStarter.kt:98:21 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/OwnTV_Mobile/OwnTV_Mobile/validated-core/core/src/main/java/tv/own/owntv/core/trending/TrendingRepository.kt:158:10 Unnecessary safe call on a receiver of non-null type 'Pair<TrendingFeedPage?, TrendingFeedPage?>'.
+
+> Task :validated-core:core:compressDebugJavaRes
+> Task :validated-core:core:compileDebugJavaWithJavac
+> Task :validated-core:core:bundleLibCompileToJarDebug
+> Task :validated-core:core:bundleLibRuntimeToJarDebug
+> Task :validated-core:core:bundleLibRuntimeToDirDebug
+> Task :validated-core:player-core:compileDebugKotlin
+> Task :validated-core:player-core:compressDebugJavaRes
+> Task :validated-core:player-core:compileDebugJavaWithJavac
+> Task :validated-core:player-core:bundleLibRuntimeToJarDebug
+> Task :validated-core:player-core:bundleLibCompileToJarDebug
+> Task :validated-core:player-core:bundleLibRuntimeToDirDebug
+> Task :app:mergeLibDexStandardDebug
+> Task :app:mergeLibDexX86_64Debug
+
+> Task :app:compileX86_64DebugKotlin
+e: file:///home/runner/work/OwnTV_Mobile/OwnTV_Mobile/app/src/main/java/tv/own/owntv/mobile/ui/screens/recordings/RecordingsScreen.kt:159:48 Assignment type mismatch: actual type is 'RecordingEntity', but 'Long?' was expected.
+e: file:///home/runner/work/OwnTV_Mobile/OwnTV_Mobile/app/src/main/java/tv/own/owntv/mobile/ui/screens/recordings/RecordingsScreen.kt:161:55 Assignment type mismatch: actual type is 'RecordingEntity', but 'Long?' was expected.
+
+> Task :app:compileX86_64DebugKotlin FAILED
+
+> Task :app:compileStandardDebugKotlin FAILED
+e: file:///home/runner/work/OwnTV_Mobile/OwnTV_Mobile/app/src/main/java/tv/own/owntv/mobile/ui/screens/recordings/RecordingsScreen.kt:159:48 Assignment type mismatch: actual type is 'RecordingEntity', but 'Long?' was expected.
+e: file:///home/runner/work/OwnTV_Mobile/OwnTV_Mobile/app/src/main/java/tv/own/owntv/mobile/ui/screens/recordings/RecordingsScreen.kt:161:55 Assignment type mismatch: actual type is 'RecordingEntity', but 'Long?' was expected.
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798838538595.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/OwnTV_Mobile/OwnTV_Mobile/build/reports/problems/problems-report.html
+
+FAILURE: Build completed with 2 failures.
+
+1: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':app:compileX86_64DebugKotlin' (registered by plugin 'com.android.internal.application').
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.btapi.BuildToolsApiCompilationWork
+   > Kotlin compiler: ASSIGNMENT_TYPE_MISMATCH
+       Kotlin compiler error
+         Assignment type mismatch: actual type is 'RecordingEntity', but 'Long?' was expected.
+         Location: /home/runner/work/OwnTV_Mobile/OwnTV_Mobile/app/src/main/java/tv/own/owntv/mobile/ui/screens/recordings/RecordingsScreen.kt:159
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+2: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':app:compileStandardDebugKotlin' (registered by plugin 'com.android.internal.application').
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.btapi.BuildToolsApiCompilationWork
+   > Kotlin compiler: ASSIGNMENT_TYPE_MISMATCH
+       Kotlin compiler error
+         Assignment type mismatch: actual type is 'RecordingEntity', but 'Long?' was expected.
+         Location: /home/runner/work/OwnTV_Mobile/OwnTV_Mobile/app/src/main/java/tv/own/owntv/mobile/ui/screens/recordings/RecordingsScreen.kt:159
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+BUILD FAILED in 4m 6s
+107 actionable tasks: 94 executed, 13 from cache
+Configuration cache entry stored.
