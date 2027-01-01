@@ -53,6 +53,7 @@ import tv.own.owntv.core.storage.MediaFolders
 import tv.own.owntv.core.storage.MediaTarget
 import tv.own.owntv.core.storage.PickedFolder
 import tv.own.owntv.core.storage.StorageAccess
+import tv.own.owntv.mobile.ui.components.SheetScroll
 import tv.own.owntv.mobile.R
 import tv.own.owntv.mobile.ui.components.ExportDocument
 import tv.own.owntv.mobile.ui.components.MobileBottomSheet
@@ -138,16 +139,17 @@ fun DownloadsScreen(
     val destination = org.koin.compose.koinInject<tv.own.owntv.core.download.DownloadDestination>()
     val remoteLabel by destination.locationLabel.collectAsStateWithLifecycle(initialValue = null)
     val storage = localStorage.takeIf { remoteLabel == null }
-    var savingCopyOf by remember { mutableStateOf<DownloadEntity?>(null) }
+    // Saved: Android may end the app while the system's save dialog is in front.
+    var savingCopyOf by rememberSaveable { mutableStateOf<Long?>(null) }
     // Delete takes the file off the device for good, so it asks first.
     var confirmDelete by remember { mutableStateOf<DownloadEntity?>(null) }
 
     val saveCopy = rememberLauncherForActivityResult(
         ExportDocument("video/*"),
     ) { uri ->
-        val download = savingCopyOf
+        val id = savingCopyOf
         savingCopyOf = null
-        if (uri != null && download != null) vm.export(download, uri)
+        if (uri != null && id != null) vm.export(id, uri)
     }
 
     LaunchedEffect(playing) {
@@ -271,7 +273,7 @@ fun DownloadsScreen(
             gone = download.filePath in missing,
             vm = vm,
             onSaveCopy = {
-                savingCopyOf = download
+                savingCopyOf = download.id
                 saveCopy.launch(download.filePath?.substringAfterLast('/') ?: download.title)
             },
             onDelete = { confirmDelete = download },
@@ -614,79 +616,81 @@ private fun DownloadOptionsSheet(
     val title = stringResource(R.string.content_downloads_options)
     MobileBottomSheet(onDismissRequest = onDismiss, title = title) {
         StageSheetHeader(title = title)
-        // Said before the list: the folder being unreachable is the reason the user is most likely here.
-        if (folderLost) {
-            Text(
-                stringResource(R.string.content_storage_folder_lost),
-                style = stageText(12f, 500), color = palette.danger,
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
-            )
-        }
-        // A folder that was refused, or a drive where only the app's own folder can be used.
-        pickedFolder?.message?.let { message ->
-            Text(
-                stringResource(message),
-                style = stageText(12f, 500), color = if (pickedFolder == PickedFolder.REFUSED) palette.danger else palette.warn,
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
-            )
-        }
-        volumes.forEach { volume ->
-            val path = volume.file.absolutePath
-            // An unset folder means the default, which is the first volume in the list.
-            val chosen = remoteLabel == null && (if (current.isBlank()) volume == volumes.firstOrNull() else current == path)
+        SheetScroll(gap = 0.dp) {
+            // Said before the list: the folder being unreachable is the reason the user is most likely here.
+            if (folderLost) {
+                Text(
+                    stringResource(R.string.content_storage_folder_lost),
+                    style = stageText(12f, 500), color = palette.danger,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+                )
+            }
+            // A folder that was refused, or a drive where only the app's own folder can be used.
+            pickedFolder?.message?.let { message ->
+                Text(
+                    stringResource(message),
+                    style = stageText(12f, 500), color = if (pickedFolder == PickedFolder.REFUSED) palette.danger else palette.warn,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+                )
+            }
+            volumes.forEach { volume ->
+                val path = volume.file.absolutePath
+                // An unset folder means the default, which is the first volume in the list.
+                val chosen = remoteLabel == null && (if (current.isBlank()) volume == volumes.firstOrNull() else current == path)
+                StageSettingRow(
+                    title = stringResource(
+                        if (volume.kind == StorageAccess.RootKind.REMOVABLE) R.string.content_storage_removable else R.string.content_storage_internal,
+                    ),
+                    subtitle = path,
+                    icon = if (volume.kind == StorageAccess.RootKind.REMOVABLE) MobileIcons.SdStorage else MobileIcons.Folder,
+                    onClick = { onPick(path) },
+                    current = chosen,
+                    role = Role.RadioButton,
+                ) { if (chosen) StageIcon(MobileIcons.Check, 18.dp, stageAccent.accent) }
+            }
+            // Anywhere else on the device: once picked, that folder is a row of its own, ticked like the volumes.
+            if (chosenFolder != null) {
+                StageSettingRow(
+                    title = stringResource(R.string.content_storage_chosen_folder),
+                    subtitle = chosenFolder,
+                    icon = MobileIcons.Folder,
+                    onClick = onChooseFolder,
+                    current = !folderLost,
+                ) { if (!folderLost) StageIcon(MobileIcons.Check, 18.dp, stageAccent.accent) }
+            }
+            StageMenuItem(stringResource(R.string.content_storage_choose_folder), onChooseFolder, icon = MobileIcons.Add)
+            StageMenuItem(stringResource(R.string.settings_download_folder), onLocation, icon = MobileIcons.Folder,
+                value = remoteLabel?.ifBlank { stringResource(R.string.files_folder_unavailable) }
+                    ?: stringResource(R.string.download_to_device))
+            StageMenuItem(stringResource(R.string.download_servers), onServer, icon = MobileIcons.Storage)
             StageSettingRow(
-                title = stringResource(
-                    if (volume.kind == StorageAccess.RootKind.REMOVABLE) R.string.content_storage_removable else R.string.content_storage_internal,
-                ),
-                subtitle = path,
-                icon = if (volume.kind == StorageAccess.RootKind.REMOVABLE) MobileIcons.SdStorage else MobileIcons.Folder,
-                onClick = { onPick(path) },
-                current = chosen,
-                role = Role.RadioButton,
-            ) { if (chosen) StageIcon(MobileIcons.Check, 18.dp, stageAccent.accent) }
-        }
-        // Anywhere else on the device: once picked, that folder is a row of its own, ticked like the volumes.
-        if (chosenFolder != null) {
+                title = stringResource(R.string.settings_downloads_wifi_only),
+                subtitle = stringResource(R.string.settings_downloads_wifi_only_description),
+                icon = MobileIcons.Wifi,
+                onClick = { onWifiOnly(!wifiOnly) },
+                role = Role.Switch,
+            ) { StageSwitch(wifiOnly) }
+            // A tap steps through the three answers.
             StageSettingRow(
-                title = stringResource(R.string.content_storage_chosen_folder),
-                subtitle = chosenFolder,
-                icon = MobileIcons.Folder,
-                onClick = onChooseFolder,
-                current = !folderLost,
-            ) { if (!folderLost) StageIcon(MobileIcons.Check, 18.dp, stageAccent.accent) }
-        }
-        StageMenuItem(stringResource(R.string.content_storage_choose_folder), onChooseFolder, icon = MobileIcons.Add)
-        StageMenuItem(stringResource(R.string.settings_download_folder), onLocation, icon = MobileIcons.Folder,
-            value = remoteLabel?.ifBlank { stringResource(R.string.files_folder_unavailable) }
-                ?: stringResource(R.string.download_to_device))
-        StageMenuItem(stringResource(R.string.download_servers), onServer, icon = MobileIcons.Storage)
-        StageSettingRow(
-            title = stringResource(R.string.settings_downloads_wifi_only),
-            subtitle = stringResource(R.string.settings_downloads_wifi_only_description),
-            icon = MobileIcons.Wifi,
-            onClick = { onWifiOnly(!wifiOnly) },
-            role = Role.Switch,
-        ) { StageSwitch(wifiOnly) }
-        // A tap steps through the three answers.
-        StageSettingRow(
-            title = stringResource(R.string.content_download_watch_setting),
-            subtitle = stringResource(R.string.content_download_watch_setting_description),
-            icon = MobileIcons.PlayArrow,
-            onClick = {
-                val all = SettingsRepository.DownloadWatchChoice.entries
-                onWatchChoice(all[(watchChoice.ordinal + 1) % all.size])
-            },
-        ) {
-            StageRowValue(
-                stringResource(
-                    when (watchChoice) {
-                        SettingsRepository.DownloadWatchChoice.ASK -> R.string.content_download_watch_ask
-                        SettingsRepository.DownloadWatchChoice.PAUSE -> R.string.content_download_watch_pause
-                        SettingsRepository.DownloadWatchChoice.KEEP -> R.string.content_download_watch_keep
-                    },
-                ),
-                chevron = StageChevron.NONE,
-            )
+                title = stringResource(R.string.content_download_watch_setting),
+                subtitle = stringResource(R.string.content_download_watch_setting_description),
+                icon = MobileIcons.PlayArrow,
+                onClick = {
+                    val all = SettingsRepository.DownloadWatchChoice.entries
+                    onWatchChoice(all[(watchChoice.ordinal + 1) % all.size])
+                },
+            ) {
+                StageRowValue(
+                    stringResource(
+                        when (watchChoice) {
+                            SettingsRepository.DownloadWatchChoice.ASK -> R.string.content_download_watch_ask
+                            SettingsRepository.DownloadWatchChoice.PAUSE -> R.string.content_download_watch_pause
+                            SettingsRepository.DownloadWatchChoice.KEEP -> R.string.content_download_watch_keep
+                        },
+                    ),
+                    chevron = StageChevron.NONE,
+                )
+            }
         }
     }
 }

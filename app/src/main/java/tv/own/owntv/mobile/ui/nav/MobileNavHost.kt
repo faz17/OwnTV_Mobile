@@ -1,11 +1,8 @@
 package tv.own.owntv.mobile.ui.nav
 
 import android.net.Uri
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -22,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import tv.own.owntv.core.settings.SettingsRepository
 import tv.own.owntv.mobile.ui.screens.live.LiveTuner
-import tv.own.owntv.mobile.ui.shell.ReportShownPage
 import androidx.navigation.navArgument
 import kotlinx.coroutines.flow.SharedFlow
 import tv.own.owntv.mobile.ui.screens.MoreLeaf
@@ -36,6 +32,7 @@ import tv.own.owntv.mobile.ui.screens.library.DetailScreen
 import tv.own.owntv.mobile.ui.screens.library.LibraryScreen
 import tv.own.owntv.mobile.ui.screens.library.LibraryTab
 import tv.own.owntv.mobile.ui.screens.live.LiveScreen
+import tv.own.owntv.mobile.ui.screens.recordings.DispatcharrRecordingsDestination
 import tv.own.owntv.mobile.ui.screens.search.SearchScreen
 import tv.own.owntv.mobile.ui.screens.sports.SportsMatchScreen
 import tv.own.owntv.mobile.ui.screens.sports.SportsPlayback
@@ -52,7 +49,6 @@ import tv.own.owntv.mobile.ui.setup.SetupEntry
 import tv.own.owntv.mobile.ui.setup.SetupFlow
 import tv.own.owntv.mobile.ui.shell.LocalMiniRequested
 import tv.own.owntv.mobile.ui.shell.navigateToTab
-import tv.own.owntv.mobile.ui.theme.LocalMobileMotion
 
 /**
  * Every route in the app.
@@ -64,7 +60,6 @@ import tv.own.owntv.mobile.ui.theme.LocalMobileMotion
  * destination added without a screen is then a compile error rather than a blank page at runtime.
  * Every destination has a real screen, so there is no placeholder.
  */
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun MobileNavHost(
     navController: NavHostController,
@@ -72,8 +67,6 @@ fun MobileNavHost(
     onSwitchProfile: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // One layout around the whole graph: it is what lets a poster tile on one screen and the header
-    // image on the next be understood as the same picture rather than two pictures crossfading.
     val tuner: LiveTuner = koinInject()
     tv.own.owntv.mobile.ui.screens.downloads.DownloadDestinationDialogs()
     tv.own.owntv.mobile.ui.screens.live.CatchupPlayerQuestion()
@@ -109,18 +102,15 @@ fun MobileNavHost(
             navController.navigate(sportsMatchRoute(key)) { launchSingleTop = true }
         }
     }
-    SharedTransitionLayout(modifier = modifier) {
-        CompositionLocalProvider(LocalSharedTransition provides this) {
-    // Navigation's own default is a 700 ms crossfade that ignores the reduce-motion setting. The
-    // app's effects spring is quicker, and it is genuinely nothing at all when animations are off.
-    val fade = LocalMobileMotion.current.fast<Float>()
     NavHost(
         navController = navController,
         startDestination = MobileDestination.HOME.route,
-        enterTransition = { fadeIn(fade) },
-        // The page leaving goes at once: the shell's header is already the next page's, and a page fading
-        // out under a header of another height was seen moving (More → Settings, and back).
-        exitTransition = { fadeOut(snap()) },
+        modifier = modifier,
+        enterTransition = { EnterTransition.None },
+        exitTransition = { ExitTransition.None },
+        popEnterTransition = { EnterTransition.None },
+        popExitTransition = { ExitTransition.None },
+        sizeTransform = null,
     ) {
         MobileDestination.entries.forEach { destination ->
             page(destination.route) {
@@ -162,6 +152,9 @@ fun MobileNavHost(
                         scrollToTop = scrollToTop,
                         onOpenPlayer = { navController.openPlayer(tuner) },
                         playerOpen = playerOpen,
+                    )
+                    MobileDestination.RECORDINGS -> DispatcharrRecordingsDestination(
+                        onPlayerOpened = { navController.navigate(PLAYER_ROUTE) },
                     )
                     MobileDestination.DOWNLOADS -> DownloadsScreen(
                         onPlayerOpened = { navController.openPlayer(tuner) },
@@ -377,17 +370,14 @@ fun MobileNavHost(
             )
         }
     }
-        }
-    }
 }
 
-/** Every route, reporting to the shell when its page is drawn (the header follows it). */
+/** Every route retains its navigation-owned saved state. */
 private fun NavGraphBuilder.page(
     route: String,
     arguments: List<NamedNavArgument> = emptyList(),
     content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
 ) = composable(route = route, arguments = arguments) { entry ->
-    ReportShownPage(entry)
     content(entry)
 }
 

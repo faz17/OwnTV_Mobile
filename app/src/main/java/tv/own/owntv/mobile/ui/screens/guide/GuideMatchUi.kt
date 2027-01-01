@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
@@ -28,7 +29,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tv.own.owntv.core.epg.displayLogoUrl
@@ -101,7 +101,8 @@ fun EpgReviewSheet(
             Text(title, style = stageText(18f, 800), color = palette.text, modifier = Modifier.padding(top = 3.dp))
             Text(stringResource(R.string.content_epg_review_description), style = stageText(12f, 500), color = palette.muted, modifier = Modifier.padding(top = 1.dp))
         }
-        LazyColumn(Modifier.heightIn(max = sheetListHeight())) {
+        // Weighted, so the switch and the buttons keep their room on a phone on its side.
+        LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = sheetListHeight())) {
             items(suggestions, key = { it.channel.id }) { s ->
                 StageRow(minHeight = 62.dp, role = null) {
                     Box(Modifier.size(44.dp, 32.dp).clip(RoundedCornerShape(StageRadii.Plate)), contentAlignment = Alignment.Center) {
@@ -184,7 +185,7 @@ fun GuideChannelSheet(
                     }
                 },
             )
-            StageGroupLabel(stringResource(R.string.content_menu_group_guide_data).uppercase(Locale.current.platformLocale))
+            StageGroupLabel(stringResource(R.string.content_menu_group_guide_data).uppercase(LocalConfiguration.current.locales[0]))
             StageMenuItem(stringResource(R.string.content_epg_match_button), onClick = { vm.autoMatchOne(channel); onDismiss() }, icon = MobileIcons.AutoAwesome)
             StageMenuItem(stringResource(R.string.content_epg_pick_manually), onClick = { dialog = GuideChannelDialog.MATCH_EPG }, icon = MobileIcons.Guide)
             StageMenuItem(

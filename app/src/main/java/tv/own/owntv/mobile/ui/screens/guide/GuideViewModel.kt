@@ -134,7 +134,7 @@ class GuideViewModel(
     /** The match scan itself — core's, so the phone and the television agree on every decision. */
     private val autoMatcher = EpgAutoMatcher(channelDao, guideCandidates)
 
-    private val ctx: StateFlow<ActiveProfileSources> = activeProfileSources(settings, sourceDao)
+    internal val ctx: StateFlow<ActiveProfileSources> = activeProfileSources(settings, sourceDao)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ActiveProfileSources(-1L, emptyList()))
 
     private val custom: StateFlow<SectionCustomizations> = ctx
@@ -146,10 +146,7 @@ class GuideViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, SectionCustomizations())
 
     private val epgOffset: StateFlow<Int> = settings.epgOffsetMinutes
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
-
-    private val sortMode: StateFlow<SettingsRepository.SortMode> = settings.sortLive
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsRepository.SortMode.PLAYLIST)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     private val liveCategories = ctx
         .flatMapLatest { c ->
@@ -166,7 +163,7 @@ class GuideViewModel(
 
     private val folderContextKeys: StateFlow<Map<Long, String>> = liveCategories
         .map { cats -> cats.associateBy({ it.id }, { CustomizeKeys.category(it) }) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     private val orderedContexts: StateFlow<Set<String>> = ctx
         .flatMapLatest { c ->
@@ -368,6 +365,7 @@ class GuideViewModel(
         val favorites: Set<Long> = emptySet(),
         /** Null while every channel is shown (Channels without guide on, or not read yet). */
         val haves: GuideHaves? = null,
+        val liveSort: SettingsRepository.SortMode = SettingsRepository.SortMode.PLAYLIST,
     )
 
     /** The rows of the guide: the profile's channels, in its own order, filtered by chip and search. */
@@ -379,13 +377,15 @@ class GuideViewModel(
             .combine(sortGuide) { args, sort -> args.copy(sort = sort) }
             .combine(favoriteIds) { args, favorites -> args.copy(favorites = favorites) }
             .combine(orderedContexts) { args, _ -> args }
+            .combine(folderContextKeys) { args, _ -> args }
+            .combine(settings.sortLive) { args, liveSort -> args.copy(liveSort = liveSort) }
             .combine(combine(showEmpty, _haves) { show, haves -> haves.takeUnless { show } }) { args, haves ->
                 args.copy(haves = haves)
             }
             .combine(_liveList) { args, live ->
                 if (live) args.copy(sort = SettingsRepository.GuideSort.LIVE_TV, haves = null) else args
             }
-            .flatMapLatest { (key, c, cust, hidden, q, sort, favorites, haves) ->
+            .flatMapLatest { (key, c, cust, hidden, q, sort, favorites, haves, liveSort) ->
                 if (c.profileId < 0) {
                     flowOf(PagingData.empty())
                 } else {
@@ -409,7 +409,7 @@ class GuideViewModel(
                             profileId = c.profileId,
                             sourceIds = c.liveSourceIds,
                             query = q,
-                            sort = sort.querySort(),
+                            sort = sort.querySort(liveSort),
                             channelDao = channelDao,
                             customCategoryDao = customCategoryDao,
                             contextKey = { folderContextKeys.value[it] },
@@ -425,10 +425,10 @@ class GuideViewModel(
             .cachedIn(viewModelScope)
 
     /** A–Z and Provider order the query itself; the other three keep the Live list's order. */
-    private fun SettingsRepository.GuideSort.querySort(): SettingsRepository.SortMode = when (this) {
+    private fun SettingsRepository.GuideSort.querySort(liveSort: SettingsRepository.SortMode): SettingsRepository.SortMode = when (this) {
         SettingsRepository.GuideSort.ALPHA -> SettingsRepository.SortMode.ALPHA
         SettingsRepository.GuideSort.PROVIDER -> SettingsRepository.SortMode.PLAYLIST
-        else -> sortMode.value
+        else -> liveSort
     }
 
     /**
@@ -495,8 +495,9 @@ class GuideViewModel(
     suspend fun row(channel: ChannelEntity): List<EpgProgrammeEntity> {
         cachedRow(channel.id)?.let { return it }
         val w = window.value
+        val version = revision.value
         val rows = guide.row(channel, custom.value, epgOffset.value, w.start, w.end)
-        synchronized(rowCache) { rowCache[channel.id] = rows }
+        if (version == revision.value && w == window.value) synchronized(rowCache) { rowCache[channel.id] = rows }
         return rows
     }
 
@@ -526,21 +527,27 @@ class GuideViewModel(
     /** What is on now, and next, for the rows the "On now" list can see. */
     val onNow: StateFlow<Map<Long, GuideSlot>> = _onNow
 
-    /** Fill [onNow] for the rows on screen, in one query — channels already answered are skipped. */
+    /** Refresh visible channels when their programme ends or a gap closes. */
     fun loadOnNow(visible: List<ChannelEntity>) {
-        val missing = visible.filter { it.id !in _onNow.value }
+        val now = System.currentTimeMillis()
+        val missing = visible.filter { channel ->
+            val slot = _onNow.value[channel.id]
+            slot == null || (slot.now?.stopMs ?: slot.next?.startMs ?: Long.MAX_VALUE) <= now
+        }
         if (missing.isEmpty()) return
         viewModelScope.launch {
+            val version = revision.value
             val found = guide.onNow(
                 channels = missing,
                 cust = custom.value,
                 globalShiftMinutes = epgOffset.value,
-                atMs = System.currentTimeMillis(),
+                atMs = now,
                 lookAheadMs = ON_NOW_LOOK_AHEAD_MS,
                 // The grid's rows fall back to the provider's short guide; without the same
                 // fallback here every such channel said "No guide." beside a grid full of programmes.
                 providerFallback = true,
             )
+            if (version != revision.value) return@launch
             // Channels with no guide are recorded as empty, or every scroll re-asks for them.
             // Capped like rowCache above: a revisit after eviction simply re-reads through the
             // `missing` check, so memory follows the screen, not the catalogue.
@@ -558,6 +565,59 @@ class GuideViewModel(
 
     // --- Recording, from the guide. The television's own logic, phone-shaped. ---
 
+    /** Dispatcharr's current DVR jobs, shared by guide badges and programme actions. */
+    private val _remoteRecordings = MutableStateFlow<List<tv.own.owntv.core.dispatcharr.DispatcharrApi.ServerRecording>>(emptyList())
+    val remoteRecordings: StateFlow<List<tv.own.owntv.core.dispatcharr.DispatcharrApi.ServerRecording>> =
+        _remoteRecordings.asStateFlow()
+    private val remoteChannelIds = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+    fun refreshRemoteRecordings() {
+        val api = tuner.dispatcharrDvrApi()
+        if (!tuner.isServerDvrConfigured() || api == null) {
+            _remoteRecordings.value = emptyList()
+            remoteChannelIds.value = emptyMap()
+            return
+        }
+        viewModelScope.launch {
+            runCatching { api.serverRecordings() to api.serverChannelIdsByUuid() }
+                .onSuccess { (rows, ids) ->
+                    remoteChannelIds.value = ids
+                    _remoteRecordings.value = rows
+                }
+        }
+    }
+
+    fun remoteRecordingFor(
+        channel: ChannelEntity,
+        programme: EpgProgrammeEntity,
+    ): tv.own.owntv.core.dispatcharr.DispatcharrApi.ServerRecording? {
+        if (!tuner.isServerDvrConfigured()) return null
+        val origin = tuner.dispatcharrOrigin() ?: return null
+        val numeric = tv.own.owntv.core.dispatcharr.DispatcharrXtreamChannelUrls
+            .parseForServer(channel.streamUrl, origin)?.channelId
+        val uuid = tv.own.owntv.core.dispatcharr.DispatcharrChannelUrls
+            .parseForServer(channel.streamUrl, origin)?.channelUuid
+        val remoteId = numeric ?: (uuid?.let { remoteChannelIds.value[it.lowercase(java.util.Locale.ROOT)] }
+            ?: return null)
+        val now = System.currentTimeMillis()
+        return _remoteRecordings.value.firstOrNull { row ->
+            row.channelId == remoteId &&
+                (row.isScheduled(now) || row.isActive(now)) &&
+                row.startMs <= programme.startMs + 5 * 60_000L &&
+                row.endMs >= programme.stopMs - 5 * 60_000L
+        }
+    }
+
+    fun cancelRemoteRecording(record: tv.own.owntv.core.dispatcharr.DispatcharrApi.ServerRecording) {
+        val api = tuner.dispatcharrDvrApi() ?: return
+        viewModelScope.launch {
+            runCatching {
+                if (record.isActive(System.currentTimeMillis())) api.stopServerRecording(record.id)
+                else api.cancelServerRecording(record.id)
+            }.onSuccess { refreshRemoteRecordings() }
+        }
+    }
+
     /** This profile's recordings, so a programme sheet knows whether it is already spoken for. */
     val recordingRows: StateFlow<List<tv.own.owntv.core.database.entity.RecordingEntity>> =
         settings.activeProfileId
@@ -574,12 +634,20 @@ class GuideViewModel(
     }
 
     /** Still to come, or already aired on a channel that keeps an archive. */
+    fun isServerDvrConfigured(): Boolean = tuner.isServerDvrConfigured()
+
     fun canRecord(channel: ChannelEntity, programme: EpgProgrammeEntity): Boolean =
-        programme.stopMs > System.currentTimeMillis() || canCatchup(channel, programme)
+        programme.stopMs > System.currentTimeMillis() ||
+            (!isServerDvrConfigured() && canCatchup(channel, programme))
 
     /** Schedule it, or pull it from the archive when it has already been on. */
     fun record(channel: ChannelEntity, programme: EpgProgrammeEntity) {
         viewModelScope.launch {
+            if (isServerDvrConfigured()) {
+                val window = recordings.windowFor(programme.startMs, programme.stopMs)
+                tuner.scheduleRecording(channel, window.first, window.last) { refreshRemoteRecordings() }
+                return@launch
+            }
             val pid = settings.activeProfileId.first().takeIf { it >= 0 } ?: return@launch
             val source = sourceDao.getById(channel.sourceId) ?: return@launch
             if (programme.stopMs <= System.currentTimeMillis()) {
@@ -653,9 +721,6 @@ class GuideViewModel(
             ?.title
     }
 
-    /** Watch the channel itself — the same tuner the Live screen and the mini player are showing. */
-    fun watch(channel: ChannelEntity) = tuner.switchTo(channel)
-
     /** Replay a programme from the provider's archive; [inApp] runs when it plays in this app. */
     fun watchFromStart(channel: ChannelEntity, programme: EpgProgrammeEntity, inApp: () -> Unit) =
         tuner.watchFromStart(programme, channel, inApp)
@@ -701,7 +766,7 @@ class GuideViewModel(
             val pid = settings.activeProfileId.first().takeIf { it >= 0 } ?: return@launch
             reminders.add(
                 pid, channel.id, channel.name, channel.epgChannelId, programme.title,
-                programme.startMs, programme.stopMs, reminderLead.value,
+                programme.startMs, programme.stopMs, settings.reminderLeadMinutes.first(),
             )
         }
     }
@@ -733,6 +798,9 @@ class GuideViewModel(
     init {
         viewModelScope.launch {
             ctx.collect { if (it.profileId >= 0) loadStats() }
+        }
+        viewModelScope.launch {
+            epgOffset.drop(1).collect { refreshRows() }
         }
         // The guide's own data changing under the screen — a feed added, re-synced or deleted — is
         // not something the rows can notice by themselves: each one keeps what it read. Room reports

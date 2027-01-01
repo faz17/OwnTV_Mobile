@@ -234,6 +234,8 @@ private fun CastProgress(position: Long, duration: Long, onSeekTo: (Long) -> Uni
     var dragging by remember { mutableStateOf<Float?>(null) }
     val fraction = dragging ?: (position.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     Column(Modifier.fillMaxWidth().padding(top = MobileDimens.GapMedium)) {
+        // Kept on the plain value, which follows the player and the finger; the state-based slider holds its own.
+        @Suppress("DEPRECATION")
         Slider(
             value = fraction,
             onValueChange = { dragging = it },

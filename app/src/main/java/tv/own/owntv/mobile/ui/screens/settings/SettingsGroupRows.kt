@@ -564,7 +564,7 @@ private fun contentSections(vm: SettingsViewModel): List<SettingSection> {
                 pageItem(
                     "tab_THEINTRODB", MobileIcons.Info, stringResource(R.string.settings_theintrodb),
                     stringResource(R.string.settings_theintrodb_root_description),
-                    if (introKey.isBlank()) stringResource(R.string.settings_shared) else stringResource(R.string.settings_tier_key),
+                    if (introKey.isBlank()) stringResource(R.string.settings_shared) else stringResource(R.string.settings_theintrodb_api_key),
                     SettingsLeaf.THEINTRODB.route,
                 ),
                 switchItem("online_lyrics", MobileIcons.MusicNote, stringResource(R.string.audio_online_lyrics), null, onlineLyrics) {
@@ -603,9 +603,12 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
     val tag = localeStore.currentTag.pref("")
     val appIcon = s.appIcon.pref(tv.own.owntv.core.brand.AppIcon.DEFAULT)
     val brandAccent = s.brandAccentTriangle.pref(true)
+    val reuseLastProfile = s.tvReuseLastProfile.pref(false)
     val mode = vm.startupMode.pref(StartupMode.HOME)
     val channel = vm.startupChannel.pref(null)
     val updateOnStart = s.updateCheckOnStart.pref(true)
+    // Preview updates require explicit consent on this installation.
+    val includePrereleases = s.updateIncludePrereleases.pref(false)
     val proxy = s.proxyConfig.pref(tv.own.owntv.core.network.ProxyConfig())
     val verifyMpv = s.verifyMpvCertificates.pref(false)
     val dns = s.dnsConfig.pref(tv.own.owntv.core.network.DnsConfig())
@@ -656,6 +659,10 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
                     { picked -> if (picked == StartupMode.SPECIFIC_CHANNEL) channelSheet = true else vm.setStartupMode(picked) },
                     valueText = if (mode == StartupMode.SPECIFIC_CHANNEL && channel != null) channel.name else stringResource(mode.startupLabel()),
                 ),
+                switchItem(
+                    "reuse_last_profile", MobileIcons.Home, stringResource(R.string.settings_reuse_last_profile),
+                    stringResource(R.string.settings_reuse_last_profile_description), reuseLastProfile,
+                ) { vm.edit { setTvReuseLastProfile(it) } },
                 SettingItem(
                     "settings_lock", MobileIcons.Lock, stringResource(R.string.settings_lock), stringResource(R.string.settings_line_settings_lock),
                     SettingValue.Opens(if (settingsLock.on) on else off),
@@ -676,6 +683,10 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
                     "update_startup", MobileIcons.Refresh, stringResource(R.string.settings_update_startup),
                     stringResource(R.string.settings_line_when_app_opens), updateOnStart,
                 ) { vm.edit { setUpdateCheckOnStart(it) } },
+                switchItem(
+                    "update_prereleases", MobileIcons.Refresh, stringResource(R.string.settings_update_prereleases),
+                    stringResource(R.string.settings_update_prereleases_description), includePrereleases,
+                ) { vm.edit { setUpdateIncludePrereleases(it) } },
             ),
         ),
         SettingSection(
@@ -688,6 +699,10 @@ private fun appSections(vm: SettingsViewModel): List<SettingSection> {
                 pageItem(
                     "tab_DNS", MobileIcons.Translate, stringResource(R.string.settings_dns), stringResource(R.string.settings_line_dns),
                     if (dns.enabled && dnsHost.isNotBlank()) dnsHost else if (dns.enabled) on else off, SettingsLeaf.DNS.route,
+                ),
+                pageItem(
+                    "tab_DISPATCHARR", MobileIcons.LiveTv, stringResource(R.string.dispatcharr_mobile_title),
+                    stringResource(R.string.dispatcharr_mobile_description), null, SettingsLeaf.DISPATCHARR.route,
                 ),
                 switchItem("verify_mpv_certificates", MobileIcons.Translate, stringResource(R.string.settings_verify_mpv_certificates), stringResource(R.string.settings_verify_mpv_certificates_description), verifyMpv) {
                     vm.edit { setVerifyMpvCertificates(it) }

@@ -121,7 +121,7 @@ fun SettingsBackupPage(
         val request = vm.pendingFileExport
         vm.pendingFileExport = null
         if (uri != null && request != null) {
-            vm.export(uri, BACKUP_FILE_NAME, request.sections, request.profileIds, request.password)
+            vm.export(uri, request.sections, request.profileIds, request.password)
         }
     }
     val pickBackup = rememberBackupFilePicker { uri ->
@@ -507,6 +507,14 @@ private fun ExportSheet(
             }
             StageGroupLabel(stringResource(R.string.settings_backup_encrypt_title))
             Text(stringResource(R.string.settings_backup_encrypt_message), style = stageText(11.5f, 500, lineHeight = 1.4f), color = palette.muted, modifier = Modifier.padding(horizontal = 12.dp))
+            if (BackupManager.Section.SETTINGS in sections) {
+                Text(
+                    stringResource(R.string.dispatcharr_backup_key_hint),
+                    style = stageText(11.5f, 600, lineHeight = 1.4f),
+                    color = palette.muted,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
             StageSearchField(
                 value = password,
                 onValueChange = { password = it },
@@ -659,6 +667,7 @@ private fun OutcomeSheet(outcome: BackupViewModel.Outcome, onDismiss: () -> Unit
                     if (outcome.summary.skippedSources > 0) {
                         Text(pluralStringResource(R.plurals.settings_backup_skipped_sources, outcome.summary.skippedSources, outcome.summary.skippedSources), style = body, color = palette.muted)
                     }
+                    if (outcome.summary.skippedProfiles > 0) Text(stringResource(R.string.settings_backup_skipped_profiles), style = body, color = palette.muted)
                     if (outcome.summary.invalidLocale) Text(stringResource(R.string.settings_backup_invalid_locale), style = body, color = palette.muted)
                     Text(stringResource(R.string.settings_backup_restore_resync), style = body, color = palette.muted)
                     Text(stringResource(R.string.settings_backup_restore_password_note), style = body, color = palette.muted)

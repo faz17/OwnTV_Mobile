@@ -49,7 +49,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -61,7 +60,10 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -182,6 +184,9 @@ fun GuideScreen(
     listState.ObeyScrollToTop(route = "guide", scrollToTop = scrollToTop)
     val timeScroll = rememberScrollState()
 
+    val sources by vm.ctx.collectAsStateWithLifecycle()
+    val sourceIds = sources.liveSourceIds
+    val revision by vm.revision.collectAsStateWithLifecycle()
     var picked by remember { mutableStateOf<Pair<ChannelEntity, EpgProgrammeEntity>?>(null) }
     var sheetFor by remember { mutableStateOf<Pair<ChannelEntity, EpgProgrammeEntity>?>(null) }
     var channelMenuFor by remember { mutableStateOf<ChannelEntity?>(null) }
@@ -208,6 +213,13 @@ fun GuideScreen(
     var tunedHere by remember { mutableStateOf(false) }
     val miniRequested = LocalMiniRequested.current
     DisposableEffect(Unit) { onDispose { if (tunedHere && !playerOpen() && !miniRequested.value) tuner.stop() } }
+    // Another playlist: what was picked and is previewing here belongs to the old one.
+    LaunchedEffect(Unit) {
+        vm.ctx.filter { it.profileId >= 0 }.map { it.liveSourceIds }.distinctUntilChanged().drop(1).collect {
+            picked = null
+            if (tunedHere) { tuner.stop(); tunedHere = false }
+        }
+    }
     val streamOnScreen = LocalStreamOnScreen.current
     val previewShowing = mode == SettingsRepository.GuideView.GRID && showPreview && playing != null && playing?.id == picked?.first?.id
     DisposableEffect(previewShowing) {
@@ -238,24 +250,40 @@ fun GuideScreen(
 
     val reminderRows by vm.reminderRows.collectAsStateWithLifecycle()
     val recordingRows by vm.recordingRows.collectAsStateWithLifecycle()
-    val marks = remember(reminderRows, recordingRows) {
+    val remoteRows by vm.remoteRecordings.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.refreshRemoteRecordings() }
+    val loadedChannels = channels.itemSnapshotList.items
+    val remoteMarks by produceState<Set<Pair<Long, Long>>>(
+        emptySet(), remoteRows, loadedChannels, day,
+    ) {
+        val found = HashSet<Pair<Long, Long>>()
+        for (channel in loadedChannels) {
+            for (programme in vm.row(channel)) {
+                if (vm.remoteRecordingFor(channel, programme) != null) {
+                    found += channel.id to programme.startMs
+                }
+            }
+        }
+        value = found
+    }
+    val marks = remember(reminderRows, recordingRows, remoteMarks) {
         GuideMarks(
             reminders = reminderRows.mapTo(HashSet()) { it.channelId to it.startMs },
             recordings = recordingRows
                 .filter { it.status == RecordingStatus.RECORDING || it.status == RecordingStatus.SCHEDULED }
-                .mapTo(HashSet()) { it.channelId to it.programmeStartMs },
+                .mapTo(HashSet()) { it.channelId to it.programmeStartMs } + remoteMarks,
         )
     }
 
     // Before a pick, the top block shows what is on the first channel now.
-    val first = channels.itemSnapshotList.items.firstOrNull()
-    val fallback by produceState<Pair<ChannelEntity, EpgProgrammeEntity>?>(null, first?.id, day, nowMs / NOW_STEP_MS) {
+    val first = channels.itemSnapshotList.items.firstOrNull()?.takeIf { it.sourceId in sourceIds }
+    val fallback by produceState<Pair<ChannelEntity, EpgProgrammeEntity>?>(null, first?.id, window.start, revision, nowMs / NOW_STEP_MS) {
         val ch = first ?: return@produceState run { value = null }
         val rows = vm.row(ch)
         val p = rows.firstOrNull { it.startMs <= nowMs && nowMs < it.stopMs } ?: rows.firstOrNull { it.stopMs > nowMs }
         value = p?.let { ch to it }
     }
-    val top = picked ?: fallback
+    val top = picked ?: fallback?.takeIf { it.first.id == first?.id }
 
     // "Start on: Last channel · TV Guide": its category, its row scrolled to, and what is on it now picked
     // and previewing, as a tap on the channel does. Only the grid has the preview; other views just show it.
@@ -375,7 +403,14 @@ fun GuideScreen(
                                 sheetFor = ch to p
                             } else {
                                 picked = ch to p
-                                preview(ch)
+                                // Selecting a future EPG slot is for scheduling, not
+                                // playback. Preview only a programme currently on air.
+                                if (p.startMs <= nowMs && nowMs < p.stopMs) {
+                                    preview(ch)
+                                } else if (tunedHere) {
+                                    tuner.stop()
+                                    tunedHere = false
+                                }
                             }
                         },
                         onHold = { ch, p -> sheetFor = ch to p },
@@ -690,6 +725,8 @@ private fun GuideTopBlock(
     val reminderRows by vm.reminderRows.collectAsStateWithLifecycle()
     val recordingRows by vm.recordingRows.collectAsStateWithLifecycle()
     val reminderSet = reminderRows.any { it.channelId == channel.id && it.startMs == programme.startMs }
+    val remoteRows by vm.remoteRecordings.collectAsStateWithLifecycle()
+    val remote = remember(remoteRows, channel.id, programme.startMs) { vm.remoteRecordingFor(channel, programme) }
     val recording = remember(recordingRows, channel.id, programme.startMs) { vm.recordingFor(channel, programme) }
     val requestReminder = rememberReminderRequest()
     val shape = RoundedCornerShape(14.dp)
@@ -748,16 +785,20 @@ private fun GuideTopBlock(
                         onClick = { requestReminder(reminderSet) { vm.toggleReminder(channel, programme) } },
                     )
                 }
-                if (vm.canRecord(channel, programme) || recording != null) {
+                if (vm.canRecord(channel, programme) || recording != null || remote != null) {
                     StageButton(
+                        enabled = recording?.status != RecordingStatus.COMPLETED,
                         onClick = {
-                            when (recording?.status) {
-                                RecordingStatus.RECORDING -> vm.stopRecording(recording)
-                                RecordingStatus.SCHEDULED -> vm.cancelRecording(recording)
+                            when {
+                                remote != null -> vm.cancelRemoteRecording(remote)
+                                recording?.status == RecordingStatus.RECORDING -> vm.stopRecording(recording)
+                                recording?.status == RecordingStatus.SCHEDULED -> vm.cancelRecording(recording)
                                 else -> vm.record(channel, programme)
                             }
                         },
-                        text = stringResource(recordLabel(recording?.status, programme, nowMs)),
+                        text = stringResource(if (remote != null) {
+                            if (remote.isActive(nowMs)) R.string.recording_stop else R.string.common_cancel
+                        } else recordLabel(recording?.status, programme, nowMs)),
                         icon = MobileIcons.Record,
                         small = true,
                     )
@@ -795,6 +836,7 @@ private fun ReminderButton(set: Boolean, onClick: () -> Unit) {
 
 /** Record, or what stops or cancels the recording already there — "Record from catch-up" once it has aired. */
 private fun recordLabel(status: RecordingStatus?, programme: EpgProgrammeEntity, nowMs: Long): Int = when (status) {
+    RecordingStatus.COMPLETED -> R.string.recording_group_completed
     RecordingStatus.RECORDING -> R.string.recording_stop
     RecordingStatus.SCHEDULED -> R.string.common_cancel
     else -> if (programme.stopMs <= nowMs) R.string.recording_from_archive else R.string.recording_record
@@ -807,20 +849,12 @@ private fun recordLabel(status: RecordingStatus?, programme: EpgProgrammeEntity,
 @Composable
 private fun rememberReminderRequest(): (alreadySet: Boolean, toggle: () -> Unit) -> Unit {
     val context = LocalContext.current
-    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        pending?.invoke()
-        pending = null
-    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     return { alreadySet, toggle ->
         val needs = !alreadySet && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        if (needs) {
-            pending = toggle
-            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            toggle()
-        }
+        toggle()
+        if (needs) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 }
 
@@ -948,7 +982,7 @@ internal fun ProgrammeSheet(
     onDismiss: () -> Unit,
 ) {
     val palette = LocalStagePalette.current
-    val locale = Locale.current.platformLocale
+    val locale = LocalConfiguration.current.locales[0]
     val times = rememberGuideTimeFormat()
     val full by produceState(programme, programme.id) { value = vm.fullProgramme(programme) }
     val reminderRows by vm.reminderRows.collectAsStateWithLifecycle()
@@ -956,6 +990,8 @@ internal fun ProgrammeSheet(
     val lead by vm.reminderLead.collectAsStateWithLifecycle()
     val catchupPlayer by vm.catchupPlayer.collectAsStateWithLifecycle()
     val reminderSet = reminderRows.any { it.channelId == channel.id && it.startMs == programme.startMs }
+    val remoteRows by vm.remoteRecordings.collectAsStateWithLifecycle()
+    val remote = remember(remoteRows, channel.id, programme.startMs) { vm.remoteRecordingFor(channel, programme) }
     val recording = remember(recordingRows, channel.id, programme.startMs) { vm.recordingFor(channel, programme) }
     val seriesRule by produceState<tv.own.owntv.core.database.entity.RecordingRuleEntity?>(null, channel.id, programme.title, recordingRows) {
         value = vm.seriesRuleFor(channel, programme)
@@ -1028,14 +1064,18 @@ internal fun ProgrammeSheet(
                         ),
                     )
                 }
-                if (vm.canRecord(channel, programme) || recording != null) {
+                if (vm.canRecord(channel, programme) || recording != null || remote != null) {
                     StageGroupLabel(stringResource(R.string.content_menu_group_record).uppercase(locale))
                     StageMenuItem(
-                        stringResource(recordLabel(recording?.status, programme, nowMs)),
+                        stringResource(if (remote != null) {
+                            if (remote.isActive(nowMs)) R.string.recording_stop else R.string.common_cancel
+                        } else recordLabel(recording?.status, programme, nowMs)),
+                        enabled = remote != null || recording?.status != RecordingStatus.COMPLETED,
                         onClick = {
-                            when (recording?.status) {
-                                RecordingStatus.RECORDING -> vm.stopRecording(recording)
-                                RecordingStatus.SCHEDULED -> vm.cancelRecording(recording)
+                            when {
+                                remote != null -> vm.cancelRemoteRecording(remote)
+                                recording?.status == RecordingStatus.RECORDING -> vm.stopRecording(recording)
+                                recording?.status == RecordingStatus.SCHEDULED -> vm.cancelRecording(recording)
                                 else -> vm.record(channel, programme)
                             }
                             onDismiss()
@@ -1045,7 +1085,7 @@ internal fun ProgrammeSheet(
                         value = clash?.takeIf { recording == null && upcoming }?.let { stringResource(R.string.recording_clash_with, it) },
                     )
                     // "Every showing" only for a programme still to come — a rule is about the future.
-                    if (upcoming) {
+                    if (upcoming && !vm.isServerDvrConfigured()) {
                         StageMenuItem(
                             stringResource(if (seriesRule != null) R.string.recording_stop_series else R.string.recording_record_series),
                             onClick = { seriesRule?.let { vm.stopSeries(it) } ?: vm.recordSeries(channel, programme); onDismiss() },
@@ -1114,7 +1154,7 @@ private fun GuideOrderSheet(
     onAutoMatch: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val locale = Locale.current.platformLocale
+    val locale = LocalConfiguration.current.locales[0]
     val title = stringResource(R.string.content_epg_order_title)
     MobileBottomSheet(onDismissRequest = onDismiss, title = title) {
         StageSheetHeader(title = title, subtitle = stringResource(R.string.content_epg_order_hint))

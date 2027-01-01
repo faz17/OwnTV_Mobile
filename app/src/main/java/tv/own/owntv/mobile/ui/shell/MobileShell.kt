@@ -1,5 +1,7 @@
 package tv.own.owntv.mobile.ui.shell
 
+import tv.own.owntv.mobile.R
+
 import tv.own.owntv.mobile.ui.nav.windowHeightDp
 import tv.own.owntv.mobile.ui.screens.MoreLeaf
 import androidx.compose.ui.window.DialogProperties
@@ -66,7 +68,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.compose.ui.unit.Dp
-import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import org.koin.androidx.compose.koinViewModel
@@ -77,6 +78,7 @@ import tv.own.owntv.core.settings.SettingsRepository
 import tv.own.owntv.mobile.ui.nav.MobileDestination
 import tv.own.owntv.mobile.ui.nav.MobileDestination.Companion.standingFor
 import tv.own.owntv.mobile.ui.nav.MobileDestination.Companion.visible
+import tv.own.owntv.mobile.ui.nav.MobileDestination.Companion.ordered
 import tv.own.owntv.mobile.ui.nav.MobileNavHost
 import tv.own.owntv.mobile.playback.PipController
 import tv.own.owntv.mobile.ui.nav.PLAYER_ROUTE
@@ -123,6 +125,8 @@ fun MobileShell(
     val shellViewModel: ShellViewModel = koinViewModel()
     val sportsPlayback: SportsPlayback = koinInject()
     val sections by shellViewModel.visibleSections.collectAsStateWithLifecycle()
+    val navOrder by koinInject<SettingsRepository>().navMenuOrder.collectAsStateWithLifecycle(tv.own.owntv.core.nav.MainSection.browseOrder)
+    val navMode by koinInject<SettingsRepository>().navMenuMode.collectAsStateWithLifecycle(SettingsRepository.NavMenuMode.STATIC)
 
     val profilesViewModel: ProfilesViewModel = koinViewModel()
     val gateSession: ProfileGateSession = koinViewModel()
@@ -162,7 +166,10 @@ fun MobileShell(
         )
         return
     }
-    val gateRequired = profileGateRequired(loadedProfiles)
+    val reuseLastProfile by koinInject<SettingsRepository>().tvReuseLastProfile.collectAsStateWithLifecycle(initialValue = null)
+    val reuseEnabled = reuseLastProfile ?: return
+    val reuseEligible = reuseEnabled && loadedProfiles.any { it.id == activeId && it.pinHash == null }
+    val gateRequired = profileGateRequired(loadedProfiles) && !reuseEligible
     // With no chooser needed (one profile, no PIN) the person using the app has entered as that profile;
     // so adding a second profile keeps them in rather than throwing them to "Who's watching?".
     LaunchedEffect(gateRequired, activeId) { if (!gateRequired) gateSession.unlock(activeId) }
@@ -184,6 +191,45 @@ fun MobileShell(
     // More › Switch: the same chooser, over the app rather than instead of it, so Back leaves
     // it and the page you were on is still there. Choosing someone unlocks them in this session.
     var choosingProfile by remember { mutableStateOf(false) }
+    val profileSwitchScope = androidx.compose.runtime.rememberCoroutineScope()
+    var profileSwitchPending by remember { mutableStateOf(false) }
+    var swipePinFor by remember { mutableStateOf<tv.own.owntv.core.database.entity.ProfileEntity?>(null) }
+    suspend fun enterNextProfile(next: tv.own.owntv.core.database.entity.ProfileEntity) {
+        try {
+            profilesViewModel.switchToAwait(next)
+            gateSession.unlock(next.id)
+        } finally {
+            profileSwitchPending = false
+        }
+    }
+    val swipeToNextProfile: () -> Unit = {
+        if (!profileSwitchPending && swipePinFor == null && loadedProfiles.size > 1) {
+            val next = loadedProfiles[(loadedProfiles.indexOfFirst { it.id == activeId } + 1) % loadedProfiles.size]
+            profileSwitchPending = true
+            profileSwitchScope.launch {
+                if (profilesViewModel.changeNeedsPin(next, activeId)) {
+                    swipePinFor = next
+                    profileSwitchPending = false
+                } else {
+                    enterNextProfile(next)
+                }
+            }
+        }
+    }
+    swipePinFor?.let { next ->
+        tv.own.owntv.mobile.ui.profiles.ProtectedProfilePinSheet(
+            profileName = next.name,
+            body = stringResource(R.string.profiles_gate_subtitle),
+            verify = { profilesViewModel.verifyProtected(next, it) },
+            onUnlocked = {
+                swipePinFor = null
+                profileSwitchPending = true
+                profileSwitchScope.launch { enterNextProfile(next) }
+            },
+            onDismiss = { swipePinFor = null },
+        )
+    }
+
     if (choosingProfile) {
         Dialog(
             onDismissRequest = { choosingProfile = false },
@@ -208,8 +254,15 @@ fun MobileShell(
     val useRail = windowWidthDp >= 600
     // A phone held sideways (409 dp tall) gets the compact rail and the one-line header.
     val compactRail = windowHeightDp() < 600
+    // DYNAMIC retains the developer's original automatic ordering and visibility.
+    // Only STATIC applies the manually saved ordering.
     val destinations =
-        (if (useRail) MobileDestination.rail else MobileDestination.bottomBar).visible(sections)
+        (if (useRail) MobileDestination.rail else MobileDestination.bottomBar)
+            .visible(sections)
+            .let { items ->
+                if (navMode == SettingsRepository.NavMenuMode.STATIC) items.ordered(navOrder) else items
+            }
+            .let { if (useRail) it else it.take(5) }
     // A detail route ("live/42/false") keeps its tab selected and its tab's title: on a phone the
     // channel you opened is still Live TV, and the bottom bar must not go blank while you watch it.
     val current = destinations.firstOrNull { it.route == currentRoute }
@@ -240,6 +293,13 @@ fun MobileShell(
     // app decides for them — see [LocalMiniRequested].
     val miniRequested = remember { mutableStateOf(false) }
     val nothingPlaying = channel == null && film == null
+    val waiting by tuner.waitingForEngine.collectAsStateWithLifecycle()
+    LaunchedEffect(currentRoute, nothingPlaying, waiting) {
+        // A refusal can arrive before navigation or after the player appears.
+        if (currentRoute == PLAYER_ROUTE && navController.currentDestination?.route == PLAYER_ROUTE &&
+            playerIsEmpty(tuner.channel.value != null, vodTuner.playing.value != null, tuner.waitingForEngine.value)
+        ) navController.popBackStack()
+    }
     // The request dies with the stream, so the next one starts without a window the user never asked
     // for; without this, stopping and then previewing another channel would bring the old one back.
     LaunchedEffect(nothingPlaying) { if (nothingPlaying) miniRequested.value = false }
@@ -334,21 +394,10 @@ fun MobileShell(
     val homeChrome = remember { HomeChrome() }
     val titleChrome = remember { HomeChrome() }
     val pageCrumb = remember { mutableStateOf<PageCrumb?>(null) }
-    // The header (and Home's picture) follows the page actually drawn, not the one just tapped: a page
-    // slow to compose the first time (Settings) left the previous page on screen under its header.
-    // The drawn page and the route under it (its crumb's "‹ where from"), taken when it reports in. A page
-    // leaving the screen while it still holds the header gives it back to the current one.
-    var shown by remember { mutableStateOf<Pair<NavBackStackEntry, String?>?>(null) }
-    val reportShown: (NavBackStackEntry, Boolean) -> Unit = { entry, arrived ->
-        if (arrived) {
-            shown = entry to navController.previousBackStackEntry?.destination?.route?.takeIf { entry == navController.currentBackStackEntry }
-        } else if (shown?.first == entry) {
-            shown = null
-        }
-    }
-    val shownPage = shown
-    val headerEntry = shownPage?.first ?: backStackEntry
-    val headerRoute = headerEntry?.destination?.route
+    // The header, backdrop, rail and content use the same navigation entry.
+    // Do not let a disposed or retained destination publish a second header state.
+    val headerEntry = backStackEntry
+    val headerRoute = currentRoute
     val onHome = headerRoute == MobileDestination.HOME.route
     val onTitlePage = isTitleRoute(headerRoute)
     val navLabels by settings.phoneNavLabels.collectAsStateWithLifecycle(true)
@@ -415,7 +464,7 @@ fun MobileShell(
         (MobileDestination.rail + MobileDestination.bottomBar).any { it.route == headerRoute }
     // About names itself with the wordmark: its header is the crumb alone.
     val titleRes = if (headerRoute == MobileDestination.HOME.route || headerRoute == MoreLeaf.ABOUT.route) null else pageTitleRes(headerRoute)
-    val previousRoute = if (shownPage != null) shownPage.second else navController.previousBackStackEntry?.destination?.route
+    val previousRoute = navController.previousBackStackEntry?.destination?.route
     // Downloads says where its files are instead of where it came from: its crumb is the storage line.
     // Search's crumb is the query and its count.
     val ownCrumb = topLevel || headerRoute == MobileDestination.DOWNLOADS.route || headerRoute == SEARCH_ROUTE_PATTERN
@@ -491,7 +540,7 @@ fun MobileShell(
         ) {
         // ≥ 600 dp wide: the floating glass rail on the left, full height, with the header and the page
         // beside it — compact on a phone held sideways, with the mark, Search and the avatar on a tablet.
-        val railRoom = if (useRail && !fullscreen) (if (compactRail) 70.dp else 84.dp) else 0.dp
+        val railRoom = if (useRail && !fullscreen) (if (compactRail) 88.dp else 196.dp) else 0.dp
         if (useRail && !fullscreen) {
             StageRail(
                 destinations = destinations,
@@ -501,6 +550,7 @@ fun MobileShell(
                 onClick = { navController.onNavClick(it, current, shellViewModel, sportsPlayback) },
                 onSearch = { navController.navigate(SEARCH_ROUTE) { launchSingleTop = true } },
                 onAvatar = { navController.navigate(MobileDestination.MORE.route) { launchSingleTop = true } },
+                        onAvatarSwipe = swipeToNextProfile,
                 modifier = Modifier.align(Alignment.CenterStart),
             )
         }
@@ -534,6 +584,7 @@ fun MobileShell(
                         onPlaylist = { if (playlists.size > 1) playlistSheet = true },
                         onSearch = { navController.navigate(SEARCH_ROUTE) { launchSingleTop = true } },
                         onAvatar = { navController.navigate(MobileDestination.MORE.route) { launchSingleTop = true } },
+                        onAvatarSwipe = swipeToNextProfile,
                         extra = {
                             // Home's Resume pill, while its hero is in view (the scrolled heading has
                             // no room beside it). It gives up width first, so at UI zoom 120 % the avatar
@@ -598,7 +649,6 @@ fun MobileShell(
                         LocalHomeChrome provides homeChrome,
                         LocalTitleChrome provides titleChrome,
                         LocalPageCrumb provides pageCrumb,
-                        LocalShownEntry provides reportShown,
                     ) {
                         MobileNavHost(
                             navController = navController,
@@ -672,7 +722,7 @@ fun MobileShell(
     }
 
     // Programme reminders: when one comes up, ask to switch, or switch — over whatever is on screen,
-    // the player included. Notify only is a notification (ReminderNotifier), so nothing is drawn here.
+    // the player included. Notify only is a notification (ReminderNotifier); one that could not be posted asks here.
     val reminders: tv.own.owntv.core.reminder.ReminderManager = koinInject()
     val reminderMode by settings.reminderMode.collectAsStateWithLifecycle(SettingsRepository.ReminderMode.ASK)
     // One on a channel filed under a locked category waits: it neither asks nor switches until the PIN
@@ -706,7 +756,9 @@ fun MobileShell(
         val r = dueReminder ?: return@LaunchedEffect
         if (reminderMode == SettingsRepository.ReminderMode.SWITCH) answer(r, watch = true)
     }
-    if (dueReminder != null && reminderMode == SettingsRepository.ReminderMode.ASK) {
+    val unposted by tv.own.owntv.mobile.reminder.ReminderNotifier.unposted.collectAsStateWithLifecycle()
+    if (dueReminder != null && (reminderMode == SettingsRepository.ReminderMode.ASK ||
+            reminderMode == SettingsRepository.ReminderMode.NOTIFY && dueReminder.id in unposted)) {
         tv.own.owntv.mobile.reminder.ReminderPrompt(
             reminder = dueReminder,
             onWatch = { answer(dueReminder, watch = true) },
@@ -824,6 +876,26 @@ private fun NavHostController.onNavClick(
     sportsPlayback: SportsPlayback,
 ) {
     when {
+        // Home is the graph's root: pop to the real root instead of restoring a
+        // saved tab stack (which can resurrect the More page over Home).
+        destination == MobileDestination.HOME -> {
+            if (currentDestination?.route == MobileDestination.HOME.route) {
+                shell.requestScrollToTop(destination.route)
+            } else if (!popBackStack(MobileDestination.HOME.route, inclusive = false)) {
+                navigate(MobileDestination.HOME.route) {
+                    popUpTo(graph.startDestinationId) { inclusive = false }
+                    launchSingleTop = true
+                }
+            }
+        }
+        // More is a hub, not a content tab. Return to the existing More entry when
+        // opening Recordings or Settings from it; otherwise open it afresh.
+        // Do not restore a saved tab stack, which can reopen the child page instead.
+        destination == MobileDestination.MORE -> {
+            if (!popBackStack(MobileDestination.MORE.route, inclusive = false)) {
+                navigate(MobileDestination.MORE.route) { launchSingleTop = true }
+            }
+        }
         // A film or a channel opened under this tab: back to the tab's own list first (only the list
         // itself scrolls to the top).
         // A film lit under Library but opened from Search is not on Library's stack: go to Library then.
@@ -853,3 +925,6 @@ fun NavHostController.navigateToTab(destination: MobileDestination) {
         restoreState = true
     }
 }
+
+internal fun playerIsEmpty(hasChannel: Boolean, hasFilm: Boolean, waiting: Boolean) =
+    !hasChannel && !hasFilm && !waiting

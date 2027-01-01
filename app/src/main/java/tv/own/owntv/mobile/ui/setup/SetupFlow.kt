@@ -290,7 +290,7 @@ fun SetupFlow(
                     onPassword = { file, password ->
                         vm.restoreWithPassword(file, password, restoreSections ?: allSections, restoreDeviceSettings)
                     },
-                    onContinue = { vm.finish(onDone) },
+                    onContinue = { vm.finish { onDone(null) } },
                     onPickAgain = { vm.reset(); restoreFile = null; restoreSections = null; pickBackup() },
                     onBack = backFromRestore,
                 )
@@ -530,6 +530,7 @@ private fun RestoreBackup(
                     stringResource(R.string.setup_need_password, ListFormatter.getInstance(LocalConfiguration.current.locales[0]).format(it))
                 },
                 state.skippedSources.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.setup_skipped_sources, it, it) },
+                if (state.skippedProfiles > 0) stringResource(R.string.settings_backup_skipped_profiles) else null,
                 if (state.invalidLocale) stringResource(R.string.setup_invalid_locale) else null,
             ).joinToString("\n"),
             next = stringResource(R.string.setup_continue),

@@ -92,6 +92,7 @@ import tv.own.owntv.mobile.ui.screens.live.LiveTuner
 import tv.own.owntv.player.ErrorInfo
 import tv.own.owntv.player.PlaybackErrorLog
 import tv.own.owntv.player.PlaybackFailure
+import tv.own.owntv.player.mayConflictWithRecording
 import tv.own.owntv.player.ZoomMode
 import tv.own.owntv.player.displayText
 import tv.own.owntv.player.titleRes
@@ -139,6 +140,13 @@ fun PlayerScreen(
     cast: CastController = koinInject(),
     downloadWatchGuard: tv.own.owntv.core.download.DownloadWatchGuard = koinInject(),
 ) {
+    val dispatcharrContext = LocalContext.current
+    val dispatcharrStore = remember(dispatcharrContext) {
+        tv.own.owntv.mobile.ui.screens.settings.DispatcharrConnectionStore.get(dispatcharrContext)
+    }
+    val dispatcharrConnection by dispatcharrStore.connection.collectAsStateWithLifecycle()
+    // Share LiveTuner's API client so the source picker and player HUD use the same cached catalogue.
+    val dispatcharrApi = remember(tuner, dispatcharrConnection) { tuner.dispatcharrDvrApi() }
     val player = tuner.player
     // Back means "I am finished watching", and it ends the stream. Leaving the player *playing* is
     // what the mini-player button and the swipe down are for — both of them say so, and Back does not.
@@ -486,10 +494,38 @@ fun PlayerScreen(
     val matchSession = sportsSession?.takeIf { s -> isLive && s.options.any { it.channel.id == channel?.id } }
     var otherChannels by remember { mutableStateOf(false) }
     var showSources by remember { mutableStateOf(false) }
+    val activeSourceName by produceState<String?>(null, channel?.streamUrl, dispatcharrApi, controlsVisible, showSources) {
+        value = null
+        val playing = channel ?: return@produceState
+        val api = dispatcharrApi ?: return@produceState
+        val origin = dispatcharrConnection?.origin ?: return@produceState
+        if (!controlsVisible || showSources || !isLive) return@produceState
+        val supported =
+            tv.own.owntv.core.dispatcharr.DispatcharrChannelUrls.parseForServer(playing.streamUrl, origin) != null ||
+            tv.own.owntv.core.dispatcharr.DispatcharrXtreamChannelUrls.parseForServer(playing.streamUrl, origin) != null
+        if (!supported) return@produceState
+        while (true) {
+            val result = try {
+                api.activeSourceNameFor(playing.streamUrl)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                value
+            }
+            value = result
+            // The Core client caches the channel/source catalogue; this loop now polls only the
+            // lightweight active-stream status endpoint instead of reloading every account/page.
+            delay(1800)
+        }
+    }
     // Closing the sheet forgets which category was open, so the next press starts at the categories.
     LaunchedEffect(sheet) { if (sheet != PlayerSheet.CHANNELS) playerCategory = null }
     val recordWatchingEnabled by settings.recordWhatImWatching.collectAsStateWithLifecycle(initialValue = false)
     val playerRecording by tuner.playerRecording.collectAsStateWithLifecycle()
+    val recordingChannelIds by tuner.recordingChannelIds.collectAsStateWithLifecycle()
+    LaunchedEffect(channel?.id, dispatcharrConnection) {
+        channel?.let(tuner::refreshServerRecording)
+    }
     var brightness by remember { mutableFloatStateOf(currentBrightness(context, activity)) }
     var hud by remember { mutableStateOf<GestureFeedback?>(null) }
     // Which *showing* this is, counted up on every one. Two forward double taps at the same seek step
@@ -823,7 +859,15 @@ fun PlayerScreen(
 
         val failure = error
         if (failure != null) {
-            ErrorPanel(failure = failure, info = errorInfo, onRetry = tuner::retryPlayback)
+            val failedChannel = channel
+            val failedEngine = activeEngine
+            androidx.compose.runtime.key(failedChannel?.id, failure, failedEngine) {
+                ErrorPanel(failure, errorInfo, failedChannel?.sourceId?.takeIf { isLive }, stopAndExit) {
+                    if (tuner.activeEngine.value === failedEngine && failedEngine.error.value == failure &&
+                        tuner.channel.value?.id == failedChannel?.id
+                    ) tuner.retryPlayback()
+                }
+            }
         } else if (buffering && !noPicture) {
             // On the same material as every other message over the picture, rather than a bare ring.
             PlayerToast(Modifier.align(Alignment.Center)) {
@@ -967,12 +1011,13 @@ fun PlayerScreen(
             } else {
                 null
             },
-            recordingThis = playerRecording != null,
+            recordingThis = playerRecording != null || channel?.id?.let { it in recordingChannelIds } == true,
             matchLine = matchSession?.takeIf { sportsConfig.scoreInInfoBar }?.let { session ->
                 { tv.own.owntv.mobile.ui.screens.sports.MatchScoreLine(sportsPlayback, session.match, sportsConfig.spoilerFree) }
             },
             onOtherChannels = matchSession?.takeIf { it.options.size > 1 }?.let { { otherChannels = true } },
             onSources = channel?.takeIf { isLive }?.let { { showSources = true } },
+            activeSourceName = activeSourceName,
             onLock = {
                 locked = true
                 sheet = null
@@ -984,12 +1029,30 @@ fun PlayerScreen(
             },
         )
         channel?.takeIf { showSources }?.let { playing ->
-            SourcesSheet(
-                load = { channelVersions.of(playing) },
-                playingId = playing.id,
-                onPick = { tuner.switchTo(it) },
-                onDismiss = { showSources = false },
-            )
+            // Recomposition used to create a fresh remote identity, restarting its
+            // loading coroutine repeatedly and making the Dispatcharr menu flicker.
+            val remote = remember(dispatcharrApi, dispatcharrConnection?.origin, playing.streamUrl) {
+                val api = dispatcharrApi
+                val origin = dispatcharrConnection?.origin
+                if (api == null || origin == null) null else {
+                    val supported =
+                        tv.own.owntv.core.dispatcharr.DispatcharrChannelUrls.parseForServer(playing.streamUrl, origin) != null ||
+                        tv.own.owntv.core.dispatcharr.DispatcharrXtreamChannelUrls.parseForServer(playing.streamUrl, origin) != null
+                    if (supported) MobileDispatcharrSources(
+                        load = { api.sourcesFor(playing.streamUrl) },
+                        onPick = { streamId -> tuner.switchDispatcharrSource(playing, streamId) },
+                    ) else MobileDispatcharrSources(unavailable = true)
+                }
+            }
+            androidx.compose.runtime.key(playing.id, playing.streamUrl) {
+                SourcesSheet(
+                    load = { channelVersions.of(playing) },
+                    playingId = playing.id,
+                    onPick = { tuner.switchTo(it) },
+                    onDismiss = { showSources = false },
+                    dispatcharr = remote,
+                )
+            }
         }
         if (otherChannels) {
             val session = matchSession
@@ -1329,10 +1392,40 @@ private fun brightnessSettingMax(): Int {
 }
 
 @Composable
-private fun ErrorPanel(failure: PlaybackFailure, info: ErrorInfo?, onRetry: () -> Unit) {
+private fun ErrorPanel(
+    failure: PlaybackFailure,
+    info: ErrorInfo?,
+    sourceId: Long?,
+    onClose: () -> Unit,
+    onRetry: () -> Unit,
+) {
     val res = LocalResources.current
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         PlayerToast {
+            if (sourceId != null && failure.mayConflictWithRecording()) {
+                val manager = koinInject<tv.own.owntv.core.recording.RecordingManager>()
+                val active by koinInject<tv.own.owntv.core.recording.RecordingActivityTracker>().active.collectAsStateWithLifecycle()
+                val running by remember(manager) { manager.observeRunning() }.collectAsStateWithLifecycle(emptyList())
+                val ids = running.filter { it.sourceId == sourceId && it.id in active }.map { it.id }
+                val retryScope = rememberCoroutineScope()
+                var stopping by remember { mutableStateOf(false) }
+                if (ids.isNotEmpty() || stopping) {
+                    Text(stringResource(R.string.player_recording_conflict), color = Color.White, textAlign = TextAlign.Center)
+                    TextButton(
+                        enabled = !stopping,
+                        onClick = {
+                            stopping = true
+                            retryScope.launch {
+                                manager.stopForPlayback(ids)
+                                stopping = false
+                                onRetry()
+                            }
+                        },
+                    ) { Text(stringResource(R.string.player_keep_watching_stop_recording)) }
+                    TextButton(onClick = onClose) { Text(stringResource(R.string.settings_close)) }
+                    return@PlayerToast
+                }
+            }
             Text(
                 // Core owns the wording, so the phone and the television explain a failure alike.
                 text = failure.describeOnPhone(res),

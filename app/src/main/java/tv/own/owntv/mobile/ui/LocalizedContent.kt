@@ -30,16 +30,16 @@ import tv.own.owntv.core.i18n.SupportedLocales
  * `LocalizedContent`, the same mechanics. `stringResource` reads `LocalResources`, so all four locale
  * locals are provided; a change of script (Latin → Bengali, say) recreates the Activity once, because
  * font shaping follows the Activity's own context, which `attachBaseContext` then builds in the new
- * language.
+ * language. Wait for Multiview to close so the rebuild cannot interrupt its streams.
  */
 @Composable
-fun LocalizedContent(localeStore: LocaleStore, content: @Composable () -> Unit) {
+fun LocalizedContent(localeStore: LocaleStore, multiviewOpen: Boolean, content: @Composable () -> Unit) {
     val hostContext = LocalContext.current
     val tag by localeStore.currentTag.collectAsStateWithLifecycle()
     val deviceLocales by rememberDeviceLocales()
     val startScript = remember { scriptOf(localeStore.readBlocking()) }
-    LaunchedEffect(tag, deviceLocales) {
-        if (scriptOf(tag) != startScript) findActivity(hostContext)?.recreate()
+    LaunchedEffect(tag, deviceLocales, multiviewOpen) {
+        if (shouldRecreateForScript(startScript, scriptOf(tag), multiviewOpen)) findActivity(hostContext)?.recreate()
     }
     // Keyed on the host configuration too: the Activity handles rotation itself, and a wrapped copy
     // taken before it would keep the old width.
@@ -75,6 +75,9 @@ private fun rememberDeviceLocales(): State<LocaleList> {
         awaitDispose { app.unregisterComponentCallbacks(callbacks) }
     }
 }
+
+internal fun shouldRecreateForScript(startScript: String, currentScript: String, multiviewOpen: Boolean): Boolean =
+    !multiviewOpen && currentScript != startScript
 
 private fun deviceLocales(): LocaleList = Resources.getSystem().configuration.locales
 

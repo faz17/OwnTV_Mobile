@@ -118,7 +118,7 @@ it to unlock. Back only shows it too. The volume keys and the next-episode card 
   buttons filter all three: sports (and ★ My teams), then that sport's leagues; the choice stays when
   you switch tab. **⟳** at the end rebuilds the sports data (the status pill says **Rebuilding
   sports…**). Opening Sports from the bottom bar starts on Scores.
-- **Scores** — **Live now**, **Sport on your channels** (from your guide) and **Starting soon**.
+- **Scores** — **Live now**, **Sport on your channels** (from your guide, without talk shows) and **Starting soon**.
   Tables show each sport's own columns (OTL for hockey, PCT and GB for basketball and baseball), and
   outside football the tabs read **Standings** and **Games**. College teams are found in **My teams**,
   labelled with their league.
@@ -144,7 +144,8 @@ it to unlock. Back only shows it too. The volume keys and the next-episode card 
   Broadcasts**. In **Watch live**, if the last channel you watched for this competition is still
   available, **Watch on &lt;channel&gt;** appears before **Find channels**.
   **Find channels** lists the channels in your guide that show it, from
-  30 minutes before kick-off, then the channels that usually show the competition — named after it by
+  30 minutes before kick-off (**Settings → App → Sports → Find channels before kick-off** makes it earlier, up
+  to a day), then the channels that usually show the competition — named after it by
   any name it goes by ("Sky Sport F1", "EPL 3", "DAZN LaLiga"), never a look-alike such as Formula E.
   **Filter channels** narrows them by language, country, picture and playlist; **Show "likely"
   channels** turns those usual channels on or off; **Strict filtering** hides the rest, and **Remember
@@ -154,6 +155,9 @@ it to unlock. Back only shows it too. The volume keys and the next-episode card 
 - **Live score card** on a match keeps its score in your notifications until full time.
 - **In the player** — the score shows under the channel name while the controls are up, and
   **Other channels** switches to another channel showing the same match.
+- **Add a league** — **Settings → App → Sports → Add league**: type a name ("EPL", "Eredivisie") and choose a
+  result. When ESPN has matches or a table for it, it works like a built-in league. Leagues you added are
+  listed under **Added leagues**; the switch there removes one again.
 - **Your own order** — in Sports and leagues, **long-press** a sport or a switched-on league →
   **Move**, then the arrows and **Save**. The Sports page and the Home row follow it.
 - **Settings → App → Sports** — auto rebuild, **Calendar refresh** (how often saved months of this
@@ -281,6 +285,8 @@ locally** on the phone, **Choose another folder…**, or **Stop**, which leaves 
 lost** with **Retry**. Continuing locally or stopping leaves your saved location unchanged.
 
 A failed or missed recording offers **Retry** only while its time slot is still open.
+The exception is a recording its server could not take: it is kept on the device, and **Retry**
+sends it at any time.
 
 For an encrypted backup, set a password and select **Sources** to include Jellyfin sign-in
 and your saved SMB and WebDAV accounts, passwords and destination. **Settings** also includes
@@ -429,7 +435,7 @@ one, or returns to live when it has almost caught up.
 Off by default. While you watch a channel full screen, OwnTV saves it on this phone and plays it
 from that copy, so it still looks live — and you can **pause**, rewind and go forward on channels
 whose provider keeps no archive. Pause, the rewind button, forward (once you are behind), the bar and **Go live** work as on a catch-up channel. A dark stretch on the bar is a moment the connection
-dropped; playback jumps over it. If your internet drops, saving waits and carries on when it is back; the channel picks up by itself.
+dropped or the provider left a piece out; playback goes straight on behind it, without a frozen picture. If your internet drops, saving waits and carries on when it is back; the channel picks up by itself.
 Without it, a live channel paused for more than a minute — by you, a headphone unplug or the screen
 going off — goes back to the live edge when you press Play; a shorter pause carries on where it was.
 
@@ -888,7 +894,8 @@ film or show — switch channel rows between cards and *On now*, and choose whet
 Trending is the detailed hero or a plain poster row.
 
 **Popular**, **Top rated** and **New in cinemas and on TV** show only films and series from your
-playlists. They’re off until you switch them on in **Settings → Layout → Home screen** and update only when OwnTV
+playlists. What **Popular** shows is not repeated under
+**New in cinemas and on TV**. Switch any of them off in **Settings → Layout → Home screen**. They update only when OwnTV
 can reach TMDB directly.
 
 ---
@@ -947,7 +954,8 @@ replaced by `***`; after a restore, enter the full address again where you see i
 **Merge into it** (keep what it has, add the backup's), **Replace it** (clear its data here for the
 parts being restored, then restore) or **Keep both** (the backup's comes in as "<name> (restored)").
 Merging into or replacing a locked profile other than the one in use asks its PIN; everything else
-needs only the backup password. A locked profile stays locked after a restore.
+needs only the backup password. A locked profile stays locked after a restore. When you restore only a part, such as
+favorites, and this device has no profile of that name, OwnTV says that the profile was left out.
 
 ---
 
@@ -966,6 +974,8 @@ needs only the backup password. A locked profile stays locked after a restore.
 | Downloads won't start | Settings → App — **Download over Wi-Fi only** may be on |
 | It plays on the phone instead of the TV you cast to | The receiver cannot play that stream: raw MPEG-TS without an HLS version, a protected channel, or a file on the phone |
 | Update won't install | Android asks you to allow installs from OwnTV the first time |
+| A new version causes trouble | **Settings → App → Go back to the previous version**. Playlists, favorites, history and settings stay, also what you changed since the update. One version back, not further |
+| "OwnTV does not start" | OwnTV closed three times in a row while starting. **Go back** installs the version before, with your data; **Try again** starts this one once more |
 
 **Still stuck?** More → **Error log** exports a report. Bring it to
 [t.me/owntvplayer](https://t.me/owntvplayer).

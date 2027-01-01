@@ -630,6 +630,8 @@ private fun DirectTuneField(onTune: suspend (Int) -> DirectTune, onDismiss: () -
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             // `.srch` (36 dp): digits only, filtered rather than merely hinted — a pasted "BBC 101" would
             // otherwise sit there looking like a number that will not tune.
+            // Kept on the text value: the state-based field handles focus, the keyboard and filtering differently.
+            @Suppress("DEPRECATION")
             androidx.compose.foundation.text.BasicTextField(
                 value = text,
                 onValueChange = { new -> text = new.filter(Char::isDigit).take(6); message = null },

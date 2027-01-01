@@ -372,6 +372,8 @@ private fun PhoneWaveform(
                 }
             }
         }
+        // Kept on the plain value, which follows the player and the finger; the state-based slider holds its own.
+        @Suppress("DEPRECATION")
         Slider(
             modifier = Modifier.fillMaxWidth(),
             value = progress,

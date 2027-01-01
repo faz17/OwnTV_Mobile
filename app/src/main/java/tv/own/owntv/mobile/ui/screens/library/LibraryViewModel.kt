@@ -66,6 +66,7 @@ import tv.own.owntv.core.database.entity.PlaybackProgressEntity
 import tv.own.owntv.core.database.entity.SeriesEntity
 import tv.own.owntv.core.download.DownloadManager
 import tv.own.owntv.core.live.LiveKey
+import tv.own.owntv.core.live.isDeletedFrom
 import tv.own.owntv.core.live.parseLiveKey
 import tv.own.owntv.core.live.serialize
 import tv.own.owntv.core.metadata.MetadataMode
@@ -658,6 +659,15 @@ class LibraryViewModel(
                 if (series != null || !launch) _selectedSeries.value = series ?: LiveKey.All
             }
         }
+        // Deleting the open custom category left it selected, an empty list under a wrong heading. Judged only
+        // when the categories change, so a restore after a profile switch stands.
+        fun leaveDeleted(type: MediaType, selected: MutableStateFlow<LiveKey>) = viewModelScope.launch {
+            ctx.map { it.profileId }.filter { it >= 0L }.distinctUntilChanged()
+                .flatMapLatest { customize.visibleOnceRead(it, type) }.filterNotNull()
+                .collect { if (selected.value.isDeletedFrom(it)) selected.value = LiveKey.All }
+        }
+        leaveDeleted(MediaType.MOVIE, _selectedMovies)
+        leaveDeleted(MediaType.SERIES, _selectedSeries)
         // Another playlist can leave a tab on a folder the playlists now shown do not have: its titles stayed
         // listed under an empty label. Such a folder falls back to All, as on Live TV.
         viewModelScope.launch {

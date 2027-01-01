@@ -29,13 +29,18 @@ plugins {
     alias(libs.plugins.baselineprofile)
 }
 
+// Kotlin 2.5 reports every unused runCatching result; here dropping it is always meant.
+kotlin {
+    compilerOptions { freeCompilerArgs.add("-Xreturn-value-checker=disable") }
+}
+
 android {
     // Distinct from the TV app's tv.own.owntv, so both install side by side on one device and each
     // keeps its own data. This value can never change after the first release — the launcher label
     // and icon can.
     namespace = "tv.own.owntv.mobile"
     compileSdk {
-        version = release(37)
+        version = release(37) { minorApiLevel = 1 }
     }
 
     // Signing credentials AND local-only build switches, kept in a standalone properties file OUTSIDE
@@ -50,10 +55,11 @@ android {
         applicationId = "tv.own.owntv.mobile"
         minSdk = 26
         targetSdk = 36
-        // CI injects these from the git tag, exactly as in the TV app. The fallbacks are only used
-        // by local/debug builds and are pinned HIGH so a dev APK is always "newer" than a published
-        // release and installs straight over it.
-        versionCode = (System.getenv("VERSION_CODE") ?: "99999").toInt()
+        // CI injects both from the git tag (see .github/workflows/android.yml): 5.3.0 is 503000, and the
+        // last digit is for the go-back build of the release before (503005). The fallbacks are only for
+        // local builds and are pinned HIGH, so one installs straight over any published release and the
+        // in-app updater never offers it an update.
+        versionCode = (System.getenv("VERSION_CODE") ?: "9999999").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "99.99.99"
 
         // The three switches core reads through CoreBuildInfo. Same resolution order as the TV app:
@@ -129,6 +135,11 @@ android {
 
     buildTypes {
         debug {
+            // The Dispatcharr CI test APK can use the persistent release certificate.
+            // Opt-in only: other debug builds retain the normal Android debug key.
+            if (System.getenv("OWNTV_SIGN_DEBUG_WITH_RELEASE_KEY") == "true" && releaseKeystore != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             // Pseudolocales (en-XA / ar-XB) are the layout-stress instrument: they lengthen every
             // string and mirror the layout, so an overflowing screen shows up before a translator
             // ever sees it. localeFilters below would otherwise strip them, so the debug-only
@@ -352,6 +363,7 @@ dependencies {
     implementation(libs.androidx.media3.ui)
 
     implementation(libs.coil.compose)
+    implementation(libs.okhttp)
     implementation(libs.coil.network.okhttp)
 
     // Casting. The sender half only: the Chromecast decodes the stream itself, so nothing of the

@@ -45,11 +45,13 @@ enum class SettingsLeaf(
 
     LANGUAGE(SettingsGroup.APP, "language", R.string.settings_language),
     PROXY(SettingsGroup.APP, "proxy", R.string.common_proxy),
+    DISPATCHARR(SettingsGroup.APP, "dispatcharr", R.string.dispatcharr_mobile_title),
     DNS(SettingsGroup.APP, "dns", R.string.settings_dns),
 
     // Sports Hub: one page in App, and the pages its rows open.
     SPORTS(SettingsGroup.APP, "sports", R.string.sports_title),
     SPORTS_LEAGUES(SettingsGroup.APP, "sports/leagues", R.string.sports_leagues),
+    SPORTS_ADD_LEAGUE(SettingsGroup.APP, "sports/add-league", R.string.sports_add_league),
     SPORTS_TEAMS(SettingsGroup.APP, "sports/teams", R.string.sports_my_teams),
     SPORTS_ALERTS(SettingsGroup.APP, "sports/alerts", R.string.sports_channel_goal_alerts),
     ;

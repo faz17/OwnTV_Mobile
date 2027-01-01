@@ -55,6 +55,7 @@ import tv.own.owntv.core.database.entity.FavoriteEntity
 import tv.own.owntv.core.epg.EpgShift
 import tv.own.owntv.core.live.LiveEpgReader
 import tv.own.owntv.core.live.LiveKey
+import tv.own.owntv.core.live.isDeletedFrom
 import tv.own.owntv.core.live.liveLandingKey
 import tv.own.owntv.core.live.shownLiveBuiltIns
 import tv.own.owntv.core.live.liveCountFlow
@@ -518,6 +519,11 @@ class LiveViewModel(
                     if (_selected.value == stale) _selected.value = next
                 }
             }
+        }
+        // Deleting the open custom category left it selected: the heading fell back to the first row over an
+        // empty list. Judged only when the categories change, so a restore after a profile switch stands.
+        viewModelScope.launch {
+            customOnceRead.filterNotNull().collect { if (_selected.value.isDeletedFrom(it)) _selected.value = LiveKey.All }
         }
         // A hidden All or Catch-up — at start, from the remembered category, or switched off in Settings —
         // is never left selected. An empty list is the one not loaded yet, which must not pick Favorites

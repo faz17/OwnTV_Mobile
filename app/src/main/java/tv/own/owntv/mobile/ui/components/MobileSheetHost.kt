@@ -1,9 +1,8 @@
 package tv.own.owntv.mobile.ui.components
 
-import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -58,7 +57,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -71,8 +69,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import tv.own.owntv.core.theme.AnimationLevel
@@ -89,10 +85,7 @@ import kotlin.math.roundToInt
 private enum class SheetAnchor { HIDDEN, HALF, EXPANDED }
 
 /** How far the content starts below where it ends up. Enough to read as weight, not as a slide. */
-private const val SETTLE_DP = 18f
-
-/** How far the back gesture shrinks the sheet before it lets go of it. */
-private const val BACK_SCALE = 0.92f
+private const val SETTLE_DP = 0f
 
 /** A sheet never spans a tablet: past this it is a panel at the bottom, not a wall. */
 private val SheetMaxWidth = 640.dp
@@ -279,23 +272,8 @@ private fun BoxScope.SheetLayer(entry: SheetEntry) {
         if (animations == AnimationLevel.OFF) state.snapTo(SheetAnchor.HIDDEN) else state.animateTo(SheetAnchor.HIDDEN)
     }
 
-    // The back gesture shrinks and fades the sheet under the thumb and lets go of it if the gesture
-    // completes. Cancelled, it springs back — which is the whole point of the predictive version.
-    val backProgress = remember { Animatable(0f) }
-    PredictiveBackHandler { events ->
-        try {
-            events.collect { backProgress.snapTo(it.progress) }
-            backProgress.snapTo(0f)
-            close()
-        } catch (cancelled: CancellationException) {
-            if (animations == AnimationLevel.OFF) {
-                backProgress.snapTo(0f)
-            } else {
-                backProgress.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
-            }
-            throw cancelled
-        }
-    }
+    // Back dismisses immediately without scaling or animating the outgoing sheet.
+    BackHandler { entry.onDismissRequest() }
 
     // Read only from the draw and placement lambdas below: the offset changes every frame of a drag
     // or animation, and reading it here would recompose the whole host each frame.
@@ -311,7 +289,7 @@ private fun BoxScope.SheetLayer(entry: SheetEntry) {
         Modifier
             .fillMaxSize()
             .onSizeChanged { containerHeight = it.height }
-            .drawBehind { drawRect(stagePalette.scrim.let { it.copy(alpha = it.alpha * shown() * (1f - backProgress.value)) }) }
+            .drawBehind { drawRect(stagePalette.scrim.let { it.copy(alpha = it.alpha * shown()) }) }
             // Tapping away is a dismissal, and it is the sheet that animates out rather than the
             // whole layer blinking off. The scrim also swallows the touches the page behind must not
             // receive while a modal sheet is open. It must never take focus: it is a full-screen
@@ -346,9 +324,6 @@ private fun BoxScope.SheetLayer(entry: SheetEntry) {
 
     // The content arrives a little after the pane, so the sheet reads as having weight.
     val settle = remember { Animatable(if (animations == AnimationLevel.OFF) 0f else SETTLE_DP) }
-    LaunchedEffect(Unit) {
-        if (animations != AnimationLevel.OFF) settle.animateTo(0f, spring(stiffness = Spring.StiffnessLow))
-    }
     val body = entry.content
 
     Column(
@@ -364,13 +339,7 @@ private fun BoxScope.SheetLayer(entry: SheetEntry) {
             // and its title must not end up printed across the clock.
             .statusBarsPadding()
             .offset { IntOffset(0, offset().roundToInt()) }
-            .graphicsLayer {
-                val shrink = lerp(1f, BACK_SCALE, backProgress.value)
-                scaleX = shrink
-                scaleY = shrink
-                alpha = 1f - backProgress.value * 0.4f
-                transformOrigin = TransformOrigin(0.5f, 1f)
-            }
+
             // A fling that hands over to the sheet obeys the animation setting the same way a
             // dismissal does: off means it arrives, it does not travel.
             .nestedScroll(

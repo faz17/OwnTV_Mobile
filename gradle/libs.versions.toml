@@ -2,19 +2,19 @@
 # --- Build toolchain ---
 # Kept in lockstep with OwnTV_Core and the TV app: all three compile the same core sources through a
 # composite build during local development, and Gradle cannot mix two AGP/Kotlin versions there.
-agp = "9.4.0"
-kotlin = "2.4.20"
+agp = "9.5.3"
+kotlin = "2.5.0"
 
 # --- AndroidX / Jetpack ---
 coreKtx = "1.19.0"
 splashscreen = "1.2.0"
 activityCompose = "1.13.0"
-composeBom = "2026.09.00"
+composeBom = "2026.12.00"
 # Window size classes / adaptive layouts — a phone-and-tablet concern the TV app has no use for, and
 # the one dependency here that the TV catalog does not carry. Versioned separately from the BOM.
 adaptive = "1.3.0"
 lifecycle = "2.11.0"
-navigationCompose = "2.10.1"
+navigationCompose = "2.10.2"
 work = "2.11.2"
 
 # --- Paging ---
@@ -28,9 +28,10 @@ coroutines = "1.11.0"
 
 # --- Third party ---
 coil = "3.6.2"
+okhttp = "5.5.0"
 # Media3 — only the subtitle view. The player itself is core's; this app draws the image
 # subtitles (PGS/VOBSUB/DVB) the engine hands to ExoPlayer, and nothing else from media3.
-media3 = "1.11.1"
+media3 = "1.11.2"
 koin = "4.2.2"
 # Google Cast. Phone-only, and deliberately absent from the TV app's catalogue and from core: an
 # Android TV box IS the receiver, so a sender SDK there would be an app casting to itself.
@@ -63,7 +64,7 @@ uiautomator = "2.4.0"
 # app takes a core change, and core's release workflow opens that bump as a PR automatically. For
 # local work, owntv.corePath in ~/.gradle/gradle.properties substitutes core's source for these
 # artifacts and this number is then ignored.
-owntvCore = "1.0.73"
+owntvCore = "1.0.74"
 
 # libmpv is deliberately NOT declared here. `:player-core` exposes it as `api`, so it reaches this
 # app's compile classpath with core — which it must, because OwnTVPlayer implements
@@ -117,6 +118,7 @@ kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 # Image loading
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
 coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
+okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 
 # Dependency injection
 koin-bom = { group = "io.insert-koin", name = "koin-bom", version.ref = "koin" }
