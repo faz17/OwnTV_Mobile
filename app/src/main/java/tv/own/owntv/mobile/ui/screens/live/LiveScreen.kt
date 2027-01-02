@@ -424,6 +424,7 @@ fun LiveScreen(
             )
             if (api != null && supported) tv.own.owntv.mobile.ui.player.MobileDispatcharrSources(
                 load = { api.sourcesFor(channel.streamUrl) },
+                        onPrefer = { id -> api.preferSource(channel.streamUrl, id) },
                 onPick = { streamId ->
                     tuner.tune(channel.id)
                     tuner.switchDispatcharrSource(channel, streamId, waitForActive = true)

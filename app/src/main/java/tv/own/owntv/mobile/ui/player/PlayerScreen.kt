@@ -1040,6 +1040,7 @@ fun PlayerScreen(
                         tv.own.owntv.core.dispatcharr.DispatcharrXtreamChannelUrls.parseForServer(playing.streamUrl, origin) != null
                     if (supported) MobileDispatcharrSources(
                         load = { api.sourcesFor(playing.streamUrl) },
+                        onPrefer = { id -> api.preferSource(playing.streamUrl, id) },
                         onPick = { streamId -> tuner.switchDispatcharrSource(playing, streamId) },
                     ) else MobileDispatcharrSources(unavailable = true)
                 }

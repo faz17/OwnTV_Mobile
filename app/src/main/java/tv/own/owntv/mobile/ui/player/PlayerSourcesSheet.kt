@@ -32,6 +32,7 @@ class MobileDispatcharrSources(
     val onPick: (suspend (Int) -> Unit)? = null,
     val unavailable: Boolean = false,
     val selectActive: Boolean = false,
+    val onPrefer: (suspend (Int) -> DispatcharrApi.ChannelSources)? = null,
 )
 
 /**
@@ -48,6 +49,7 @@ fun SourcesSheet(
     dispatcharr: MobileDispatcharrSources? = null,
 ) {
     val versions by produceState<List<ChannelVersion>?>(null) { value = load() }
+    var refreshed by remember(dispatcharr) { mutableStateOf<DispatcharrApi.ChannelSources?>(null) }
     val remote by produceState<Result<DispatcharrApi.ChannelSources>?>(null, dispatcharr) {
         value = dispatcharr?.load?.let { runCatching { it() } }
     }
@@ -70,7 +72,7 @@ fun SourcesSheet(
             )
             return@MobileBottomSheet
         }
-        val remoteStreams = remote?.getOrNull()
+        val remoteStreams = refreshed ?: remote?.getOrNull()
         val remoteIsLoading = dispatcharr?.load != null && remote == null
         val remoteHasFailed = dispatcharr?.load != null && remote?.isFailure == true
         LazyColumn(Modifier.heightIn(max = sheetListHeight())) {
@@ -103,6 +105,9 @@ fun SourcesSheet(
                         val quality = remember(source.streamStats) { sourceQuality(source.streamStats) }
                         val account = source.providerAccountName?.takeIf { it.isNotBlank() }
                         val active = source.id == remoteStreams.activeStreamId
+                        val preferred = remoteStreams.streams.firstOrNull()?.id == source.id
+                        androidx.compose.foundation.layout.Row {
+                        androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
                         StageMenuItem(
                             source.name,
                             onClick = {
@@ -136,6 +141,25 @@ fun SourcesSheet(
                             enabled = switching == null,
                             checked = active,
                         )
+                        }
+                        if (dispatcharr.onPrefer != null) {
+                            androidx.compose.material3.TextButton(
+                                enabled = switching == null && !preferred,
+                                onClick = {
+                                    switching = source.id
+                                    switchError = null
+                                    scope.launch {
+                                        try { refreshed = dispatcharr.onPrefer.invoke(source.id) }
+                                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                        catch (e: Exception) { switchError = e }
+                                        finally { switching = null }
+                                    }
+                                },
+                            ) {
+                                androidx.compose.material3.Text(if (preferred) "★" else "☆", color = if (preferred) androidx.compose.ui.graphics.Color(0xFFFFC107) else androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                        }
                     }
                 }
                 if (switchError != null) item(key = "dispatcharr_failed") {
