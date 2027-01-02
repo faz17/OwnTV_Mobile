@@ -2,7 +2,7 @@ name: OwnTV Mobile Dispatcharr - test APK
 
 on:
   push:
-    branches: [main, feature/dispatcharr-source-switch]
+    branches: [main, feature/dispatcharr-source-switch, preview/source-preference]
   workflow_dispatch:
 
 permissions:
@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: faz17/OwnTV_Core
-          ref: bb5f037398ac9c01d8d2664c019f28660167c220
+          ref: 90660aaf80795d5fc8646c22145d4b95268a2c10
           path: OwnTV_Core
           persist-credentials: false
 
