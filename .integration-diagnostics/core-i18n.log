@@ -1,0 +1,32 @@
+i18n literal inventory failed:
+
+Hardcoded text found. Every literal must be reachable by translators or declared technical.
+
+  core/src/main/java/tv/own/owntv/core/dispatcharr/DispatcharrApi.kt:153
+      '/api/channels/channels/${sources.channelId}/'
+  core/src/main/java/tv/own/owntv/core/dispatcharr/DispatcharrApi.kt:163
+      'Dispatcharr did not confirm the requested stream order'
+  core/src/main/java/tv/own/owntv/core/dispatcharr/DispatcharrApi.kt:146
+      'No active Dispatcharr stream'
+  core/src/main/java/tv/own/owntv/core/dispatcharr/DispatcharrApi.kt:155  (and 1 more occurrence(s) in this file)
+      'PATCH'
+  core/src/main/java/tv/own/owntv/core/dispatcharr/DispatcharrApi.kt:516  (and 1 more occurrence(s) in this file)
+      'application/json'
+  core/src/main/java/tv/own/owntv/core/dispatcharr/DispatcharrApi.kt:71  (and 8 more occurrence(s) in this file)
+      'id'
+  core/src/main/java/tv/own/owntv/core/dispatcharr/DispatcharrApi.kt:154
+      'streams'
+
+  How to fix each one:
+
+  * A user can read it -> add it to core/src/main/res/values/strings_*.xml, then reference it:
+        stringResource(R.string.your_key)          // Compose
+        context.getString(R.string.your_key)       // everywhere else
+    Add the English string only. Translations arrive from Weblate after the merge, and a
+    missing translation never fails a build.
+
+  * No user can read it (log line, SQL, JSON key, regex, preference key) -> declare it:
+        python tools/i18n/check_hardcoded_strings.py classify-safe \
+            --path <file> --text '<exact text>' --category <sql|log|json|regex|...>
+    Categories and their meanings are listed at the top of tools/i18n/safe_literals.txt.
+
