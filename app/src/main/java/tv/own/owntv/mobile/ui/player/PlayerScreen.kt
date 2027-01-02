@@ -494,8 +494,12 @@ fun PlayerScreen(
     val matchSession = sportsSession?.takeIf { s -> isLive && s.options.any { it.channel.id == channel?.id } }
     var otherChannels by remember { mutableStateOf(false) }
     var showSources by remember { mutableStateOf(false) }
+    var sourcePreferred by remember(channel?.streamUrl, dispatcharrApi) { mutableStateOf<Boolean?>(null) }
+    var savingPreference by remember(channel?.streamUrl, dispatcharrApi) { mutableStateOf(false) }
+    val preferenceScope = rememberCoroutineScope()
     val activeSourceName by produceState<String?>(null, channel?.streamUrl, dispatcharrApi, controlsVisible, showSources) {
         value = null
+        sourcePreferred = null
         val playing = channel ?: return@produceState
         val api = dispatcharrApi ?: return@produceState
         val origin = dispatcharrConnection?.origin ?: return@produceState
@@ -506,7 +510,10 @@ fun PlayerScreen(
         if (!supported) return@produceState
         while (true) {
             val result = try {
-                api.activeSourceNameFor(playing.streamUrl)
+                val name = api.activeSourceNameFor(playing.streamUrl)
+                val catalogue = api.sourceCatalogue(playing.streamUrl)
+                sourcePreferred = catalogue.activeStreamId?.let { it == catalogue.streams.firstOrNull()?.id }
+                name
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -1018,6 +1025,25 @@ fun PlayerScreen(
             onOtherChannels = matchSession?.takeIf { it.options.size > 1 }?.let { { otherChannels = true } },
             onSources = channel?.takeIf { isLive }?.let { { showSources = true } },
             activeSourceName = activeSourceName,
+            sourcePreferred = sourcePreferred,
+            onPreferSource = if (sourcePreferred != null && !savingPreference) {
+                {
+                    val playing = channel
+                    val api = dispatcharrApi
+                    if (playing != null && api != null && !savingPreference) {
+                        savingPreference = true
+                        preferenceScope.launch {
+                            try {
+                                val confirmed = api.preferSource(playing.streamUrl)
+                                sourcePreferred = confirmed.activeStreamId?.let { it == confirmed.streams.firstOrNull()?.id }
+                            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                            catch (e: Exception) {
+                                android.widget.Toast.makeText(dispatcharrContext, R.string.dispatcharr_mobile_load_failed, android.widget.Toast.LENGTH_LONG).show()
+                            } finally { savingPreference = false }
+                        }
+                    }
+                }
+            } else null,
             onLock = {
                 locked = true
                 sheet = null

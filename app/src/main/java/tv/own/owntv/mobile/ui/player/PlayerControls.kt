@@ -181,6 +181,8 @@ fun PlayerControls(
     /** Locks the screen against touches until the unlock pill is held. */
     onLock: () -> Unit,
     activeSourceName: String? = null,
+    sourcePreferred: Boolean? = null,
+    onPreferSource: (() -> Unit)? = null,
 ) {
     // Derived, so the ticking archive state above moves only its readers: the edge is crossed
     // rarely, and the clock's null-ness only on entering/leaving the archive.
@@ -236,6 +238,8 @@ fun PlayerControls(
                         matchLine = matchLine,
                         bitrate = bitrate,
                         activeSourceName = activeSourceName,
+                        sourcePreferred = sourcePreferred,
+                        onPreferSource = onPreferSource,
                     )
                     // Under the identity rather than beside it: the guide line is the longest text on
                     // the dock, and a phone has no width to spare on the row the title is already in.
@@ -305,6 +309,8 @@ fun PlayerControls(
                         onToggleLiveEngine = onToggleLiveEngine,
                         onOtherChannels = onOtherChannels,
                         onSources = onSources,
+                        sourcePreferred = sourcePreferred,
+                        onPreferSource = onPreferSource,
                     )
                 }
             }
@@ -327,6 +333,8 @@ private fun TopRow(
     matchLine: (@Composable () -> Unit)? = null,
     bitrate: String? = null,
     activeSourceName: String? = null,
+    sourcePreferred: Boolean? = null,
+    onPreferSource: (() -> Unit)? = null,
 ) {
     val engine by player.engineChip.collectAsStateWithLifecycle()
     val resolution by player.videoRes.collectAsStateWithLifecycle()
@@ -380,6 +388,7 @@ private fun TopRow(
                     if (ultraHdBadge) resolution?.let { UltraHdBadge(it) }
                     if (detail.isNotEmpty()) {
                         Text(
+                            modifier = Modifier.weight(1f, fill = false),
                             text = detail,
                             style = MaterialTheme.typography.bodySmall,
                             color = OnVideo,
@@ -387,6 +396,7 @@ private fun TopRow(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    if (sourcePreferred != null) SourcePriorityStar(sourcePreferred, onPreferSource)
                 }
             }
             matchLine?.invoke()
@@ -681,6 +691,8 @@ private fun ToolBar(
     onToggleLiveEngine: (() -> Unit)? = null,
     onOtherChannels: (() -> Unit)? = null,
     onSources: (() -> Unit)? = null,
+    sourcePreferred: Boolean? = null,
+    onPreferSource: (() -> Unit)? = null,
     sleepTimer: SleepTimer = koinInject(),
 ) {
     val speed by engine.speed.collectAsStateWithLifecycle()
@@ -770,6 +782,7 @@ private fun ToolBar(
             // The same channel in another quality, category or playlist; the list is read when it opens.
             PlayerControl.SOURCES -> if (onSources != null) {
                 CtrlButton(MobileIcons.PlaylistPlay, stringResource(R.string.player_tool_sources), onSources)
+                if (sourcePreferred != null) SourcePriorityStar(sourcePreferred, onPreferSource)
             }
             // Live has two engines now, so the button is real there too. It is NOT the VOD
             // toggle: on live it is the television's "compatibility mode", pinned per channel, so a
@@ -947,5 +960,12 @@ fun formatTimestamp(ms: Long): String {
         stringResource(R.string.common_timestamp_hours, h, m, s)
     } else {
         stringResource(R.string.common_timestamp_minutes, m, s)
+    }
+}
+
+@Composable
+private fun SourcePriorityStar(preferred: Boolean, onPrefer: (() -> Unit)?) {
+    IconButton(onClick = { onPrefer?.invoke() }, enabled = onPrefer != null && !preferred, modifier = Modifier.size(40.dp)) {
+        Text(if (preferred) '★'.toString() else '☆'.toString(), color = if (preferred) Color(0xFFFFC107) else Color.White, style = MaterialTheme.typography.titleLarge)
     }
 }
